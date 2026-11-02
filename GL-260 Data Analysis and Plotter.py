@@ -96942,9 +96942,28 @@ def _read_excel_sheet_names(path):
 
 
 def _read_excel_dataframe(path, sheet_name):
-    """Perform read excel dataframe.
-    Used to keep the workflow logic localized and testable."""
+    """Read a worksheet with optional Rust acceleration and Python fallback.
 
+    Inputs are workbook path and sheet name/index; returns the same DataFrame
+    schema as pandas.read_excel. Reads files only, but may load the backend and
+    mark its reader unhealthy after a native failure. Python-only mode, old
+    extensions and unsupported inputs use openpyxl. Final reader errors propagate
+    to the existing sheet-load worker without changing application state here.
+    """
+    backend = _csv_import_native_backend("read_excel_sheet_core")
+    if backend is not None and isinstance(sheet_name, str):
+        try:
+            from gl260_excel_io import read_excel_dataframe_native
+
+            return read_excel_dataframe_native(path, sheet_name, backend)
+        except NotImplementedError:
+            # Known workbook compatibility limits do not disable a healthy
+            # native reader for other, supported worksheets in this session.
+            pass
+        except Exception as exc:
+            _mark_rust_kernel_session_unhealthy(
+                "read_excel_sheet_core", reason="invalid_payload", detail=str(exc)
+            )
     return pd.read_excel(path, sheet_name=sheet_name, engine="openpyxl")
 
 

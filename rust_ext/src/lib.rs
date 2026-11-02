@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod csv_io;
+mod excel_io;
 
 const SOL_KA1: f64 = 4.45e-7;
 const SOL_KA2: f64 = 4.69e-11;
@@ -40,7 +41,8 @@ const RUST_BACKEND_INTERFACE_ID: &str = "gl260_rust_backend";
 const RUST_BACKEND_INTERFACE_VERSION: &str = "4";
 const RUST_BACKEND_MODULE_NAME: &str = env!("CARGO_PKG_NAME");
 const RUST_BACKEND_CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
-const RUST_EXPORTED_KERNELS: [&str; 36] = [
+const RUST_EXPORTED_KERNELS: [&str; 37] = [
+    "read_excel_sheet_core",
     "validate_csv_worksheet_core",
     "csv_table_core",
     "write_csv_workbook_core",
@@ -6446,6 +6448,7 @@ fn gl260_rust_ext(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
     module.add_function(wrap_pyfunction!(ledger_prefill_metrics_core, module)?)?;
     module.add_function(wrap_pyfunction!(csv_pressure_derivatives_core, module)?)?;
     module.add_function(wrap_pyfunction!(csv_io::csv_table_core, module)?)?;
+    module.add_function(wrap_pyfunction!(excel_io::read_excel_sheet_core, module)?)?;
     module.add_function(wrap_pyfunction!(csv_io::write_csv_workbook_core, module)?)?;
     module.add_function(wrap_pyfunction!(csv_io::validate_csv_worksheet_core, module)?)?;
     module.add_function(wrap_pyfunction!(

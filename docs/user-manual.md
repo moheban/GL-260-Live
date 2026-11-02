@@ -213,6 +213,11 @@ An unsuccessful write or validation leaves the destination unchanged. Close the
 workbook in Excel if replacement fails because the file is locked. Restart the
 application after updating the Rust extension so the new kernels can load.
 
+Loading imported worksheets also uses the available Rust reader automatically in
+Auto/Rust backend mode, including **Load Selected Sheets** in multi-sheet mode.
+Unsupported text formats and unavailable kernels fall back to the Python reader.
+No additional activation step is needed after restarting the application.
+
 ### Expected outputs
 - Active file path and sheet context are set.
 - Data tab status confirms loaded dataset.
