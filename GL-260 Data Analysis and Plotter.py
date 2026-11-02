@@ -183445,7 +183445,9 @@ class UnifiedApp(tk.Tk):
         Inputs:
             timeline_rows: Analysis timeline rows from cycle simulation.
             form_data: Optional Analysis form snapshot that should be used instead
-                of the live UI cache when preparing dashboard references.
+                of the live UI cache when preparing dashboard references. An
+                explicit null calibration selects uncalibrated model results;
+                missing calibration does not require a measured pH anchor.
         Outputs:
             Dict[str, Any]: Dashboard payload with `actual_cycle_series`,
             `reference_cycle_series`, `comparison_series`, and `summary`.
@@ -183905,8 +183907,11 @@ class UnifiedApp(tk.Tk):
             summary["measured_ph_anchor_value"] = _safe_float(
                 calibration_source.get("analysis_anchor_measured_ph")
             )
-        correction_payload = resolved_form_data.get("_analysis_uptake_correction")
-        if not isinstance(correction_payload, Mapping):
+        # An explicit None belongs to this run: no anchor means no correction.
+        # Only legacy callers without a snapshot entry may reuse live state.
+        if "_analysis_uptake_correction" in resolved_form_data:
+            correction_payload = resolved_form_data["_analysis_uptake_correction"]
+        else:
             correction_payload = getattr(self, "_analysis_uptake_correction", None)
         calibration_required_total_g = None
         calibration_required_total_mol = None
@@ -184124,7 +184129,8 @@ class UnifiedApp(tk.Tk):
         # Requirement precedence is intentional: guidance text shown to operators
         # must match Target Gap/Forecast tiles and runtime required-CO2 strings.
         if (
-            correction_payload.get("uptake_correction_mode") == "fixed_uptake_ph_response"
+            isinstance(correction_payload, Mapping)
+            and correction_payload.get("uptake_correction_mode") == "fixed_uptake_ph_response"
             and calibration_required_total_g is not None
             and math.isfinite(calibration_required_total_g)
         ):
@@ -197494,6 +197500,7 @@ class UnifiedApp(tk.Tk):
         Inputs:
             payload: Optional prebuilt cycle payload to simulate.
             notify: When True, shows success/failure dialogs for this run.
+                Analysis worker failures always display an error dialog.
             workflow_key: Optional explicit workflow override.
             loading_session_id: Optional active solubility loading session id to
                 join so overlay teardown waits for timeline readiness.
@@ -198094,8 +198101,10 @@ class UnifiedApp(tk.Tk):
                 Updates status text, completes the loading phase, and may show a
                 best-effort dialog when `notify` is enabled.
             Exceptions:
-                Dialog failures are swallowed to preserve the UI loop.
+                Analysis failures are logged and shown even for silent imports
+                and Replay; dialog failures are contained to preserve the UI loop.
             """
+            self._dbg("speciation.engine", "Cycle simulation failed (%s): %s", workflow, exc)
             if workflow == "Analysis":
                 self._analysis_pdf_pending = False
                 self._replay_mass_prompt_pending = False
@@ -198108,7 +198117,7 @@ class UnifiedApp(tk.Tk):
                 message="Cycle timeline simulation failed.",
                 detail="See error details in the status area.",
             )
-            if notify:
+            if notify or workflow == "Analysis":
                 try:
                     messagebox.showerror(
                         "Advanced Solubility Module",
