@@ -1265,7 +1265,8 @@ def _ensure_rust_backend(
 
     Purpose:
         Attempt user-scope Rust tooling setup and extension build in the primary
-        runtime selected by Python environment provisioning.
+        runtime selected by Python environment provisioning. Builds and suggested
+        repair commands use release optimization to preserve runtime performance.
     Why:
         Rust acceleration should be enabled automatically when possible without
         blocking app readiness when setup fails.
@@ -1439,6 +1440,7 @@ def _ensure_rust_backend(
             "-m",
             "maturin",
             "develop",
+            "--release",
             "--manifest-path",
             "rust_ext/Cargo.toml",
         ],
@@ -1461,6 +1463,7 @@ def _ensure_rust_backend(
                     "-m",
                     "maturin",
                     "develop",
+                    "--release",
                     "--manifest-path",
                     "rust_ext/Cargo.toml",
                     "--target",
@@ -1500,15 +1503,18 @@ def _ensure_rust_backend(
         rust.error = "Rust backend build failed; continuing with Python fallback."
         rust.remediation_commands.extend(
             [
-                f"{python_exe} -m maturin develop --manifest-path rust_ext/Cargo.toml",
                 (
-                    f"{python_exe} -m maturin develop --manifest-path "
+                    f"{python_exe} -m maturin develop --release "
+                    "--manifest-path rust_ext/Cargo.toml"
+                ),
+                (
+                    f"{python_exe} -m maturin develop --release --manifest-path "
                     f"rust_ext/Cargo.toml --target {GNU_TARGET}"
                 ),
                 (
                     f'{python_exe} -c "import gl260_rust_ext as pkg; '
                     "import gl260_rust_ext.gl260_rust_ext as ext; "
-                    "print(ext.__file__)\""
+                    'print(ext.__file__)"'
                 ),
             ]
         )
@@ -1535,11 +1541,14 @@ def _ensure_rust_backend(
         )
         rust.remediation_commands.extend(
             [
-                f"{python_exe} -m maturin develop --manifest-path rust_ext/Cargo.toml",
+                (
+                    f"{python_exe} -m maturin develop --release "
+                    "--manifest-path rust_ext/Cargo.toml"
+                ),
                 (
                     f'{python_exe} -c "import gl260_rust_ext as pkg; '
                     "import gl260_rust_ext.gl260_rust_ext as ext; "
-                    "print(ext.__file__)\""
+                    'print(ext.__file__)"'
                 ),
             ]
         )

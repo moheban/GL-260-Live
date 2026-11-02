@@ -374,7 +374,8 @@ def main() -> int:
         the free-threaded `.venv-314t` environment.
     Why:
         One command reduces human error while exposing the exact interpreter and
-        toolchain paths used by the rebuild.
+        toolchain paths used by the rebuild. Release optimization prevents a
+        validation run from replacing fast runtime kernels with a debug build.
     Inputs:
         Optional CLI arguments parsed from `sys.argv`.
     Outputs:
@@ -424,6 +425,7 @@ def main() -> int:
             "-m",
             "maturin",
             "develop",
+            "--release",
             "--manifest-path",
             str(MANIFEST_PATH),
             "--target",
@@ -443,7 +445,8 @@ def main() -> int:
                 "pkg_has = hasattr(pkg, 'measured_ph_uptake_calibration_core'); "
                 "mod_has = hasattr(mod, 'measured_ph_uptake_calibration_core'); "
                 "print(mod.__file__); "
-                "print(f'measured_ph_uptake_calibration_core package={pkg_has} extension={mod_has}'); "
+                "print(f'measured_ph_uptake_calibration_core "
+                "package={pkg_has} extension={mod_has}'); "
                 "raise SystemExit(0 if (pkg_has and mod_has) else 2)"
             ),
         ]

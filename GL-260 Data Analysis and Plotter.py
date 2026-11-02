@@ -5996,11 +5996,12 @@ def _run_maturin_develop_build(
     """Run `maturin develop` pinned to the active interpreter environment.
 
     Purpose:
-        Build/install the Rust extension module into the active Python environment.
+        Build/install an optimized Rust extension into the active Python environment.
     Why:
         PATH-visible `maturin` or pip executables can target a different virtual
         environment than the one launching this app, causing successful builds
-        that still fail to import at runtime.
+        that still fail to import at runtime. Release optimization is required:
+        debug worksheet/solver kernels can turn startup restore into minutes of work.
     Inputs:
         manifest_path: Absolute path to `rust_ext/Cargo.toml`.
         cwd: Project working directory for the build invocation.
@@ -6056,6 +6057,7 @@ def _run_maturin_develop_build(
             "-m",
             "maturin",
             "develop",
+            "--release",
             "--manifest-path",
             manifest_path,
         ]
@@ -29736,38 +29738,53 @@ def _replay_mass_calibrated_payload(payload, measured_mass_g):
     return calibrated
 
 
-def _replay_anchor_continuation(payload, form, anchor, *, remaining_co2_g=None):
-    """Solve additional CO2 and bounded charge pressures from a measured pH.
+def _replay_anchor_continuation(payload, form, anchor=None, *, remaining_co2_g=None):
+    """Convert Analysis demand or a measured pH into bounded charge pressures.
 
     Inputs are real cycles, Analysis form values (liters, Celsius, grams), and
-    a one-based cycle_index/measured_ph anchor. Returns serializable dosing
+    an optional one-based cycle_index/measured_ph anchor. Returns serializable dosing
     metadata and text. No UI mutation; invalid or unbracketed inputs raise
     ValueError. Reuses the selected model's native/fallback chemistry and the
     native/fallback gas-inventory solvers. Optional remaining_co2_g is the
     authoritative current demand in grams from Analysis target-minus-uptake;
-    it bypasses pH inversion and must not subtract later cycles a second time.
+    it needs no pH anchor, bypasses pH inversion, and must not subtract later
+    cycles a second time. Uses the payload's gas molar mass and, when present,
+    mass-calibrated effective headspace instead of a stale nominal volume.
     Without that argument, standalone callers retain pH inversion and later
     observed cycles reduce demand.
     """
     rows = payload.get("cycle_transfer") or []
-    index = int(anchor["cycle_index"])
-    measured_ph = float(anchor["measured_ph"])
+    index = int(anchor["cycle_index"]) if isinstance(anchor, Mapping) else None
+    measured_ph = float(anchor["measured_ph"]) if isinstance(anchor, Mapping) else None
     target = _safe_float(
         form.get("carbonate_target_ph")
         if form.get("carbonate_mode_enabled")
         else form.get("reaction_target_ph")
     )
     if (
-        not 1 <= index <= len(rows)
-        or target is None
+        target is None
         or not math.isfinite(target)
         or not 0 < target < 14
-        or not math.isfinite(measured_ph)
-        or not 0 < measured_ph < 14
     ):
-        raise ValueError("A valid pH anchor and target are required.")
+        raise ValueError("A valid target pH is required.")
+    if remaining_co2_g is None or anchor is not None:
+        if (
+            index is None
+            or not 1 <= index <= len(rows)
+            or measured_ph is None
+            or not math.isfinite(measured_ph)
+            or not 0 < measured_ph < 14
+        ):
+            raise ValueError("A valid pH anchor is required for pH inversion.")
+    if not rows:
+        raise ValueError("Real cycle pressures are required for a charge plan.")
+    gas_mw = _co2_gas_molar_mass(dict(form, **payload))
     params = form.get("params")
     headspace = _safe_float(getattr(params, "headspace_volume_l", None))
+    mass_calibration = payload.get("replay_mass_calibration")
+    if isinstance(mass_calibration, Mapping):
+        # The verified uptake owns the effective gas volume after Replay.
+        headspace = _safe_float(mass_calibration.get("headspace_volume_l"))
     temp = _safe_float(getattr(params, "temperature_c", None))
     if (
         headspace is None
@@ -29783,7 +29800,7 @@ def _replay_anchor_continuation(payload, form, anchor, *, remaining_co2_g=None):
         demand_g = _safe_float(remaining_co2_g)
         if demand_g is None or not math.isfinite(demand_g) or demand_g < 0:
             raise ValueError("Remaining CO2 must be finite and nonnegative in grams.")
-        remaining = demand_g / SOL_MW_CO2
+        remaining = demand_g / gas_mw
     else:
         volume = _safe_float(form.get("reaction_solution_volume"))
         mass = _safe_float(form.get("reaction_naoh_mass"))
@@ -29882,11 +29899,11 @@ def _replay_anchor_continuation(payload, form, anchor, *, remaining_co2_g=None):
             allow_subatmospheric=low < 0.0,
         )["charge_pressure_psig"]
     text = (
-        f"Charge plan for the remaining {remaining * SOL_MW_CO2:.2f} g CO2 "
+        f"Charge plan for the remaining {remaining * gas_mw:.2f} g CO2 "
         f"to target pH {target:.3f} (same target-minus-uptake basis above): "
         if remaining_co2_g is not None
         else f"From cycle {index} pH {measured_ph:.3f} to target {target:.3f}: "
-        f"additional CO2 {remaining * SOL_MW_CO2:.3f} g. "
+        f"additional CO2 {remaining * gas_mw:.3f} g. "
     )
     if remaining <= 1e-9:
         text += "No additional CO2 charge is indicated."
@@ -29908,16 +29925,40 @@ def _replay_anchor_continuation(payload, form, anchor, *, remaining_co2_g=None):
             "Model estimate; verify pH before the final dose."
         )
     return dict(
-        remaining_co2_g=remaining * SOL_MW_CO2,
+        remaining_co2_g=remaining * gas_mw,
         dose_basis="analysis_remaining"
         if remaining_co2_g is not None
         else "ph_inversion",
         full_cycles=count,
+        full_charge_psig=high,
+        partial_co2_g=partial * gas_mw,
         partial_charge_psig=pressure,
         trough_psig=low,
+        gas_molar_mass=gas_mw,
+        headspace_volume_l=headspace,
+        temperature_c=temp,
         target_ph=target,
         anchor_cycle=index,
         message=text,
+    )
+
+
+def _analysis_charge_guidance_text(result):
+    """Format frozen Analysis charge guidance for the always-visible UI panel.
+
+    Takes a result mapping or None; returns text without solving or mutation.
+    Uses the recommendation generated with that result's target-minus-uptake
+    demand. Missing or older results explicitly request a recalculation instead
+    of retaining a previous run's pressure. Malformed optional fields are ignored.
+    """
+    if isinstance(result, Mapping):
+        recommendation = result.get("analysis_charge_recommendation")
+        if isinstance(recommendation, Mapping) and recommendation.get("message"):
+            return str(recommendation["message"])
+    return (
+        "No recharge recommendation for this result. Run Analysis or replay on "
+        "real cycles with a target pH, temperature, and headspace volume. "
+        "A measured pH anchor is optional."
     )
 
 
@@ -96949,22 +96990,46 @@ def _read_excel_dataframe(path, sheet_name):
     mark its reader unhealthy after a native failure. Python-only mode, old
     extensions and unsupported inputs use openpyxl. Final reader errors propagate
     to the existing sheet-load worker without changing application state here.
+    Prints backend, sheet, elapsed seconds and row count so long restores have
+    observable start/completion/fallback diagnostics in the launching terminal.
     """
+    import time
+
+    started = time.perf_counter()
     backend = _csv_import_native_backend("read_excel_sheet_core")
     if backend is not None and isinstance(sheet_name, str):
+        print(f"[Worksheet load] Rust start: {sheet_name}", flush=True)
         try:
             from gl260_excel_io import read_excel_dataframe_native
 
-            return read_excel_dataframe_native(path, sheet_name, backend)
-        except NotImplementedError:
+            result = read_excel_dataframe_native(path, sheet_name, backend)
+            print(
+                f"[Worksheet load] Rust complete: {sheet_name}; "
+                f"{len(result)} rows; {time.perf_counter() - started:.2f}s",
+                flush=True,
+            )
+            return result
+        except NotImplementedError as exc:
             # Known workbook compatibility limits do not disable a healthy
             # native reader for other, supported worksheets in this session.
-            pass
+            print(f"[Worksheet load] Python compatibility fallback: {exc}", flush=True)
         except Exception as exc:
             _mark_rust_kernel_session_unhealthy(
                 "read_excel_sheet_core", reason="invalid_payload", detail=str(exc)
             )
-    return pd.read_excel(path, sheet_name=sheet_name, engine="openpyxl")
+            print(f"[Worksheet load] Rust failed; using Python: {exc}", flush=True)
+    print(f"[Worksheet load] Python start: {sheet_name}", flush=True)
+    try:
+        result = pd.read_excel(path, sheet_name=sheet_name, engine="openpyxl")
+    except Exception as exc:
+        print(f"[Worksheet load] Python failed: {sheet_name}; {exc}", flush=True)
+        raise
+    print(
+        f"[Worksheet load] Python complete: {sheet_name}; "
+        f"{len(result)} rows; {time.perf_counter() - started:.2f}s total",
+        flush=True,
+    )
+    return result
 
 
 def _sanitize_excel_sheet_name(name: str, fallback: str = "GL260 Import") -> str:
@@ -118331,7 +118396,13 @@ class UnifiedApp(tk.Tk):
                 blocking_reason = (
                     "waiting for startup restore task to reach terminal state"
                 )
-                message = "Restoring previous session..."
+                # Both startup timers describe the same pending autosave apply;
+                # keep their labels consistent instead of alternating each tick.
+                message = (
+                    "Applying autosave workspace..."
+                    if getattr(self, "_startup_autosave_completion_after_id", None) is not None
+                    else "Restoring previous session..."
+                )
             elif restore_state == "pending":
                 blocking_reason = "waiting for restore source resolution"
                 message = "Preparing startup restore..."
@@ -175353,7 +175424,7 @@ class UnifiedApp(tk.Tk):
         """Create a persistent input, sharing recipe variables across both workflows.
 
         Takes an input key/default string; returns a Tk StringVar. NaOH mass and
-        liquid-volume aliases reference the same object, so edits in either view
+        liquid/vessel-volume aliases reference the same object, so edits in either view
         immediately update the other. Water and temperature already use common
         keys. Binds settings persistence and mirrors legacy aliases; Tk errors
         propagate. Historical conflicting defaults resolve to the canonical key.
@@ -175361,6 +175432,7 @@ class UnifiedApp(tk.Tk):
         aliases = {
             "reaction_naoh_mass_g": "mass_naoh_g",
             "reaction_solution_volume_l": "solution_volume_l",
+            "analysis_total_vessel_volume_l": "planning_total_vessel_volume_l",
         }
         canonical = aliases.get(key, key)
         shared_keys = set(aliases.values())
@@ -175397,7 +175469,6 @@ class UnifiedApp(tk.Tk):
             var.trace_add("write", persist_alias)
             persist_alias()
         return var
-
 
     def _record_solubility_default(self, key: str, default: Optional[str]) -> None:
         """Record a solubility input default value.
@@ -175443,8 +175514,13 @@ class UnifiedApp(tk.Tk):
         return var
 
     def _register_solubility_observer(self, var: Optional[tk.Variable]) -> None:
-        """Perform register solubility observer.
-        Used to keep the workflow logic localized and testable."""
+        """Invalidate editable input snapshots and refresh guidance on Tk writes.
+
+        Takes a Tk variable or None and returns None. Registers and retains a
+        write trace so cycle imports cannot reuse a pre-edit water/model form.
+        Missing variables are ignored; registration and guidance errors are
+        contained to keep intermediate text edits usable.
+        """
 
         if var is None:
             return
@@ -175453,10 +175529,16 @@ class UnifiedApp(tk.Tk):
             handles = []
             self._sol_observer_handles = handles
 
-        # Closure captures _register_solubility_observer local context to keep helper logic scoped and invoked directly within _register_solubility_observer.
         def _notify(*_args):
-            """Perform notify.
-            Used to keep the workflow logic localized and testable."""
+            """Discard the cached form on an edit, then refresh input guidance.
+
+            Ignores Tk trace arguments and returns None. Clears only the live
+            input snapshot, preserving completed results and frozen baselines.
+            Guidance failures are ignored during partial numeric edits.
+            """
+            # Imports update observed variables too. A cached form from before
+            # an edit must not hide water mass that is now present on screen.
+            self._sol_last_form_data = None
             try:
                 self._refresh_sol_mode_guidance()
             except Exception:
@@ -194050,7 +194132,7 @@ class UnifiedApp(tk.Tk):
         workflow_box.grid(row=4, column=0, sticky="ew", padx=12, pady=6)
         workflow_box.grid_columnconfigure(0, weight=1)
         workflow_nb = ttk.Notebook(workflow_box)
-        workflow_nb.grid(row=0, column=0, sticky="ew")
+        workflow_nb.grid(row=2, column=0, sticky="ew")
         self._sol_workflow_nb = workflow_nb
         workflow_tabs: Dict[str, ttk.Frame] = {}
         self._sol_workflow_tabs = workflow_tabs
@@ -194298,7 +194380,7 @@ class UnifiedApp(tk.Tk):
                 workflow_key (Optional[str]): Workflow name for default handling.
                 default_entry_width (int): Default entry width for compact inputs.
                 entry_width_overrides (Optional[Mapping[str, int]]): Per-field width overrides.
-                expand_entry_keys (Optional[Sequence[str]]): Keys that should stretch horizontally.
+                expand_entry_keys (Optional[Sequence[str]]): Keys allowed to stretch.
                 compact_mode (bool): True for tighter spacing between rows.
             Outputs:
                 int: Next row index after the grid is populated.
@@ -194315,6 +194397,11 @@ class UnifiedApp(tk.Tk):
             y_pad = (1, 2) if compact_mode else (2, 4)
             # Iterate over specs to apply the per-item logic.
             for key, label, required in specs:
+                # Shared controls remain visible when switching workflow tabs.
+                # Keep aliases initialized for the existing form collectors.
+                if workflow_key != "Shared" and key in shared_recipe_keys:
+                    _ensure_sol_var(key)
+                    continue
                 row_frame = ttk.Frame(parent)
                 row_frame.grid(
                     row=row_cursor,
@@ -194324,9 +194411,7 @@ class UnifiedApp(tk.Tk):
                     pady=y_pad,
                 )
                 row_frame.grid_columnconfigure(1, weight=1 if key in expand_keys else 0)
-                label_widget = ttk.Label(
-                    row_frame, text=label, style="Sol.FieldLabel.TLabel"
-                )
+                label_widget = ttk.Label(row_frame, text=label, style="Sol.FieldLabel.TLabel")
                 label_widget.grid(row=0, column=0, sticky="w", padx=(0, 8))
                 if isinstance(wrap_widgets, list):
                     wrap_widgets.append(label_widget)
@@ -194686,16 +194771,17 @@ class UnifiedApp(tk.Tk):
 
         # Closure captures _build_tab_solubility_new local context to keep helper logic scoped and invoked directly within _build_tab_solubility_new.
         def _build_workflow_models_frame(parent: ttk.Frame, workflow_key: str) -> None:
-            """Build workflow models frame.
-            Used to assemble workflow models frame during UI or plot setup."""
-            model_frame = ttk.LabelFrame(parent, text="Workflow Models")
-            model_frame.grid(
-                row=0, column=0, columnspan=2, sticky="ew", padx=8, pady=(6, 4)
-            )
+            """Build shared model controls initialized from one workflow.
+
+            Takes the parent frame and initial workflow key; returns None.
+            Creates linked speciation/pH selectors, registers their Tk variables,
+            and synchronizes persisted choices for every workflow. Tk errors
+            propagate so incomplete controls are not silently presented.
+            """
+            model_frame = ttk.LabelFrame(parent, text="Shared Chemistry Models")
+            model_frame.grid(row=0, column=0, columnspan=2, sticky="ew", padx=8, pady=(6, 4))
             model_frame.grid_columnconfigure(1, weight=1)
-            spec_attr, ph_attr, use_attr = self._workflow_model_attribute_keys(
-                workflow_key
-            )
+            spec_attr, ph_attr, use_attr = self._workflow_model_attribute_keys(workflow_key)
             spec_key = getattr(self, spec_attr, DEFAULT_SPEC_MODEL_KEY)
             ph_key = getattr(self, ph_attr, spec_key)
             spec_label = self._workflow_model_label_for_key(spec_key)
@@ -194716,9 +194802,7 @@ class UnifiedApp(tk.Tk):
             spec_combo.grid(row=0, column=1, sticky="ew", padx=(0, 8), pady=2)
             spec_combo.bind(
                 "<<ComboboxSelected>>",
-                lambda event, key=workflow_key: self._on_select_workflow_spec_model(
-                    key, event
-                ),
+                lambda event, key=workflow_key: self._on_select_workflow_spec_model(key, event),
             )
             _ui_checkbutton(
                 model_frame,
@@ -194727,9 +194811,7 @@ class UnifiedApp(tk.Tk):
                 command=lambda key=workflow_key: self._toggle_workflow_same_model(key),
             ).grid(row=1, column=0, columnspan=2, sticky="w", padx=8, pady=(2, 4))
             ph_frame = ttk.Frame(model_frame)
-            ph_frame.grid(
-                row=2, column=0, columnspan=2, sticky="ew", padx=8, pady=(0, 2)
-            )
+            ph_frame.grid(row=2, column=0, columnspan=2, sticky="ew", padx=8, pady=(0, 2))
             ph_frame.grid_columnconfigure(1, weight=1)
             ttk.Label(ph_frame, text="Predicted pH model").grid(
                 row=0, column=0, sticky="w", padx=(0, 6), pady=2
@@ -194744,9 +194826,7 @@ class UnifiedApp(tk.Tk):
             ph_combo.grid(row=0, column=1, sticky="ew", padx=(0, 8), pady=2)
             ph_combo.bind(
                 "<<ComboboxSelected>>",
-                lambda event, key=workflow_key: self._on_select_workflow_ph_model(
-                    key, event
-                ),
+                lambda event, key=workflow_key: self._on_select_workflow_ph_model(key, event),
             )
             self._workflow_model_vars[workflow_key] = {
                 "spec_var": spec_var,
@@ -194756,25 +194836,72 @@ class UnifiedApp(tk.Tk):
             }
             self._sync_workflow_model_state(workflow_key, refresh_ui=True, save=True)
 
+        shared_recipe_keys = {
+            "mass_naoh_g",
+            "reaction_naoh_mass_g",
+            "water_mass_g",
+            "solution_volume_l",
+            "reaction_solution_volume_l",
+            "temperature_c",
+            "analysis_total_vessel_volume_l",
+        }
+        _build_workflow_models_frame(workflow_box, "Planning")
+        # All workflow callbacks refer to the same visible model controls.
+        for workflow in ("Analysis", "Reprocessing"):
+            self._workflow_model_vars[workflow] = self._workflow_model_vars["Planning"]
+        shared_basis = ttk.LabelFrame(workflow_box, text="Shared Batch & Model Inputs")
+        shared_basis.grid(row=1, column=0, sticky="ew", padx=8, pady=4)
+        shared_basis.grid_columnconfigure(0, weight=1)
+        shared_basis.grid_columnconfigure(1, weight=1)
+        recipe_frame = ttk.Frame(shared_basis)
+        recipe_frame.grid(row=0, column=0, sticky="new")
+        _build_input_grid(
+            recipe_frame,
+            [
+                ("mass_naoh_g", "Initial NaOH mass (g)", False),
+                ("water_mass_g", "Water mass (g)", False),
+                ("solution_volume_l", "Final solution volume (L)", False),
+                ("temperature_c", "Temperature (°C)", True),
+            ],
+            workflow_key="Shared",
+        )
+        gas_var = getattr(self, "v_gas_molar_mass", None)
+        if gas_var is not None:
+            gas_frame = ttk.Frame(recipe_frame)
+            gas_frame.grid(row=4, column=0, sticky="ew", padx=8, pady=2)
+            ttk.Label(gas_frame, text="CO2 molar mass (g/mol)").grid(
+                row=0, column=0, sticky="w", padx=(0, 8)
+            )
+            _ui_entry(gas_frame, textvariable=gas_var, width=14).grid(
+                row=0, column=1, sticky="w"
+            )
+            ttk.Label(
+                gas_frame,
+                text="CO2: 44.0095; ¹³CO2: 45.002. Also shared with Cycle Analysis.",
+                style="Sol.FieldHelp.TLabel",
+                wraplength=450,
+            ).grid(row=1, column=0, columnspan=2, sticky="w")
+            if not getattr(self, "_shared_gas_mass_trace", None):
+                self._shared_gas_mass_trace = gas_var.trace_add(
+                    "write", self._on_shared_gas_mass_changed
+                )
+        ttk.Label(
+            shared_basis,
+            text="Shared by Planning, Analysis, and Reprocessing. Water mass is solvent only; "
+            "final solution volume includes dissolved material. Enter both when known.",
+            style="Sol.Help.TLabel",
+            wraplength=850,
+        ).grid(row=1, column=0, columnspan=2, sticky="w", padx=8, pady=4)
+
         planning_tab = ttk.Frame(workflow_nb)
         planning_tab.grid_columnconfigure(0, weight=1)
         workflow_nb.add(planning_tab, text="Planning")
         workflow_tabs["Planning"] = planning_tab
-        _build_workflow_models_frame(planning_tab, "Planning")
         planning_rows = _build_grouped_workflow_inputs(
             planning_tab,
             workflow_key="Planning",
             start_row=1,
             groups=(
-                (
-                    "Charge & Solution Basis",
-                    (
-                        "mass_naoh_g",
-                        "water_mass_g",
-                        "solution_volume_l",
-                        "temperature_c",
-                    ),
-                ),
                 (
                     "Cycle Pressure Controls",
                     (
@@ -194997,15 +195124,15 @@ class UnifiedApp(tk.Tk):
             forced_var.trace_add("write", self._sync_target_slider_from_entry)
         self._refresh_planning_target_slider_mode()
 
-        headspace_frame = ttk.Frame(planning_tab)
+        headspace_frame = ttk.Frame(shared_basis)
         headspace_frame.grid(
-            row=helper_end_row + 2,
-            column=0,
-            columnspan=2,
+            row=0,
+            column=1,
             sticky="ew",
             padx=8,
             pady=(0, 8),
         )
+
         headspace_frame.grid_columnconfigure(1, weight=1)
 
         # Closure captures _build_tab_solubility_new local context to keep helper logic scoped and invoked directly within _build_tab_solubility_new.
@@ -195052,7 +195179,6 @@ class UnifiedApp(tk.Tk):
         pco2_entry = _ui_entry(pco2_frame, textvariable=pco2_var, width=12)
         pco2_entry.grid(row=0, column=1, sticky="w")
         self._solubility_field_meta["headspace_pco2_atm"]["entry"] = pco2_entry
-        _register_planning_field("headspace_pco2_atm", pco2_frame, pco2_var, pco2_entry)
 
         kh_frame = ttk.Frame(headspace_frame)
         kh_frame.grid(row=0, column=1, sticky="w")
@@ -195062,7 +195188,6 @@ class UnifiedApp(tk.Tk):
         kh_entry = _ui_entry(kh_frame, textvariable=kh_var, width=12)
         kh_entry.grid(row=0, column=1, sticky="w")
         self._solubility_field_meta["headspace_kh_m_per_atm"]["entry"] = kh_entry
-        _register_planning_field("headspace_kh_m_per_atm", kh_frame, kh_var, kh_entry)
 
         headspace_vol_frame = ttk.Frame(headspace_frame)
         headspace_vol_frame.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
@@ -195076,12 +195201,6 @@ class UnifiedApp(tk.Tk):
         self._solubility_field_meta["planning_total_vessel_volume_l"][
             "entry"
         ] = headspace_vol_entry
-        _register_planning_field(
-            "planning_total_vessel_volume_l",
-            headspace_vol_frame,
-            planning_vessel_volume_var,
-            headspace_vol_entry,
-        )
 
         self._refresh_planning_model_fields_visibility()
 
@@ -195089,7 +195208,6 @@ class UnifiedApp(tk.Tk):
         analysis_tab.grid_columnconfigure(0, weight=1)
         workflow_nb.add(analysis_tab, text="Analysis")
         workflow_tabs["Analysis"] = analysis_tab
-        _build_workflow_models_frame(analysis_tab, "Analysis")
         analysis_input_layout = _new_workflow_tile_layout(
             "Analysis",
             analysis_tab,
@@ -195268,7 +195386,6 @@ class UnifiedApp(tk.Tk):
         reprocess_tab.grid_columnconfigure(0, weight=1)
         workflow_nb.add(reprocess_tab, text="Reprocessing")
         workflow_tabs["Reprocessing"] = reprocess_tab
-        _build_workflow_models_frame(reprocess_tab, "Reprocessing")
         reprocess_rows = _build_grouped_workflow_inputs(
             reprocess_tab,
             workflow_key="Reprocessing",
@@ -195455,6 +195572,22 @@ class UnifiedApp(tk.Tk):
             justify="left",
         ).grid(row=1, column=0, columnspan=10, sticky="ew", padx=8, pady=(0, 4))
         self._analysis_sticky_action_bar = analysis_action_bar
+        charge_guidance_box = ttk.LabelFrame(
+            analysis_action_bar, text="Next CO2 charge — last completed Analysis"
+        )
+        charge_guidance_box.grid(
+            row=2, column=0, columnspan=10, sticky="ew", padx=8, pady=(2, 8)
+        )
+        charge_guidance_box.grid_columnconfigure(0, weight=1)
+        self._analysis_charge_guidance_var = tk.StringVar(
+            value=_analysis_charge_guidance_text(None)
+        )
+        ttk.Label(
+            charge_guidance_box,
+            textvariable=self._analysis_charge_guidance_var,
+            wraplength=1000,
+            justify="left",
+        ).grid(row=0, column=0, sticky="ew", padx=8, pady=6)
         self._refresh_analysis_sticky_action_bar()
 
         output_workspace = ttk.LabelFrame(inner, text="Shared Output Workspace")
@@ -196360,8 +196493,13 @@ class UnifiedApp(tk.Tk):
         _sanitize_widget_text_tree(inner)
 
     def _on_select_sol_model(self, _event: Optional[tk.Event] = None) -> None:
-        """Handle select sol model.
-        Used as an event callback for select sol model."""
+        """Apply the legacy selector to the shared workflow model state.
+
+        Takes an optional Tk event (unused), returns None, updates model settings
+        and controls, and invalidates cached inputs. This keeps the legacy panel
+        from displaying a choice that workflow solvers ignore. Save failures are
+        handled by the existing deferred persistence path.
+        """
 
         display_value = (
             self._sol_model_var.get() if hasattr(self, "_sol_model_var") else None
@@ -196377,6 +196515,10 @@ class UnifiedApp(tk.Tk):
         settings_ref = self._settings_dict()
         if isinstance(settings_ref, dict):
             settings_ref["solubility_model_key"] = key
+        self._sync_workflow_model_state(
+            "Planning", spec_key=key, refresh_ui=True, save=False
+        )
+        self._refresh_planning_model_fields_visibility()
         # Invalidate cached inputs so downstream simulations recompute with the new model.
         self._sol_last_form_data = None
         self._refresh_sol_model_info()
@@ -196385,6 +196527,24 @@ class UnifiedApp(tk.Tk):
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
+
+    def _on_shared_gas_mass_changed(self, *_args) -> None:
+        """Persist a valid shared gas mass and invalidate cached solver inputs.
+
+        Ignores Tk trace arguments; returns None. Reads the Cycle Analysis gas
+        variable in g/mol and updates its existing settings key. Partial or
+        invalid entry text is left for form validation, without persisting it.
+        This prevents isotope edits from being ignored by reference matching.
+        """
+        self._sol_last_form_data = None
+        try:
+            value = float(self.v_gas_molar_mass.get())
+        except (ValueError, TypeError, tk.TclError):
+            return
+        if not math.isfinite(value) or value <= 0:
+            return
+        self._settings_dict()["vdw_gas_molar_mass"] = value
+        self._schedule_save_settings()
 
     def _normalize_speciation_model_key(
         self, key: Optional[str], *, fallback: Optional[str] = None
@@ -196468,8 +196628,15 @@ class UnifiedApp(tk.Tk):
         refresh_ui: bool = True,
         save: bool = True,
     ) -> Tuple[str, str, bool]:
-        """Perform sync workflow model state.
-        Used to keep the workflow logic localized and testable."""
+        """Synchronize the shared editable model choice and legacy workflow keys.
+
+        Inputs identify the originating workflow and optional model keys/link
+        flag; refresh_ui and save control widget updates and deferred persistence.
+        Returns normalized (speciation key, pH key, linked flag). Mirroring all
+        editable workflow slots prevents hidden defaults from replacing a user's
+        choice. Frozen forms/results remain unchanged for reproducible replay.
+        Widget/save failures are guarded; unavailable keys use the normal fallback.
+        """
         settings_ref = self._settings_dict()
         spec_attr, ph_attr, use_attr = self._workflow_model_attribute_keys(workflow_key)
         setting_spec, setting_ph, setting_use = self._workflow_model_setting_keys(
@@ -196497,6 +196664,29 @@ class UnifiedApp(tk.Tk):
             settings_ref[setting_spec] = resolved_spec
             settings_ref[setting_ph] = resolved_ph
             settings_ref[setting_use] = resolved_use_same
+        # The selectors now describe one batch chemistry. Retain legacy slots
+        # for saved-form compatibility, but never leave competing live choices.
+        for target_workflow in ("Planning", "Analysis", "Reprocessing"):
+            attributes = self._workflow_model_attribute_keys(target_workflow)
+            setting_keys = self._workflow_model_setting_keys(target_workflow)
+            values = (resolved_spec, resolved_ph, resolved_use_same)
+            for attribute, setting_key, value in zip(
+                attributes, setting_keys, values, strict=True
+            ):
+                setattr(self, attribute, value)
+                settings_ref[setting_key] = value
+        self._sol_model_key = resolved_spec
+        settings_ref["solubility_model_key"] = resolved_spec
+        legacy_var = getattr(self, "_sol_model_var", None)
+        if refresh_ui and legacy_var is not None:
+            legacy_map = getattr(self, "_sol_model_display_map", {})
+            legacy_var.set(
+                next(
+                    (label for label, key in legacy_map.items() if key == resolved_spec),
+                    resolved_spec,
+                )
+            )
+            self._refresh_sol_model_info()
         if refresh_ui:
             vars_map = getattr(self, "_workflow_model_vars", {})
             entry = vars_map.get(workflow_key, {})
@@ -199001,18 +199191,27 @@ class UnifiedApp(tk.Tk):
                 + _analysis_basis_text(latest_pair["corrected"])
             )
         anchor = runtime_payload.get("measured_ph_anchor")
-        if isinstance(anchor, Mapping):
+        # Remaining demand already includes the calibrated uptake. Pressure
+        # conversion needs that demand, not an additional measured-pH gate.
+        if isinstance(anchor, Mapping) or remaining_g is not None:
             try:
                 if remaining_g is None:
                     raise ValueError(
                         "Target total and current uptake are needed for a charge plan."
                     )
+                charge_form = dict(form_snapshot)
+                demand_target = _safe_float(summary.get("target_ph"))
+                if demand_target is not None:
+                    # Label the dose with the target used by the demand owner,
+                    # even when another workflow's editable target differs.
+                    charge_form["carbonate_target_ph"] = demand_target
+                    charge_form["reaction_target_ph"] = demand_target
                 continuation = _replay_anchor_continuation(
-                    payload_map, form_snapshot, anchor, remaining_co2_g=remaining_g
+                    payload_map, charge_form, anchor, remaining_co2_g=remaining_g
                 )
             except (ValueError, TypeError, KeyError, OverflowError) as exc:
                 continuation = {
-                    "message": f"pH-anchor charge recommendation unavailable: {exc}"
+                    "message": f"Charge recommendation unavailable: {exc}"
                 }
             runtime_payload["charge_recommendation"] = continuation
             runtime_payload["required_co2_text"] += "\n" + continuation["message"]
@@ -199020,8 +199219,18 @@ class UnifiedApp(tk.Tk):
                 # Completed cycles need a forward forecast, not a crossing in
                 # the historical trajectory that may not yet reach the target.
                 runtime_payload["carbonate_forecast"] = dict(
-                    continuation, status="anchored_continuation"
+                    continuation,
+                    status=(
+                        "anchored_continuation"
+                        if isinstance(anchor, Mapping)
+                        else "demand_continuation"
+                    ),
                 )
+        else:
+            runtime_payload["charge_recommendation"] = {
+                "message": "Charge recommendation unavailable: a target CO2 total "
+                "and current uptake are needed. Check the target pH and rerun Analysis."
+            }
         mass_calibration = payload_map.get("replay_mass_calibration")
         if isinstance(mass_calibration, Mapping):
             runtime_payload["co2_g_text"] += (
@@ -199069,6 +199278,9 @@ class UnifiedApp(tk.Tk):
             Missing payload fields fall back to placeholder strings.
         """
         result_map = result if isinstance(result, Mapping) else {}
+        charge_guidance_var = getattr(self, "_analysis_charge_guidance_var", None)
+        if charge_guidance_var is not None:
+            charge_guidance_var.set(_analysis_charge_guidance_text(result_map))
         reference_trace = result_map.get("analysis_reference_trace")
         overlay_marker = result_map.get("analysis_overlay_marker")
         measured_anchor = result_map.get("analysis_measured_ph_anchor")
@@ -199264,6 +199476,12 @@ class UnifiedApp(tk.Tk):
             ]
             if forecast.get("verified_reference_id"):
                 details.append("Reference: " + str(forecast["verified_reference_id"]))
+            elif workflow_key == "Planning":
+                details.append(
+                    "Model-only forecast: no matching verified reference. "
+                    "Check shared NaOH/water mass, gas molar mass, temperature, "
+                    "vessel volume, and reference-learning setting."
+                )
             if guard_g is not None:
                 details.append(f"guard/verify at {guard_g:.2f} g")
             if forecast.get("speciation_verified") is True:
@@ -199271,6 +199489,7 @@ class UnifiedApp(tk.Tk):
                 details.append(f"HCO₃⁻ {bicarbonate_pct:.2f}% verified")
             elif forecast.get("max_bicarbonate_pct") is not None:
                 details.append("target speciation requires review")
+
             operator_plan = forecast.get("operator_dosing_plan")
             if isinstance(operator_plan, Mapping):
                 full_cycles = int(operator_plan.get("full_cycles_before_guard") or 0)
@@ -213688,23 +213907,28 @@ class UnifiedApp(tk.Tk):
             pass
 
     def _apply_solvent_basis_state(self, *_args) -> None:
-        """Apply solvent basis state.
-        Used to apply solvent basis state changes to live state."""
+        """Enable independent carbonate solvent mass and final liquor volume.
+
+        Ignores Tk callback arguments and returns None. Updates entry states;
+        carbonate needs both measured quantities, while ordinary dissolution
+        retains its mass/volume basis selector. Missing controls are ignored;
+        widget configuration errors propagate.
+        """
         mode = getattr(self, "_solvent_mode_var", None)
         if mode is None:
             return
         mode_value = mode.get()
         water_entry = self._solubility_field_meta.get("water_mass_g", {}).get("entry")
-        volume_entry = self._solubility_field_meta.get("solution_volume_l", {}).get(
-            "entry"
-        )
+        volume_entry = self._solubility_field_meta.get("solution_volume_l", {}).get("entry")
+        carbonate_var = getattr(self, "_carbonate_mode_enabled_var", None)
+        independent = carbonate_var is not None and bool(carbonate_var.get())
         if water_entry:
             water_entry.configure(
-                state="normal" if mode_value == "mass" else "disabled"
+                state="normal" if independent or mode_value == "mass" else "disabled"
             )
         if volume_entry:
             volume_entry.configure(
-                state="normal" if mode_value == "volume" else "disabled"
+                state="normal" if independent or mode_value == "volume" else "disabled"
             )
 
     def _sync_solvent_entries(self, *_args) -> None:
@@ -215986,6 +216210,16 @@ class UnifiedApp(tk.Tk):
         if not vars_map:
             raise ValueError("Solubility inputs are not initialized yet.")
 
+        gas_var = getattr(self, "v_gas_molar_mass", None)
+        try:
+            gas_mass = _co2_gas_molar_mass(
+                {"gas_molar_mass": gas_var.get()} if gas_var is not None else self.settings
+            )
+        except (ValueError, TypeError, tk.TclError) as exc:
+            raise ValueError(
+                "Shared CO2 molar mass must be a positive number in g/mol."
+            ) from exc
+
         workflow_key, guide_key, guide, workflow_meta = self._active_sol_input_guide()
         workflow_label = workflow_meta.get("label", workflow_key)
         workflow_mode_key = workflow_meta.get("mode_key", guide_key)
@@ -216007,6 +216241,9 @@ class UnifiedApp(tk.Tk):
             if not required:
                 optional_keys.add(key)
         shared_keys = {
+            "water_mass_g",
+            "solution_volume_l",
+            "temperature_c",
             "initial_ph_guess",
             "forced_ph_target",
             "ionic_strength_cap",
@@ -216016,6 +216253,7 @@ class UnifiedApp(tk.Tk):
             "ph_sweep_high",
             "ph_sweep_steps",
         }
+
         allowed_keys.update(shared_keys)
         if workflow_key == "Planning":
             allowed_keys.update(
@@ -216729,6 +216967,7 @@ class UnifiedApp(tk.Tk):
 
         return {
             "params": params,
+            "gas_molar_mass": gas_mass,
             "forced_target": forced_target,
             "sweep_low": sweep_low_value,
             "sweep_high": sweep_high_value,

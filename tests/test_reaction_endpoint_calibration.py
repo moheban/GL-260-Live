@@ -1,6 +1,7 @@
 """Focused checks for model-owned completion, calibration and carbonate forecasts."""
 
 import importlib.util
+import os
 import sys
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -11,11 +12,14 @@ import pytest
 
 
 @pytest.fixture(scope="module")
-def app():
+def app(tmp_path_factory):
     """Load the real application once for integration checks without opening Tk.
 
-    Takes no input and returns its module; imports dependencies and registers the
-    module in sys.modules. Import failures propagate to expose environment issues.
+    Takes pytest's temporary-directory factory and returns the module. Imports
+    dependencies and registers the module in sys.modules. Both import-time and
+    later backend settings writes are isolated from the user's working settings.
+    The original working directory is restored even if import fails; failures
+    propagate to expose environment issues.
     """
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root))
@@ -24,7 +28,16 @@ def app():
     )
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    isolated_dir = tmp_path_factory.mktemp("speciation-settings")
+    original_dir = Path.cwd()
+    try:
+        os.chdir(isolated_dir)
+        spec.loader.exec_module(module)
+        # Native health checks may save after import or inside a monkeypatch
+        # of module.settings; their destination must remain isolated too.
+        module.SETTINGS_FILE = str(isolated_dir / "settings.json")
+    finally:
+        os.chdir(original_dir)
     return module
 
 
