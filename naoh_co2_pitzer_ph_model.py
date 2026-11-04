@@ -392,7 +392,9 @@ def _effective_reactive_carbon(CT_m: float, NaT_m: float) -> float:
     )
 
 
-def solve_pH_for_total_carbon(CT_m: float, NaT_m: float, p: PitzerParams, max_iter: int = 60) -> Tuple[float, Dict[str, float]]:
+def solve_pH_for_total_carbon(
+    CT_m: float, NaT_m: float, p: PitzerParams, max_iter: int = 60
+) -> Tuple[float, Dict[str, float]]:
     """Solve focused Pitzer pH for cumulative CO2 and sodium inventories.
 
     Purpose:
@@ -413,36 +415,23 @@ def solve_pH_for_total_carbon(CT_m: float, NaT_m: float, p: PitzerParams, max_it
         RuntimeError when a charge-balance root cannot be bracketed.
     """
     CT_m = _effective_reactive_carbon(CT_m, NaT_m)
-    # Fast stoichiometric pre-equivalence regime:
-    # CO2 + 2 OH- -> CO3-- + H2O  (dominant while appreciable OH- remains)
-    if CT_m <= 0.5 * NaT_m:
-        mOH = max(0.0, NaT_m - 2.0 * CT_m)
-        mCO3 = max(0.0, CT_m)
-        comp0 = {"Na+": NaT_m, "H+": 1e-16, "OH-": mOH, "HCO3-": 0.0, "CO3-2": mCO3}
-        gam, _ = pitzer_gammas(comp0, p)
-        aOH = gam["OH-"] * mOH if mOH > 0 else 1e-30
-        aH = KW / aOH
-        pH = -math.log10(aH)
-        comp0["H+"] = aH / max(gam["H+"], 1e-30)
-        comp0["CO2"] = 0.0
-        return pH, comp0
-
-    """
-    Mode A:
-      Given total inorganic carbon CT (mol/kg), total sodium NaT (mol/kg),
-      solve for pH and species (H+, OH-, HCO3-, CO3--, CO2(aq)).
-
-    NOTE:
-      This treats CT as "in the aqueous inventory" (i.e., absorbed into liquid).
-      If you want headspace partitioning, use the cycle mode below.
-    """
+    # Solve carbonate hydrolysis on both sides of the 2 OH : 1 CO2 point.
+    # A stoichiometric OH remainder becomes zero there, but aqueous carbonate
+    # still generates OH; the old shortcut produced an artificial acidic dip.
     # start with naive strongly basic guess
     comp = {"Na+": NaT_m, "H+": 1e-16, "OH-": NaT_m, "HCO3-": 0.0, "CO3-2": 0.0}
     gam, _ = pitzer_gammas(comp, p)
 
     for _ in range(max_iter):
-        def resid(log10_mH: float) -> float:
-            mH = 10 ** log10_mH
+
+        def resid(log10_mH: float, gam=gam) -> float:
+            """Return molal charge residual at log10(H molality).
+
+            Captures this iteration's activity coefficients for the bracketed
+            root solve. Returns cation-minus-anion molality; no mutations.
+            Numeric errors propagate to the enclosing equilibrium solve.
+            """
+            mH = 10**log10_mH
             aH = gam["H+"] * mH
 
             mOH = KW / (aH * gam["OH-"])
@@ -452,7 +441,9 @@ def solve_pH_for_total_carbon(CT_m: float, NaT_m: float, p: PitzerParams, max_it
             else:
                 # ratios in molality using activities
                 r1 = KA1 / (gam["H+"] * gam["HCO3-"] * mH)  # mHCO3 / mCO2
-                r23 = KA2 * gam["HCO3-"] / (gam["H+"] * gam["CO3-2"] * mH)  # mCO3 / mHCO3
+                r23 = (
+                    KA2 * gam["HCO3-"] / (gam["H+"] * gam["CO3-2"] * mH)
+                )  # mCO3 / mHCO3
                 r2 = r1 * r23  # mCO3 / mCO2
                 mCO2 = CT_m / (1.0 + r1 + r2)
                 mHCO3 = r1 * mCO2
@@ -461,7 +452,7 @@ def solve_pH_for_total_carbon(CT_m: float, NaT_m: float, p: PitzerParams, max_it
             return (NaT_m + mH) - (mOH + mHCO3 + 2.0 * mCO3)
 
         log_mH = _find_root_bisect_on_log10(resid, lo=-18.0, hi=0.0)
-        mH = 10 ** log_mH
+        mH = 10**log_mH
         aH = gam["H+"] * mH
         mOH = KW / (aH * gam["OH-"])
 

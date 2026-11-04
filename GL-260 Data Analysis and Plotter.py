@@ -2336,7 +2336,7 @@ import inspect
 import queue
 import subprocess
 import platform
-from datetime import datetime
+from datetime import datetime, timezone
 
 import base64
 import io
@@ -26089,8 +26089,7 @@ def _predict_planning_ph_for_model(
         source = "measured_anchor_response"
     else:
         source = "planning_model"
-    return _clamp_ph_value(float(ph_value)), species, source, None
-
+    return float(ph_value), species, source, None
 
 
 def solubility_simulate_cycle_timeline(
@@ -26222,7 +26221,7 @@ def solubility_simulate_cycle_timeline(
         and "naoh_co2_pitzer_hmw" in {selected_model_key, ph_model_key}
     )
     finite_pitzer_analysis = bool(
-        naoh_pitzer_analysis
+        workflow_key in {"Planning", "Analysis"}
         and selected_model_key == ph_model_key
         and isinstance(selected_model, NaohCo2PitzerHmwModel)
         and not reprocessing_mode
@@ -28273,6 +28272,7 @@ class NaohCo2PitzerHmwModel(PitzerLiteModel):
     """Focused NaOH-CO2 Pitzer (HMW/PHREEQC) planning pH model."""
 
     key = "naoh_co2_pitzer_hmw"
+    ph_response_basis = "water_mass_finite_carbonate_equilibrium"
     label = "NaOH-CO2 Pitzer (HMW / PHREEQC-style Na-CO3 pairing)"
     description = (
         "Closed-system NaOH-CO2 pH model using focused PHREEQC HMW Pitzer parameters "
@@ -28292,18 +28292,25 @@ class NaohCo2PitzerHmwModel(PitzerLiteModel):
         self._pitzer_params = pitzer_params
         self._pitzer_path = pitzer_path
 
-    def _water_ml_from_context(
-        self, planning_context: Dict[str, Any]
-    ) -> Optional[float]:
-        """Perform water ml from context.
-        Used to keep the workflow logic localized and testable."""
-        volume_l = _safe_float(planning_context.get("solution_volume_l"))
-        if volume_l is not None and volume_l > 0:
-            return volume_l * 1000.0
+    def _water_ml_from_context(self, planning_context: Dict[str, Any]) -> Optional[float]:
+        """Return the solver's water-equivalent mL from entered solvent grams.
+
+        The legacy solver divides this value by 1000 to obtain kg water, so
+        explicit water grams must be passed unchanged, without a density or
+        solution-volume conversion. Context accepts g and L. Missing mass uses
+        the historical dilute-volume estimate; invalid values return None.
+        Pure conversion: no input, UI, or settings mutation.
+        """
         water_mass_g = _safe_float(planning_context.get("water_mass_g"))
-        if water_mass_g is not None and water_mass_g > 0:
-            return water_mass_g / SOL_WATER_DENSITY_25C_G_PER_ML
+        if water_mass_g is not None:
+            return (
+                water_mass_g if math.isfinite(water_mass_g) and water_mass_g > 0 else None
+            )
+        volume_l = _safe_float(planning_context.get("solution_volume_l"))
+        if volume_l is not None and math.isfinite(volume_l) and volume_l > 0:
+            return volume_l * 1000.0
         return None
+
 
     def predict_planning_ph(
         self,
@@ -29738,53 +29745,38 @@ def _replay_mass_calibrated_payload(payload, measured_mass_g):
     return calibrated
 
 
-def _replay_anchor_continuation(payload, form, anchor=None, *, remaining_co2_g=None):
-    """Convert Analysis demand or a measured pH into bounded charge pressures.
+def _replay_anchor_continuation(payload, form, anchor, *, remaining_co2_g=None):
+    """Solve additional CO2 and bounded charge pressures from a measured pH.
 
     Inputs are real cycles, Analysis form values (liters, Celsius, grams), and
-    an optional one-based cycle_index/measured_ph anchor. Returns serializable dosing
+    a one-based cycle_index/measured_ph anchor. Returns serializable dosing
     metadata and text. No UI mutation; invalid or unbracketed inputs raise
     ValueError. Reuses the selected model's native/fallback chemistry and the
     native/fallback gas-inventory solvers. Optional remaining_co2_g is the
     authoritative current demand in grams from Analysis target-minus-uptake;
-    it needs no pH anchor, bypasses pH inversion, and must not subtract later
-    cycles a second time. Uses the payload's gas molar mass and, when present,
-    mass-calibrated effective headspace instead of a stale nominal volume.
+    it bypasses pH inversion and must not subtract later cycles a second time.
     Without that argument, standalone callers retain pH inversion and later
     observed cycles reduce demand.
     """
     rows = payload.get("cycle_transfer") or []
-    index = int(anchor["cycle_index"]) if isinstance(anchor, Mapping) else None
-    measured_ph = float(anchor["measured_ph"]) if isinstance(anchor, Mapping) else None
+    index = int(anchor["cycle_index"])
+    measured_ph = float(anchor["measured_ph"])
     target = _safe_float(
         form.get("carbonate_target_ph")
         if form.get("carbonate_mode_enabled")
         else form.get("reaction_target_ph")
     )
     if (
-        target is None
+        not 1 <= index <= len(rows)
+        or target is None
         or not math.isfinite(target)
         or not 0 < target < 14
+        or not math.isfinite(measured_ph)
+        or not 0 < measured_ph < 14
     ):
-        raise ValueError("A valid target pH is required.")
-    if remaining_co2_g is None or anchor is not None:
-        if (
-            index is None
-            or not 1 <= index <= len(rows)
-            or measured_ph is None
-            or not math.isfinite(measured_ph)
-            or not 0 < measured_ph < 14
-        ):
-            raise ValueError("A valid pH anchor is required for pH inversion.")
-    if not rows:
-        raise ValueError("Real cycle pressures are required for a charge plan.")
-    gas_mw = _co2_gas_molar_mass(dict(form, **payload))
+        raise ValueError("A valid pH anchor and target are required.")
     params = form.get("params")
     headspace = _safe_float(getattr(params, "headspace_volume_l", None))
-    mass_calibration = payload.get("replay_mass_calibration")
-    if isinstance(mass_calibration, Mapping):
-        # The verified uptake owns the effective gas volume after Replay.
-        headspace = _safe_float(mass_calibration.get("headspace_volume_l"))
     temp = _safe_float(getattr(params, "temperature_c", None))
     if (
         headspace is None
@@ -29800,7 +29792,7 @@ def _replay_anchor_continuation(payload, form, anchor=None, *, remaining_co2_g=N
         demand_g = _safe_float(remaining_co2_g)
         if demand_g is None or not math.isfinite(demand_g) or demand_g < 0:
             raise ValueError("Remaining CO2 must be finite and nonnegative in grams.")
-        remaining = demand_g / gas_mw
+        remaining = demand_g / SOL_MW_CO2
     else:
         volume = _safe_float(form.get("reaction_solution_volume"))
         mass = _safe_float(form.get("reaction_naoh_mass"))
@@ -29899,11 +29891,11 @@ def _replay_anchor_continuation(payload, form, anchor=None, *, remaining_co2_g=N
             allow_subatmospheric=low < 0.0,
         )["charge_pressure_psig"]
     text = (
-        f"Charge plan for the remaining {remaining * gas_mw:.2f} g CO2 "
+        f"Charge plan for the remaining {remaining * SOL_MW_CO2:.2f} g CO2 "
         f"to target pH {target:.3f} (same target-minus-uptake basis above): "
         if remaining_co2_g is not None
         else f"From cycle {index} pH {measured_ph:.3f} to target {target:.3f}: "
-        f"additional CO2 {remaining * gas_mw:.3f} g. "
+        f"additional CO2 {remaining * SOL_MW_CO2:.3f} g. "
     )
     if remaining <= 1e-9:
         text += "No additional CO2 charge is indicated."
@@ -29925,40 +29917,16 @@ def _replay_anchor_continuation(payload, form, anchor=None, *, remaining_co2_g=N
             "Model estimate; verify pH before the final dose."
         )
     return dict(
-        remaining_co2_g=remaining * gas_mw,
+        remaining_co2_g=remaining * SOL_MW_CO2,
         dose_basis="analysis_remaining"
         if remaining_co2_g is not None
         else "ph_inversion",
         full_cycles=count,
-        full_charge_psig=high,
-        partial_co2_g=partial * gas_mw,
         partial_charge_psig=pressure,
         trough_psig=low,
-        gas_molar_mass=gas_mw,
-        headspace_volume_l=headspace,
-        temperature_c=temp,
         target_ph=target,
         anchor_cycle=index,
         message=text,
-    )
-
-
-def _analysis_charge_guidance_text(result):
-    """Format frozen Analysis charge guidance for the always-visible UI panel.
-
-    Takes a result mapping or None; returns text without solving or mutation.
-    Uses the recommendation generated with that result's target-minus-uptake
-    demand. Missing or older results explicitly request a recalculation instead
-    of retaining a previous run's pressure. Malformed optional fields are ignored.
-    """
-    if isinstance(result, Mapping):
-        recommendation = result.get("analysis_charge_recommendation")
-        if isinstance(recommendation, Mapping) and recommendation.get("message"):
-            return str(recommendation["message"])
-    return (
-        "No recharge recommendation for this result. Run Analysis or replay on "
-        "real cycles with a target pH, temperature, and headspace volume. "
-        "A measured pH anchor is optional."
     )
 
 
@@ -31891,6 +31859,13 @@ def _rust_pitzer_solve_total_carbon_core(
             kernel_name,
             reason="invalid_payload",
             details="negative or non-finite species payload values",
+        )
+        return None
+    if total_carbon_m > 0 and normalized["m_HCO3"] <= 0:
+        _mark_rust_kernel_session_unhealthy(
+            kernel_name,
+            reason="carbonate_equilibrium_contract_mismatch",
+            details="Native state omitted hydrolysis; using Python equilibrium.",
         )
         return None
     reactive_carbon_resolver = getattr(
@@ -33917,6 +33892,7 @@ def _fixed_uptake_ph_calibration(rows, doses, anchors, model_key, form):
         "water_mass_g": getattr(params, "water_mass_g", None),
     }
     model = get_speciation_model(model_key)
+    context["ph_model_basis"] = getattr(model, "ph_response_basis", None)
     cumulative = list(np.cumsum(doses))
     baseline = []
     for index, uptake in enumerate(cumulative, 1):
@@ -179674,12 +179650,16 @@ class UnifiedApp(tk.Tk):
         migration_meta = dict(result_payload.get("analysis_payload_migration") or {})
         migration_meta["low_ph_naoh_contradiction_fix"] = str(status).strip() or "failed"
         migration_meta["completed_utc"] = (
-            datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+            datetime.now(timezone.utc)
+            .replace(microsecond=0)
+            .isoformat()
+            .replace("+00:00", "Z")
         )
         migration_meta["recomputed"] = bool(recomputed)
         migration_meta["note"] = str(note or "").strip()
         result_payload["analysis_payload_migration"] = migration_meta
         return result_payload
+
 
     def _analysis_cycles_from_timeline_rows(
         self, timeline_rows: Sequence[Mapping[str, Any]]
@@ -195572,22 +195552,6 @@ class UnifiedApp(tk.Tk):
             justify="left",
         ).grid(row=1, column=0, columnspan=10, sticky="ew", padx=8, pady=(0, 4))
         self._analysis_sticky_action_bar = analysis_action_bar
-        charge_guidance_box = ttk.LabelFrame(
-            analysis_action_bar, text="Next CO2 charge — last completed Analysis"
-        )
-        charge_guidance_box.grid(
-            row=2, column=0, columnspan=10, sticky="ew", padx=8, pady=(2, 8)
-        )
-        charge_guidance_box.grid_columnconfigure(0, weight=1)
-        self._analysis_charge_guidance_var = tk.StringVar(
-            value=_analysis_charge_guidance_text(None)
-        )
-        ttk.Label(
-            charge_guidance_box,
-            textvariable=self._analysis_charge_guidance_var,
-            wraplength=1000,
-            justify="left",
-        ).grid(row=0, column=0, sticky="ew", padx=8, pady=6)
         self._refresh_analysis_sticky_action_bar()
 
         output_workspace = ttk.LabelFrame(inner, text="Shared Output Workspace")
@@ -196675,6 +196639,10 @@ class UnifiedApp(tk.Tk):
             ):
                 setattr(self, attribute, value)
                 settings_ref[setting_key] = value
+        if (current_spec, current_ph, current_use) != (
+            resolved_spec, resolved_ph, resolved_use_same
+        ):
+            self._sol_last_form_data = None
         self._sol_model_key = resolved_spec
         settings_ref["solubility_model_key"] = resolved_spec
         legacy_var = getattr(self, "_sol_model_var", None)
@@ -196734,12 +196702,36 @@ class UnifiedApp(tk.Tk):
     def _resolve_workflow_model_keys(
         self, workflow_key: str, form_data: Optional[Dict[str, Any]] = None
     ) -> Tuple[str, str, bool]:
-        """Resolve workflow model keys.
-        Used to compute workflow model keys before rendering or export."""
+        """Resolve model keys from a frozen form or the live shared controls.
+
+        Takes a workflow name and optional saved form; returns speciation/pH
+        keys and the linking flag. A supplied form retains its historical model
+        choices. New runs read the visible selectors before cached attributes,
+        so a stale form or tab cannot silently restore Debye-Huckel. No writes;
+        absent controls/invalid keys retain the registered-model fallback.
+        """
         spec_attr, ph_attr, use_attr = self._workflow_model_attribute_keys(workflow_key)
         setting_spec, setting_ph, setting_use = self._workflow_model_setting_keys(
             workflow_key
         )
+        if form_data is None:
+            controls = getattr(self, "_workflow_model_vars", {}).get(workflow_key, {})
+            display_map = getattr(self, "_workflow_model_display_map", {})
+            if controls:
+                form_data = {}
+                for control_key, setting_key in (
+                    ("spec_var", setting_spec),
+                    ("ph_var", setting_ph),
+                ):
+                    variable = controls.get(control_key)
+                    if variable is not None:
+                        value = variable.get()
+                        key = display_map.get(value)
+                        if key:
+                            form_data[setting_key] = key
+                linked = controls.get("use_same_var")
+                if linked is not None:
+                    form_data[setting_use] = bool(linked.get())
         use_same = None
         if isinstance(form_data, dict):
             use_same = form_data.get(setting_use.replace("sol_", ""))
@@ -196768,6 +196760,7 @@ class UnifiedApp(tk.Tk):
         else:
             ph_key = self._normalize_speciation_model_key(ph_key, fallback=spec_key)
         return spec_key, ph_key, bool(use_same)
+
 
     def _resolve_planning_model_keys(
         self, form_data: Optional[Dict[str, Any]] = None
@@ -197757,8 +197750,12 @@ class UnifiedApp(tk.Tk):
         # Cached form data may carry an older model_key if the user changed the selection
         # after the last solve; refresh it here so the timeline uses the live choice.
         available_models = {model.key for model in list_speciation_models()}
+        # A new run takes its model selection from the visible shared controls.
+        # Historical form snapshots remain authoritative only for explicit replay
+        # readers; they must not override a newly selected model here.
+        live_controls = getattr(self, "_workflow_model_vars", {}).get(workflow)
         spec_key, ph_key, use_same = self._resolve_workflow_model_keys(
-            workflow, form_data
+            workflow, None if live_controls else form_data
         )
         model_key = spec_key
         if model_key not in available_models:
@@ -199191,27 +199188,18 @@ class UnifiedApp(tk.Tk):
                 + _analysis_basis_text(latest_pair["corrected"])
             )
         anchor = runtime_payload.get("measured_ph_anchor")
-        # Remaining demand already includes the calibrated uptake. Pressure
-        # conversion needs that demand, not an additional measured-pH gate.
-        if isinstance(anchor, Mapping) or remaining_g is not None:
+        if isinstance(anchor, Mapping):
             try:
                 if remaining_g is None:
                     raise ValueError(
                         "Target total and current uptake are needed for a charge plan."
                     )
-                charge_form = dict(form_snapshot)
-                demand_target = _safe_float(summary.get("target_ph"))
-                if demand_target is not None:
-                    # Label the dose with the target used by the demand owner,
-                    # even when another workflow's editable target differs.
-                    charge_form["carbonate_target_ph"] = demand_target
-                    charge_form["reaction_target_ph"] = demand_target
                 continuation = _replay_anchor_continuation(
-                    payload_map, charge_form, anchor, remaining_co2_g=remaining_g
+                    payload_map, form_snapshot, anchor, remaining_co2_g=remaining_g
                 )
             except (ValueError, TypeError, KeyError, OverflowError) as exc:
                 continuation = {
-                    "message": f"Charge recommendation unavailable: {exc}"
+                    "message": f"pH-anchor charge recommendation unavailable: {exc}"
                 }
             runtime_payload["charge_recommendation"] = continuation
             runtime_payload["required_co2_text"] += "\n" + continuation["message"]
@@ -199219,18 +199207,8 @@ class UnifiedApp(tk.Tk):
                 # Completed cycles need a forward forecast, not a crossing in
                 # the historical trajectory that may not yet reach the target.
                 runtime_payload["carbonate_forecast"] = dict(
-                    continuation,
-                    status=(
-                        "anchored_continuation"
-                        if isinstance(anchor, Mapping)
-                        else "demand_continuation"
-                    ),
+                    continuation, status="anchored_continuation"
                 )
-        else:
-            runtime_payload["charge_recommendation"] = {
-                "message": "Charge recommendation unavailable: a target CO2 total "
-                "and current uptake are needed. Check the target pH and rerun Analysis."
-            }
         mass_calibration = payload_map.get("replay_mass_calibration")
         if isinstance(mass_calibration, Mapping):
             runtime_payload["co2_g_text"] += (
@@ -199278,9 +199256,6 @@ class UnifiedApp(tk.Tk):
             Missing payload fields fall back to placeholder strings.
         """
         result_map = result if isinstance(result, Mapping) else {}
-        charge_guidance_var = getattr(self, "_analysis_charge_guidance_var", None)
-        if charge_guidance_var is not None:
-            charge_guidance_var.set(_analysis_charge_guidance_text(result_map))
         reference_trace = result_map.get("analysis_reference_trace")
         overlay_marker = result_map.get("analysis_overlay_marker")
         measured_anchor = result_map.get("analysis_measured_ph_anchor")
@@ -217484,6 +217459,7 @@ class UnifiedApp(tk.Tk):
             ph_model = get_speciation_model(None)
             planning_ph_key = getattr(ph_model, "key", DEFAULT_SPEC_MODEL_KEY)
         planning_context = {
+            "ph_model_basis": getattr(ph_model, "ph_response_basis", None),
             "naoh_mass_g": _safe_float(form_data.get("mass_naoh_g"))
             or (initial_naoh_mol * SOL_MW_NAOH if initial_naoh_mol else None),
             "water_mass_g": solver_inputs.params.water_mass_g,

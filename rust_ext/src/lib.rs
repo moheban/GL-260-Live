@@ -809,25 +809,10 @@ fn solve_pitzer_total_carbon_impl(
     } else {
         let transition_span = (total_sodium_m - transition).max(1e-30);
         let uptake_above_transition = charged_ct - transition;
-        transition
-            + transition_span * (1.0 - (-uptake_above_transition / transition_span).exp())
+        transition + transition_span * (1.0 - (-uptake_above_transition / transition_span).exp())
     };
-    if ct <= 0.5 * total_sodium_m {
-        let m_oh = (total_sodium_m - 2.0 * ct).max(0.0);
-        let m_co3 = ct.max(0.0);
-        let (gammas, _ionic_strength) =
-            pitzer_gamma_set(total_sodium_m, 1e-16, m_oh, 0.0, m_co3, params);
-        let a_oh = if m_oh > 0.0 {
-            gammas[2] * m_oh
-        } else {
-            1e-30
-        };
-        let a_h = PITZER_KW / a_oh.max(1e-30);
-        let ph = -a_h.max(1e-30).log10();
-        let h = a_h / gammas[1].max(1e-30);
-        return Ok((ph, total_sodium_m, h, m_oh, 0.0, m_co3, 0.0));
-    }
-
+    // Solve hydrolysis continuously through carbonate equivalence. Zero
+    // stoichiometric OH does not mean zero equilibrium hydroxide activity.
     let mut h = 1e-16_f64;
     let mut oh = total_sodium_m.max(1e-12);
     let mut hco3 = 0.0_f64;
