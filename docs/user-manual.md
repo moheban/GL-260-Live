@@ -1931,3 +1931,16 @@ Enter NaOH mass, water mass, final solution volume, temperature, vessel volume, 
 The shared CO₂ molar-mass entry also uses the Cycle Analysis gas variable. Ordinary CO₂ is 44.0095 g/mol; ¹³CO₂ is approximately 45.002 g/mol. A verified ¹³CO₂ reference is intentionally not applied to an ordinary-CO₂ batch. Planning identifies the reference it used, or reports a model-only forecast when no reference matches. To compare against an earlier run, match the gas identity, NaOH/water masses, vessel volume, temperature, charge-pressure schedule, target pH, and learning setting—not just the number of cycles. A matching verified five-charge run can yield four full charges followed by a fifth partial; unrelated recipes are not forced to that count.
 
 Operator-confirmed references are restored from `verified_ph_reference_runs.json` at startup, separately from transient settings and imported traces. Resetting a learned response does not erase this confirmed experiment library. The confirmed reference preserves the saved pressure order (730, 689.3, 664.4, 480.8, 721.6 PSIg), 656.9 g of 13CO2, pH 13.01 after charge 4 and pH 11.21 after charge 5. Under that planned pressure sequence, the pH 11.4 endpoint is approximately 639.99 g and 4.90 scheduled cycles. Interpolation is an estimate between two measured endpoints, not a new measurement.
+
+
+## Batches within a production profile
+
+A profile represents a production job. Use the **Batch** selector in **Data ? Current Workspace Profile** to keep multiple production batches inside that job. Existing profiles become a first batch using their recorded batch number, or ?Batch 1? if none was recorded.
+
+- **New batch** saves the current batch and creates a named workspace. Plot and chemistry setup are inherited; workbook selection, column mappings, identified cycles, measured pH anchors and Analysis results start empty. Load the new batch?s workbook and sheets normally.
+- Selecting another batch saves the outgoing workspace automatically and restores the selected batch?s workbook references, sheets, columns, plots, cycle edits, chemistry inputs, model choices and latest Analysis result. Wait for loading or analysis to finish before switching.
+- **Save batch** saves immediately. **Rename** changes the batch name and identifier. Closing the app and loading another profile also save the current batch through the workspace autosave path.
+- **Compare batches** selects two batches from the same job and opens the existing Compare workspace. Each side uses that batch?s saved data and settings. Marker corrections saved from Compare belong to the selected batch, even when another batch is active.
+- **Analysis runs** shows the active batch?s retained result envelopes and save timestamps. The latest result remains the one restored into Analysis; earlier distinct successful results remain available in this read-only audit view.
+
+Batch workspaces are stored together in the profile JSON and travel with profile import/export. Workbook data stays in the source files: keep those files available, or relink them when prompted. Batch saving always retains workbook paths. Existing profile tools and Ledger readers continue to see the active batch. No application version change is required.

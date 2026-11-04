@@ -149242,6 +149242,7 @@ class UnifiedApp(tk.Tk):
         data_path_var = getattr(self, "_data_current_profile_path_var", None)
         if isinstance(data_path_var, tk.StringVar):
             data_path_var.set(display_path)
+        self._batch_refresh()
 
     def _sanitize_profile_name(self, name: str) -> str:
         """Sanitize profile name.
@@ -149287,16 +149288,28 @@ class UnifiedApp(tk.Tk):
     def _write_profile_document(
         self, path: Path, payload: Dict[str, Any], *, show_errors: bool = True
     ) -> bool:
-        """Perform write profile document.
-        Used to keep the workflow logic localized and testable."""
+        """Atomically write a profile and synchronize its active batch payload.
+
+        Inputs are the destination Path, JSON document and dialog policy. Returns
+        success. Writes a sibling temporary file then replaces the destination;
+        errors preserve the old file and are optionally shown to the user.
+        """
+        temporary = path.with_suffix(path.suffix + ".writing")
         try:
-            with path.open("w", encoding="utf-8") as handle:
+            if "batches" in payload:
+                UnifiedApp._batch_document(self, payload)
+                payload["batches"][payload["active_batch"]]["payload"] = payload["payload"]
+            with temporary.open("w", encoding="utf-8") as handle:
                 json.dump(payload, handle, indent=2, sort_keys=True)
                 handle.write("\n")
+            os.replace(temporary, path)
         except Exception as exc:
             if show_errors:
                 messagebox.showerror("Profiles", f"Could not save profile:\n{exc}")
             return False
+        finally:
+            if temporary.exists():
+                temporary.unlink()
         return True
 
     def _list_profile_names(self) -> List[str]:
@@ -149806,6 +149819,9 @@ class UnifiedApp(tk.Tk):
             include_dataset_path=False,
             created_at=created_at,
         )
+        doc.pop("batches", None)
+        doc.pop("active_batch", None)
+        doc = self._batch_document(doc)
         payload = doc.get("payload")
         if isinstance(payload, dict):
             # Flag new profiles as dataset-optional to avoid relink prompts.
@@ -150497,28 +150513,441 @@ class UnifiedApp(tk.Tk):
             pass
         return True
 
+    def _batch_document(self, document: dict[str, Any]) -> dict[str, Any]:
+        """Normalize a profile document into batch workspaces without copying data.
+
+        Accepts a profile dict and returns it with a batches mapping and active
+        name. Legacy payloads become Batch 1 (or their recorded batch number).
+        Mutates only the supplied document; performs no I/O and raises ValueError
+        for malformed batch collections to avoid silently losing saved work.
+        """
+        batches = document.get("batches")
+        if batches is None:
+            payload = document.get("payload") or {}
+            identifiers = payload.get("profile_identifiers") or {}
+            name = str(identifiers.get("batch_number") or "Batch 1").strip()
+            result = payload.get(SOL_ANALYSIS_PROFILE_LAST_RESULT_PAYLOAD_KEY)
+            runs = (
+                [{"saved_at": document.get("updated_at", ""), "result": result}]
+                if isinstance(result, dict)
+                else []
+            )
+            batches = {name: {"payload": payload, "analysis_runs": runs}}
+            document["batches"] = batches
+            document["active_batch"] = name
+        if not isinstance(batches, dict) or not batches:
+            raise ValueError("Profile batches are missing or invalid.")
+        for name, batch in batches.items():
+            if not isinstance(name, str) or not isinstance(batch, dict):
+                raise ValueError("Invalid batch entry.")
+            if not isinstance(batch.get("payload"), dict):
+                raise ValueError(f"Batch '{name}' has no workspace payload.")
+        active = document.get("active_batch")
+        if active not in batches:
+            raise ValueError("The active batch is not present in this profile.")
+        return document
+
     def _build_profile_document(
         self,
         *,
         include_dataset_path: bool,
         created_at: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Build profile document.
-        Used to assemble profile document during UI or plot setup."""
+        """Capture the active workspace while retaining its profile's other batches.
+
+        Inputs control dataset references and the original creation timestamp.
+        Returns a complete profile document. Reads the current profile, collects
+        UI settings and may update settings; invalid batch documents raise rather
+        than being replaced. Batch workspaces always retain source paths so that
+        switching never requires selecting the workbook again.
+        """
         try:
             self._save_settings_dict(self._collect_plot_args())
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Plot controls can be incomplete during startup; workspace collection
+            # below remains authoritative for the restorable state.
             pass
-        payload = self._serialize_workspace_state(include_dataset_path)
+        payload = self._serialize_workspace_state(True)
         timestamp = self._profile_timestamp()
-        return {
-            "profile_version": 1,
-            "created_at": created_at or timestamp,
-            "updated_at": timestamp,
-            "description": "",
-            "payload": payload,
+        document = {}
+        _name, path = self._resolve_current_workspace_profile(normalize=True, persist=False)
+        if path is not None and path.exists():
+            existing, error = self._read_profile_document_silent(path)
+            if error or not isinstance(existing, dict):
+                raise ValueError("Cannot read the current profile; save was aborted.")
+            document = self._batch_document(existing)
+        payload["dataset_required"] = bool(self.file_path)
+        document.update(
+            {
+                "profile_version": 1,
+                "created_at": created_at or document.get("created_at") or timestamp,
+                "updated_at": timestamp,
+                "description": document.get("description", ""),
+                "payload": payload,
+            }
+        )
+        document = self._batch_document(document)
+        document["batches"][document["active_batch"]]["payload"] = payload
+        return document
+
+    def _batch_collect_analysis_state(self) -> dict[str, Any]:
+        """Capture editable chemistry inputs and model settings for one batch.
+
+        No arguments. Returns JSON-safe settings and reads current Tk values so
+        unsaved entry edits are retained. Does not copy dataframes or change UI;
+        unavailable controls are omitted during partial startup.
+        """
+        captured = {
+            key: copy.deepcopy(value)
+            for key, value in settings.items()
+            if key == "solubility_inputs"
+            or key == "solubility_model_key"
+            or key.startswith(("sol_planning_", "sol_analysis_", "sol_reprocessing_"))
         }
+        inputs = captured.setdefault("solubility_inputs", {})
+        for key, var in getattr(self, "_solubility_vars", {}).items():
+            inputs[key] = var.get()
+        return captured
+
+    def _batch_apply_analysis_state(self, state: dict[str, Any]) -> None:
+        """Restore a batch's editable inputs through registered setting bindings.
+
+        Accepts a captured settings dict and returns None. Updates settings in
+        place (binding callbacks retain their container references), restores Tk
+        controls and shared model selection, and invalidates cached forms. Invalid
+        control values raise to the restore caller instead of mixing batch inputs.
+        """
+        for key, value in state.items():
+            if key == "solubility_inputs":
+                container = settings.setdefault(key, {})
+                container.clear()
+                container.update(copy.deepcopy(value))
+            else:
+                settings[key] = copy.deepcopy(value)
+        for var, key, default, converter in getattr(self, "_batch_input_bindings", []):
+            if isinstance(key, (tuple, list)):
+                value = state.get(key[0], {}).get(key[1], default)
+            else:
+                value = state.get(key, default)
+            var.set(converter(value) if converter else value)
+        for key, var in getattr(self, "_solubility_vars", {}).items():
+            values = state.get("solubility_inputs", {})
+            if key in values:
+                var.set(values[key])
+        sync = getattr(self, "_sync_workflow_model_state", None)
+        if callable(sync):
+            for workflow in ("Planning", "Analysis", "Reprocessing"):
+                prefix = "sol_" + workflow.lower() + "_"
+                sync(
+                    workflow,
+                    spec_key=state.get(
+                        prefix + "spec_model_key", state.get("solubility_model_key")
+                    ),
+                    ph_key=state.get(prefix + "ph_model_key"),
+                    use_same=state.get(prefix + "use_same_model", True),
+                    save=False,
+                )
+        restore_rows = getattr(self, "_analysis_anchor_editor_restore_rows", None)
+        if callable(restore_rows):
+            restore_rows()
+        self._sol_last_form_data = None
+
+    def _batch_refresh(self) -> None:
+        """Refresh batch controls from the current profile; no writes or prompts.
+
+        Takes no arguments and returns None. Updates optional Tk controls;
+        unreadable profiles leave the selector empty until the error is resolved.
+        """
+        combo = getattr(self, "_batch_combo", None)
+        if combo is None:
+            return
+        _name, path = self._resolve_current_workspace_profile(normalize=True, persist=False)
+        document = None
+        if path is not None and path.exists():
+            document, _error = self._read_profile_document_silent(path)
+        try:
+            document = self._batch_document(document) if document else None
+        except ValueError:
+            document = None
+        combo.configure(values=list(document["batches"]) if document else [])
+        self._batch_name_var.set(
+            document["active_batch"] if document else "Save a profile first"
+        )
+
+    def _batch_controls(self, parent: Any) -> None:
+        """Build compact batch controls in a supplied Tk parent; returns None.
+
+        Creates widgets and callback bindings. Batch actions save before changing
+        workspaces; construction errors propagate to the existing UI builder.
+        """
+        bar = ttk.Frame(parent)
+        bar.grid(row=2, column=0, columnspan=2, sticky="ew", padx=8, pady=6)
+        ttk.Label(bar, text="Batch:").pack(side="left", padx=(0, 8))
+        self._batch_name_var = tk.StringVar()
+        self._batch_combo = ttk.Combobox(
+            bar, textvariable=self._batch_name_var, state="readonly", width=24
+        )
+        self._batch_combo.pack(side="left", padx=(0, 8))
+        self._batch_combo.bind("<<ComboboxSelected>>", self._batch_switch)
+        for label, action in (
+            ("New batch", self._batch_new),
+            ("Rename", self._batch_rename),
+            ("Save batch", self._batch_save),
+            ("Compare batches", self._batch_compare),
+            ("Analysis runs", self._batch_runs),
+        ):
+            ttk.Button(bar, text=label, command=action).pack(side="left", padx=3)
+        self._batch_refresh()
+
+    def _batch_save(self) -> dict[str, Any] | None:
+        """Save a full batch workspace and return its document or None on failure.
+
+        No inputs. Writes the current profile atomically, including workbook paths.
+        Refuses changes during deferred loading or background jobs so results
+        cannot land in another batch. Errors are reported in a dialog.
+        """
+        runner = getattr(self, "_task_runner", None)
+        futures = getattr(runner, "_latest_future", {})
+        if (
+            getattr(self, "_is_applying_columns", False)
+            or getattr(self, "_profile_restore_pending", None)
+            or any(not future.done() for future in list(futures.values()))
+        ):
+            messagebox.showinfo("Batches", "Please wait for loading or analysis to finish.")
+            self._batch_refresh()
+            return None
+        _name, path = self._resolve_current_workspace_profile(normalize=True, persist=False)
+        if path is None or not path.exists():
+            messagebox.showinfo("Batches", "Save this workspace as a profile first.")
+            return None
+        try:
+            document = self._build_profile_document(include_dataset_path=True)
+            if not self._write_profile_document(path, document):
+                return None
+        except Exception as exc:
+            messagebox.showerror("Batches", f"Batch could not be saved:\n{exc}")
+            return None
+        return document
+
+    def _batch_activate(self, document: dict[str, Any], name: str) -> bool:
+        """Restore a named batch from a saved document and persist its selection.
+
+        Inputs are a normalized profile and existing batch name; returns success.
+        Restores through the canonical Python UI pipeline (including Rust-backed
+        data loading). Queued results are invalidated before restore. On failure,
+        attempts to restore the saved outgoing workspace and reports the error.
+        """
+        profile, path = self._resolve_current_workspace_profile(
+            normalize=True, persist=False
+        )
+        previous = document["active_batch"]
+        runner = getattr(self, "_task_runner", None)
+        if runner is not None:
+            # Completed jobs may still have callbacks queued on Tk. Invalidate
+            # their IDs as well as refusing unfinished work in _batch_save.
+            with runner._lock:
+                runner._latest_task_id.clear()
+        self._start_profile_load_splash(f"{profile} / {name}")
+        self._batch_transition = True
+        try:
+            restored = self._restore_workspace_from_profile(
+                {"payload": document["batches"][name]["payload"]}
+            )
+            if not restored:
+                raise ValueError(
+                    "The batch workbook or sheet selection could not be restored."
+                )
+            document["active_batch"] = name
+            document["payload"] = document["batches"][name]["payload"]
+            if not self._write_profile_document(path, document):
+                raise OSError("The selected batch could not be saved.")
+            self._batch_refresh()
+            self._maybe_finish_profile_load_splash(
+                succeeded=True, detail=f"Batch '{name}' restored."
+            )
+            return True
+        except Exception as exc:
+            document["active_batch"] = previous
+            document["payload"] = document["batches"][previous]["payload"]
+            self._restore_workspace_from_profile({"payload": document["payload"]})
+            self._finish_profile_load_splash(succeeded=False, detail=str(exc))
+            messagebox.showerror(
+                "Batches", f"Batch switch failed; previous batch retained.\n{exc}"
+            )
+            self._batch_refresh()
+            return False
+        finally:
+            self._batch_transition = False
+
+    def _batch_switch(self, _event: Any = None) -> None:
+        """Save the outgoing batch and restore the combobox selection; returns None.
+
+        Accepts an optional Tk event. Failed saves leave the workspace untouched;
+        restore and persistence errors are handled by the batch activation helper.
+        """
+        name = self._batch_name_var.get()
+        document = self._batch_save()
+        if document and name in document["batches"] and name != document["active_batch"]:
+            self._batch_activate(document, name)
+        self._batch_refresh()
+
+    def _batch_new(self) -> None:
+        """Create a named batch with inherited settings and no data or results.
+
+        No inputs or return value. Prompts for a unique name, saves the outgoing
+        batch, then restores a clean workspace. Cancellation makes no changes.
+        """
+        name = simpledialog.askstring("New batch", "Batch name or number:", parent=self)
+        if not name or not name.strip():
+            return
+        name = name.strip()
+        document = self._batch_save()
+        if not document:
+            return
+        if name in document["batches"]:
+            messagebox.showerror(
+                "Batches", "That batch name already exists in this profile."
+            )
+            return
+        payload = copy.deepcopy(document["payload"])
+        # Preserve reusable job configuration but start with independent data,
+        # mappings, detected cycles, and Analysis results for the new production run.
+        for key in (
+            "dataset_path",
+            "selected_sheet",
+            "selected_sheets",
+            "column_assignments",
+            "per_sheet_mapping",
+            "cycle_markers",
+            SOL_ANALYSIS_PROFILE_LAST_RESULT_PAYLOAD_KEY,
+            "reaction_dashboard_state",
+        ):
+            payload.pop(key, None)
+        analysis_inputs = payload.get("batch_analysis_state", {}).get(
+            "solubility_inputs", {}
+        )
+        for key in list(analysis_inputs):
+            if "anchor" in key or "measured_ph" in key:
+                analysis_inputs.pop(key)
+        payload["dataset_required"] = False
+        payload["profile_identifiers"] = dict(
+            payload.get("profile_identifiers") or {}, batch_number=name
+        )
+        document["batches"][name] = {"payload": payload, "analysis_runs": []}
+        self._batch_activate(document, name)
+
+    def _batch_rename(self) -> None:
+        """Rename the active batch, retaining its state and history; returns None.
+
+        Prompts for a unique name, updates its identifier and writes the profile.
+        Cancellation and duplicate names leave the saved batch unchanged.
+        """
+        document = self._batch_save()
+        if not document:
+            return
+        old = document["active_batch"]
+        name = simpledialog.askstring(
+            "Rename batch", "Batch name or number:", initialvalue=old, parent=self
+        )
+        if not name or not name.strip() or name.strip() == old:
+            return
+        name = name.strip()
+        if name in document["batches"]:
+            messagebox.showerror("Batches", "That batch name already exists.")
+            return
+        batch = document["batches"].pop(old)
+        document["batches"][name] = batch
+        document["active_batch"] = name
+        identifiers = dict(
+            batch["payload"].get("profile_identifiers") or {}, batch_number=name
+        )
+        batch["payload"]["profile_identifiers"] = identifiers
+        document["payload"] = batch["payload"]
+        _profile, path = self._resolve_current_workspace_profile(
+            normalize=True, persist=False
+        )
+        if self._write_profile_document(path, document):
+            self._apply_profile_identifiers(identifiers)
+            self._batch_refresh()
+
+    def _batch_compare(self) -> None:
+        """Choose two saved batches and load them into the existing Compare workspace.
+
+        No inputs or return value. Saves the current batch, opens a selection
+        dialog and stages isolated comparison bundles. Native/Python comparison
+        behavior and error reporting remain in the existing comparison pipeline.
+        """
+        document = self._batch_save()
+        if not document:
+            return
+        names = list(document["batches"])
+        if len(names) < 2:
+            messagebox.showinfo(
+                "Batches", "Add another batch to compare within this profile."
+            )
+            return
+        window = tk.Toplevel(self)
+        window.title("Compare batches")
+        variables = [
+            tk.StringVar(value=document["active_batch"]),
+            tk.StringVar(
+                value=next(name for name in names if name != document["active_batch"])
+            ),
+        ]
+        for side, variable in zip(("A", "B"), variables, strict=True):
+            ttk.Label(window, text=f"Batch {side}").pack(padx=16, pady=(10, 2))
+            ttk.Combobox(
+                window, textvariable=variable, values=names, state="readonly"
+            ).pack(padx=16, pady=4)
+
+        def load() -> None:
+            """Stage the dialog's two batch selections; close only after dispatch.
+
+            No inputs or return value. Sets explicit per-side batch requests and
+            invokes existing Compare loading; duplicate choices display a message.
+            """
+            if variables[0].get() == variables[1].get():
+                messagebox.showinfo(
+                    "Batches", "Choose two different batches.", parent=window
+                )
+                return
+            profile, _path = self._resolve_current_workspace_profile(
+                normalize=True, persist=False
+            )
+            references = settings.setdefault("compare_batch_references", {})
+            labels = [f"{profile} / {variable.get()}" for variable in variables]
+            for label, variable in zip(labels, variables, strict=True):
+                references[label] = [profile, variable.get()]
+            self.compare_profile_a_var.set(labels[0])
+            self.compare_profile_b_var.set(labels[1])
+            window.destroy()
+            self._compare_load_selected_profiles()
+            self._compare_run_comparison()
+            self.nb.select(self.tab_compare)
+
+        ttk.Button(window, text="Compare", command=load).pack(pady=12)
+
+    def _batch_runs(self) -> None:
+        """Display the active batch's saved Analysis run history; returns None.
+
+        No inputs. Saves the workspace and opens a read-only JSON audit viewer;
+        persistence errors are handled before opening the viewer.
+        """
+        document = self._batch_save()
+        if not document:
+            return
+        batch = document["batches"][document["active_batch"]]
+        window = tk.Toplevel(self)
+        window.title(f"Analysis runs ? {document['active_batch']}")
+        text = tk.Text(window, width=100, height=30, wrap="word")
+        scroll = ttk.Scrollbar(window, command=text.yview)
+        scroll.pack(side="right", fill="y")
+        text.configure(yscrollcommand=scroll.set)
+        text.pack(fill="both", expand=True)
+        text.insert(
+            "1.0", json.dumps(batch.get("analysis_runs", []), indent=2, ensure_ascii=False)
+        )
+        text.configure(state="disabled")
 
     def _profile_save_current(self) -> None:
         """Save the active workspace to the tracked current profile.
@@ -151945,6 +152374,7 @@ class UnifiedApp(tk.Tk):
             # Analysis persistence helper; omit the optional profile slot then.
             analysis_last_result = None
         payload: dict[str, Any] = {
+            "batch_analysis_state": UnifiedApp._batch_collect_analysis_state(self),
             "multi_sheet_enabled": bool(self.multi_sheet_enabled),
             "selected_sheet": self.selected_sheet.get(),
             "selected_sheets": list(self.selected_sheets),
@@ -151958,9 +152388,7 @@ class UnifiedApp(tk.Tk):
             "layout_profiles": copy.deepcopy(settings.get("layout_profiles", {})),
             "final_report_settings": self._collect_final_report_state_from_ui(),
             "reaction_basis": self._collect_reaction_basis_payload(),
-            "reaction_dashboard_state": (
-                self._collect_reaction_dashboard_state_payload()
-            ),
+            "reaction_dashboard_state": (self._collect_reaction_dashboard_state_payload()),
             "cycle_markers": self._collect_profile_cycle_markers(),
             "profile_identifiers": self._collect_profile_identifiers(),
             SOL_ANALYSIS_PROFILE_LAST_RESULT_PAYLOAD_KEY: analysis_last_result,
@@ -151991,6 +152419,7 @@ class UnifiedApp(tk.Tk):
         if dataset_required is None:
             dataset_required = True
         state: dict[str, Any] = {
+            "batch_analysis_state": copy.deepcopy(payload.get("batch_analysis_state")),
             "dataset_path": payload.get("dataset_path"),
             "dataset_required": bool(dataset_required),
             "multi_sheet_enabled": bool(payload.get("multi_sheet_enabled", False)),
@@ -152011,9 +152440,7 @@ class UnifiedApp(tk.Tk):
             "reaction_dashboard_state": _normalize_reaction_dashboard_state_payload(
                 payload.get("reaction_dashboard_state")
             ),
-            "cycle_markers": _normalize_profile_cycle_markers(
-                payload.get("cycle_markers")
-            ),
+            "cycle_markers": _normalize_profile_cycle_markers(payload.get("cycle_markers")),
             "profile_identifiers": _normalize_profile_identifiers(
                 payload.get("profile_identifiers")
             ),
@@ -152974,13 +153401,22 @@ class UnifiedApp(tk.Tk):
         return new_path
 
     def _autosave_last_workspace(self) -> None:
-        """Perform autosave last workspace.
-        Used to keep the workflow logic localized and testable."""
+        """Save recovery state and synchronize the named profile's active batch.
+
+        No inputs or return value. Captures the complete batch collection, writes
+        the recovery document and current profile without prompts. Write failures
+        retain old documents; serialization failures propagate to existing callers.
+        """
         profiles_dir = self._profile_storage_dir()
         if profiles_dir is None:
             return
         path = profiles_dir / "_autosave_last_workspace.json"
         doc = self._build_profile_document(include_dataset_path=True)
+        _name, current_path = self._resolve_current_workspace_profile(
+            normalize=True, persist=False
+        )
+        if current_path is not None and current_path.exists():
+            self._write_profile_document(current_path, doc, show_errors=False)
         doc["description"] = "Autosave before loading a profile."
         self._write_profile_document(path, doc, show_errors=False)
 
@@ -153198,6 +153634,9 @@ class UnifiedApp(tk.Tk):
             state["dataset_path"] = dataset_path
 
         self._clear_workspace_state()
+        batch_analysis_state = state.get("batch_analysis_state")
+        if isinstance(batch_analysis_state, dict):
+            self._batch_apply_analysis_state(batch_analysis_state)
         self._apply_profile_identifiers(state.get("profile_identifiers"))
         self._apply_profile_plot_settings(state.get("plot_settings") or {})
         self._apply_profile_reaction_basis(state.get("reaction_basis") or {})
@@ -153272,9 +153711,7 @@ class UnifiedApp(tk.Tk):
 
         if multi_sheet:
             try:
-                self._set_selected_sheets(
-                    state.get("selected_sheets") or [], persist=False
-                )
+                self._set_selected_sheets(state.get("selected_sheets") or [], persist=False)
             except Exception:
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
@@ -153336,9 +153773,7 @@ class UnifiedApp(tk.Tk):
             detail="Waiting for deferred restore completion.",
         )
         self._apply_column_selection(auto_refresh_axes=True)
-        abort_reason = str(
-            getattr(self, "_profile_restore_abort_reason", "") or ""
-        ).strip()
+        abort_reason = str(getattr(self, "_profile_restore_abort_reason", "") or "").strip()
         if abort_reason:
             self._profile_restore_abort_reason = ""
             return False
@@ -175310,17 +175745,30 @@ class UnifiedApp(tk.Tk):
         from_setting: Optional[Callable[[Any], Any]] = None,
         on_change: Optional[Callable[[Any], None]] = None,
     ) -> tk.Variable:
-        """Perform bind setting var.
-        Used to keep the workflow logic localized and testable."""
+        """Bind a Tk variable to a scalar or nested settings key.
+
+        Inputs provide the variable, key, default, optional converters and change
+        callback. Returns the bound variable; initializes it, installs persistence
+        traces and registers chemistry inputs for batch restore. Conversion/read
+        failures use defaults; trace setup failures are contained.
+        """
+
+        batch_scoped = (
+            isinstance(key, (tuple, list)) and key[0] == "solubility_inputs"
+        ) or (isinstance(key, str) and key.startswith(("sol_", "solubility_")))
+        if batch_scoped:
+            bindings = getattr(self, "_batch_input_bindings", None)
+            if bindings is None:
+                bindings = []
+                self._batch_input_bindings = bindings
+            bindings.append((var, key, default, from_setting))
 
         container: Dict[str, Any] = settings if isinstance(settings, dict) else {}
         setting_key: Union[str, Tuple[str, str]]
         setting_key = key
         if isinstance(key, (tuple, list)) and len(key) == 2:
             outer_key, inner_key = key
-            outer_container = (
-                settings.get(outer_key) if isinstance(settings, dict) else {}
-            )
+            outer_container = settings.get(outer_key) if isinstance(settings, dict) else {}
             if not isinstance(outer_container, dict):
                 outer_container = {}
                 if isinstance(settings, dict):
@@ -179532,6 +179980,8 @@ class UnifiedApp(tk.Tk):
             Missing profile identity, missing files, malformed documents, or write
             errors are ignored to avoid interrupting Analysis completion.
         """
+        if getattr(self, "_batch_transition", False):
+            return
         if not isinstance(persisted_envelope, Mapping):
             return
         profile_name = str(
@@ -179558,6 +180008,14 @@ class UnifiedApp(tk.Tk):
             sanitized.get("analysis_result"), Mapping
         ):
             return
+        try:
+            profile_doc = UnifiedApp._batch_document(self, profile_doc)
+        except ValueError:
+            return
+        batch = profile_doc["batches"][profile_doc["active_batch"]]
+        runs = batch.setdefault("analysis_runs", [])
+        if not runs or runs[-1].get("result") != dict(sanitized):
+            runs.append({"saved_at": self._profile_timestamp(), "result": dict(sanitized)})
         payload[SOL_ANALYSIS_PROFILE_LAST_RESULT_PAYLOAD_KEY] = dict(sanitized)
         profile_doc["updated_at"] = self._profile_timestamp()
         self._write_profile_document(profile_path, profile_doc, show_errors=False)
@@ -238199,13 +238657,28 @@ class UnifiedApp(tk.Tk):
         normalized_payload = _normalize_profile_cycle_markers(marker_payload)
         if not safe_profile or normalized_payload is None:
             return False
-        profile_path = self._profile_path(safe_profile)
+        reference = settings.get("compare_batch_references", {}).get(safe_profile)
+        source_name = (
+            reference[0]
+            if isinstance(reference, list) and len(reference) == 2
+            else safe_profile
+        )
+        profile_path = self._profile_path(source_name)
         if profile_path is None or not profile_path.exists():
             return False
         profile_doc = self._read_profile_document(profile_path)
         if not isinstance(profile_doc, dict):
             return False
-        payload = profile_doc.get("payload")
+        batch_name = None
+        if isinstance(reference, list) and len(reference) == 2:
+            try:
+                profile_doc = self._batch_document(profile_doc)
+                batch_name = reference[1]
+                payload = profile_doc["batches"][batch_name]["payload"]
+            except (ValueError, KeyError):
+                return False
+        else:
+            payload = profile_doc.get("payload")
         if not isinstance(payload, dict):
             return False
         payload["cycle_markers"] = normalized_payload
@@ -238243,12 +238716,17 @@ class UnifiedApp(tk.Tk):
             if value in (None, ""):
                 continue
             plot_settings[target_key] = value
-        profile_doc["payload"] = payload
+        if batch_name is None or batch_name == profile_doc.get("active_batch"):
+            profile_doc["payload"] = payload
         profile_doc["updated_at"] = self._profile_timestamp()
         if not self._write_profile_document(profile_path, profile_doc):
             return False
 
-        panels = getattr(self, "_compare_panels", {}) if isinstance(getattr(self, "_compare_panels", {}), dict) else {}
+        panels = (
+            getattr(self, "_compare_panels", {})
+            if isinstance(getattr(self, "_compare_panels", {}), dict)
+            else {}
+        )
         for side_key in ("A", "B"):
             panel = panels.get(side_key) or {}
             bundle = panel.get("bundle")
@@ -241696,7 +242174,13 @@ class UnifiedApp(tk.Tk):
             result["ui_status"] = "No profile selected."
             return result
 
-        profile_path = self._profile_path(resolved_name)
+        reference = settings.get("compare_batch_references", {}).get(resolved_name)
+        source_name = (
+            reference[0]
+            if isinstance(reference, list) and len(reference) == 2
+            else resolved_name
+        )
+        profile_path = self._profile_path(source_name)
         if profile_path is None or not profile_path.exists():
             result["detail"] = f"Profile '{resolved_name}' was not found."
             result["ui_status"] = f"Profile {side_key}: profile not found."
@@ -241707,6 +242191,16 @@ class UnifiedApp(tk.Tk):
             result["detail"] = f"Profile '{resolved_name}' could not be read."
             result["ui_status"] = f"Profile {side_key}: profile read failed."
             return result
+
+        if isinstance(reference, list) and len(reference) == 2:
+            try:
+                batch_doc = self._batch_document(doc)
+                batch_name = reference[1]
+                doc = {"payload": batch_doc["batches"][batch_name]["payload"]}
+                result["profile_name"] = resolved_name
+            except (ValueError, KeyError) as exc:
+                result["detail"] = f"Batch could not be loaded: {exc}"
+                return result
 
         state = self._deserialize_workspace_state(doc.get("payload") or {})
         if not state:
@@ -241729,7 +242223,7 @@ class UnifiedApp(tk.Tk):
                     try:
                         splash_window.grab_release()
                     except Exception:
-                        # Best-effort guard; ignore failures to avoid interrupting workflow.
+                        # Splash teardown must not interrupt dataset recovery.
                         pass
                 try:
                     dataset_path = str(
@@ -241742,7 +242236,7 @@ class UnifiedApp(tk.Tk):
                         try:
                             splash_window.grab_set()
                         except Exception:
-                            # Best-effort guard; ignore failures to avoid interrupting workflow.
+                            # Splash teardown must not interrupt dataset recovery.
                             pass
             if not dataset_path or not os.path.exists(dataset_path):
                 result["detail"] = (
@@ -248465,6 +248959,8 @@ class UnifiedApp(tk.Tk):
             anchor="w",
             wraplength=self._scale_length(740),
         ).grid(row=1, column=1, sticky="ew", padx=(0, 8), pady=(2, 6))
+
+        self._batch_controls(profile_readout)
 
         self._data_single_frame = ttk.Frame(f)
         self._data_single_frame.grid(row=3, column=0, columnspan=4, sticky="ew")
