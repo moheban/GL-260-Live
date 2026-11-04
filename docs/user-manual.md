@@ -1944,3 +1944,10 @@ A profile represents a production job. Use the **Batch** selector in **Data ? Cu
 - **Analysis runs** shows the active batch?s retained result envelopes and save timestamps. The latest result remains the one restored into Analysis; earlier distinct successful results remain available in this read-only audit view.
 
 Batch workspaces are stored together in the profile JSON and travel with profile import/export. Workbook data stays in the source files: keep those files available, or relink them when prompted. Batch saving always retains workbook paths. Existing profile tools and Ledger readers continue to see the active batch. No application version change is required.
+
+
+### Replay-derived reaction values and gas headspace
+
+After **Replay (real conditions)**, accept measured CO? consumption and enter the net mass consumed across the input cycles. The **Calculated Values for input reaction.** tile sits directly beneath Analysis?s **Target pH Controls**. It shows calculated gas headspace, liquid reaction volume, inferred total vessel volume, measured CO? consumption, calculated consumed moles, input cycle count, and average consumption per cycle. It uses the accepted calibration and clears when its workspace is cleared.
+
+An accepted calibration replaces **Plot Settings ? Gas Model (Van der Waals) ? Gas Headspace Volume (L)** automatically and saves that value with the batch?s plot settings. This field contains gas headspace only. Analysis?s total vessel volume remains liquid volume plus effective gas headspace. Canceling the mass prompt or entering invalid calibration data leaves the gas setting unchanged. Rendering the tile does not override a later manual volume edit or rerun a solver.

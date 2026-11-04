@@ -151688,9 +151688,14 @@ class UnifiedApp(tk.Tk):
             pass
 
     def _collect_profile_plot_settings(self) -> Dict[str, Any]:
-        """Collect profile plot settings.
-        Used to gather profile plot settings into a structured payload."""
+        """Return independent plot and gas-model settings for profile persistence.
+
+        No inputs. Copies restorable settings into a dict without changing UI or
+        source data. Includes effective gas volume so batches retain their own
+        calibration; unavailable settings are omitted, copying errors propagate.
+        """
         keys = {
+            "vessel_volume",
             "plot_generation_selection",
             "axis_auto_range",
             "axis_pad_pct",
@@ -152632,8 +152637,12 @@ class UnifiedApp(tk.Tk):
         settings["column_trace_legend_labels"] = dict(normalized)
 
     def _apply_profile_plot_settings(self, plot_settings: Dict[str, Any]) -> None:
-        """Apply profile plot settings.
-        Used to apply profile plot settings changes to live state."""
+        """Restore profile plot and gas-model settings to settings and UI controls.
+
+        Accepts a settings dict; returns None. Copies persisted values and updates
+        corresponding Tk variables, including calibrated VDW gas volume. Invalid
+        payloads are ignored and optional widget failures are handled locally.
+        """
         if not isinstance(plot_settings, dict):
             return
 
@@ -152654,7 +152663,7 @@ class UnifiedApp(tk.Tk):
         )
         _write_legacy_core_legend_settings_from_profile(_legacy_core_profile)
 
-        # Closure captures _apply_profile_plot_settings local context to keep helper logic scoped and invoked directly within _apply_profile_plot_settings.
+        # Optional plot controls may not exist yet during startup restoration.
         def _set_var(var: Optional[tk.Variable], value: Any) -> None:
             """Set var.
             Used to persist var into the current state."""
@@ -152668,6 +152677,7 @@ class UnifiedApp(tk.Tk):
 
         # Iterate to apply the per-item logic.
         for key, attr in (
+            ("vessel_volume", "v_volume"),
             ("min_time", "min_time"),
             ("max_time", "max_time"),
             ("min_y", "min_y"),
@@ -153324,6 +153334,7 @@ class UnifiedApp(tk.Tk):
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
+        UnifiedApp._refresh_input_reaction_calculated_values(self)
 
     def _reset_workspace_to_startup_defaults(self) -> None:
         """Reset the workspace to startup-default state for New Profile.
@@ -159761,7 +159772,7 @@ class UnifiedApp(tk.Tk):
             lf_vdw, text="Save Preset", command=self._save_custom_gas_preset
         ).grid(row=0, column=2, sticky="e", padx=6, pady=4)
 
-        ttk.Label(lf_vdw, text="Vessel Volume (L)").grid(
+        ttk.Label(lf_vdw, text="Gas Headspace Volume (L)").grid(
             row=1, column=0, sticky="w", padx=6, pady=4
         )
 
@@ -162246,9 +162257,7 @@ class UnifiedApp(tk.Tk):
         lf_vdw.grid_columnconfigure(1, weight=1)
         lf_vdw.grid_columnconfigure(2, weight=0)
 
-        ttk.Label(lf_vdw, text="Preset").grid(
-            row=0, column=0, sticky="w", padx=6, pady=4
-        )
+        ttk.Label(lf_vdw, text="Preset").grid(row=0, column=0, sticky="w", padx=6, pady=4)
         cb_gas = ttk.Combobox(
             lf_vdw,
             textvariable=self.v_gas,
@@ -162259,11 +162268,11 @@ class UnifiedApp(tk.Tk):
         self._gas_combo = cb_gas
         self._refresh_gas_preset_choices()
         cb_gas.bind("<<ComboboxSelected>>", self._on_gas_selected)
-        ttk.Button(
-            lf_vdw, text="Save Preset", command=self._save_custom_gas_preset
-        ).grid(row=0, column=2, sticky="e", padx=6, pady=4)
+        ttk.Button(lf_vdw, text="Save Preset", command=self._save_custom_gas_preset).grid(
+            row=0, column=2, sticky="e", padx=6, pady=4
+        )
 
-        ttk.Label(lf_vdw, text="Vessel Volume (L)").grid(
+        ttk.Label(lf_vdw, text="Gas Headspace Volume (L)").grid(
             row=1, column=0, sticky="w", padx=6, pady=4
         )
         self.e_vol = ttk.Entry(lf_vdw, textvariable=self.v_volume)
@@ -180574,6 +180583,8 @@ class UnifiedApp(tk.Tk):
         self._sol_cycle_payloads[workflow_key] = payload
         if self._current_solubility_workflow() == workflow_key:
             self._sol_cycle_payload = payload
+        if workflow_key == "Analysis":
+            UnifiedApp._refresh_input_reaction_calculated_values(self)
 
     def _set_cycle_result_for_workflow(
         self, workflow_key: str, result: Optional[Dict[str, Any]]
@@ -180626,6 +180637,8 @@ class UnifiedApp(tk.Tk):
                 self._analysis_result_context_fingerprint = None
         if self._current_solubility_workflow() == workflow_key:
             self._sol_cycle_results = normalized_result
+        if workflow_key == "Analysis":
+            UnifiedApp._refresh_input_reaction_calculated_values(self)
 
     def _get_cycle_payload_for_workflow(
         self, workflow_key: Optional[str] = None
@@ -195745,9 +195758,13 @@ class UnifiedApp(tk.Tk):
             command=self._analysis_anchor_editor_reset,
         ).grid(row=0, column=1, sticky="w")
         self._analysis_anchor_editor_restore_rows()
-        analysis_slider_card = _add_workflow_tile_card(
-            analysis_input_layout, title="Target pH Controls"
+        analysis_controls_stack = ttk.Frame(analysis_input_layout["host"])
+        analysis_controls_stack.grid_columnconfigure(0, weight=1)
+        analysis_input_layout["cards"].append(analysis_controls_stack)
+        analysis_slider_card = ttk.LabelFrame(
+            analysis_controls_stack, text="Target pH Controls"
         )
+        analysis_slider_card.grid(row=0, column=0, sticky="ew")
         analysis_slider_card.grid_columnconfigure(0, weight=1)
         analysis_slider_inner = ttk.Frame(analysis_slider_card)
         analysis_slider_inner.grid(row=0, column=0, sticky="ew", padx=8, pady=(4, 4))
@@ -195779,6 +195796,7 @@ class UnifiedApp(tk.Tk):
             justify="left",
         )
         run_semantics_caption.grid(row=2, column=0, sticky="w", padx=8, pady=(0, 4))
+        self._build_input_reaction_calculated_values(analysis_controls_stack)
         carbonate_card = _add_workflow_tile_card(
             analysis_input_layout, title="Carbonate Mode Monitoring Hub"
         )
@@ -211203,6 +211221,8 @@ class UnifiedApp(tk.Tk):
                     timeline = cycle_results.get("timeline", [])
             else:
                 timeline = cycle_results.get("timeline", [])
+        # Result lookup above may hydrate a saved batch's Analysis calibration.
+        UnifiedApp._refresh_input_reaction_calculated_values(self)
         self._dbg(
             "plotting.render",
             "cycle_timeline_caller_refresh_cycle_views workflow=%s timeline_rows=%s",
@@ -221252,12 +221272,119 @@ class UnifiedApp(tk.Tk):
         except Exception:
             pass
 
+    def _build_input_reaction_calculated_values(self, parent: Any) -> None:
+        """Build the calculated-values tile beneath a supplied target-controls stack.
+
+        Accepts a Tk container and returns None. Creates read-only summary labels
+        and stores their variables for result refresh; Tk construction errors
+        propagate to the existing workflow builder.
+        """
+        card = ttk.LabelFrame(parent, text="Calculated Values for input reaction.")
+        card.grid(row=1, column=0, sticky="ew", pady=(8, 0))
+        card.grid_columnconfigure(0, weight=1)
+        self._input_reaction_headspace_var = tk.StringVar()
+        self._input_reaction_calculated_var = tk.StringVar()
+        ttk.Label(
+            card,
+            textvariable=self._input_reaction_headspace_var,
+            style="Sol.FieldLabel.TLabel",
+            wraplength=380,
+            justify="left",
+        ).grid(row=0, column=0, sticky="w", padx=8, pady=(6, 4))
+        ttk.Label(
+            card,
+            textvariable=self._input_reaction_calculated_var,
+            style="Sol.Help.TLabel",
+            wraplength=380,
+            justify="left",
+        ).grid(row=1, column=0, sticky="w", padx=8, pady=(0, 6))
+        self._refresh_input_reaction_calculated_values()
+
+    def _refresh_input_reaction_calculated_values(self) -> None:
+        """Present existing Analysis calibration values without invoking a solver.
+
+        No inputs or return value. Reads workflow payload/results and accepted
+        calibration metadata, then updates the read-only tile. Missing, invalid
+        or cleared calibration displays an explicit waiting state. No settings,
+        gas-volume inputs, or numerical results are changed by rendering.
+        """
+        headline = getattr(self, "_input_reaction_headspace_var", None)
+        details = getattr(self, "_input_reaction_calculated_var", None)
+        if headline is None or details is None:
+            return
+        payload = (getattr(self, "_sol_cycle_payloads", {}) or {}).get("Analysis") or {}
+        result = (getattr(self, "_sol_cycle_results_map", {}) or {}).get("Analysis") or {}
+        calibration = payload.get("replay_mass_calibration")
+        # A new uncalibrated import must not display the previous cycles' result.
+        # Saved-result fallback is only valid before a workflow payload is loaded.
+        if not payload and not isinstance(calibration, Mapping):
+            calibration = result.get("replay_mass_calibration")
+        calibration = calibration if isinstance(calibration, Mapping) else {}
+        headspace = _safe_float(calibration.get("headspace_volume_l"))
+        if headspace is None or not math.isfinite(headspace) or headspace <= 0:
+            headline.set("Calculated gas headspace: not available")
+            details.set(
+                "Replay the plan on real cycles and enter measured CO2 consumption "
+                "to calculate these values."
+            )
+            return
+        headline.set(f"Calculated gas headspace: {headspace:.6g} L")
+        lines = [
+            "Calculated from measured CO2 consumption and real cycle pressure/temperature."
+        ]
+        liquid = _safe_float(calibration.get("liquid_volume_l"))
+        vessel = _safe_float(calibration.get("total_vessel_volume_l"))
+        if liquid is not None and math.isfinite(liquid) and liquid > 0:
+            lines.append(f"Liquid reaction volume: {liquid:.6g} L")
+        if vessel is not None and math.isfinite(vessel) and vessel > 0:
+            lines.append(f"Inferred total vessel volume: {vessel:.6g} L")
+        mass = _safe_float(calibration.get("measured_mass_g"))
+        moles = _safe_float(calibration.get("consumed_co2_moles"))
+        count = _safe_float(calibration.get("cycle_count"))
+        if mass is not None and math.isfinite(mass) and mass > 0:
+            lines.append(f"Measured CO2 consumed: {mass:.6g} g")
+        if moles is not None and math.isfinite(moles) and moles > 0:
+            lines.append(f"Calculated CO2 consumed: {moles:.6g} mol")
+        if count is not None and math.isfinite(count) and count > 0:
+            lines.append(f"Input cycles: {count:g}")
+            if mass is not None and math.isfinite(mass) and mass > 0:
+                lines.append(f"Average CO2 consumption: {mass / count:.6g} g/cycle")
+        lines.append(
+            "Gas Model (Van der Waals) volume is updated when this calibration is accepted."
+        )
+        details.set("\n".join(lines))
+
+    def _adopt_replay_headspace_volume(self, headspace_l: float) -> None:
+        """Adopt a successfully calibrated gas volume in liters across VDW state.
+
+        Accepts positive finite headspace liters; returns None. Updates the Plot
+        Settings variable, persisted gas-volume setting and runtime inventory
+        volume, then schedules settings persistence. Invalid values raise
+        ValueError before any mutation. Does not rerun cycle detection, which
+        would replace the real-cycle payload used to establish the calibration.
+        """
+        value = float(headspace_l)
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("Calculated headspace must be finite and positive.")
+        variable = getattr(self, "v_volume", None)
+        if variable is not None:
+            variable.set(value)
+        settings["vessel_volume"] = value
+        globals()["volume"] = value
+        save = getattr(self, "_schedule_save_settings", None)
+        if callable(save):
+            save()
+        indicator = getattr(self, "_update_apply_vdw_indicator", None)
+        if callable(indicator):
+            indicator("success")
+
     def _prompt_replay_consumed_mass(self) -> None:
         """Offer optional net-CO2 calibration after a successful real-cycle replay.
 
         No parameters or return value. Prompts on Tk, clones the current payload,
-        updates Analysis vessel volume and reruns Analysis once with calibrated
-        inventories. Decline/cancel preserves the current inputs and results;
+        updates Analysis total vessel volume and VDW gas headspace, displays
+        calculated values and reruns Analysis once with calibrated inventories.
+        Decline/cancel preserves the current inputs and results;
         invalid measurements show a warning without changing state.
         """
         payload = self._get_cycle_payload_for_workflow("Analysis")
@@ -221294,9 +221421,15 @@ class UnifiedApp(tk.Tk):
                     "A positive liquid volume is needed to infer total vessel volume."
                 )
             vessel = liquid + calibration["headspace_volume_l"]
+            calibration.update(
+                liquid_volume_l=liquid,
+                total_vessel_volume_l=vessel,
+                consumed_co2_moles=calibrated["total_moles_vdw"],
+            )
         except (ValueError, TypeError, KeyError) as exc:
             messagebox.showwarning("CO2 calibration unavailable", str(exc))
             return
+        UnifiedApp._adopt_replay_headspace_volume(self, calibration["headspace_volume_l"])
         self._solubility_vars["analysis_total_vessel_volume_l"].set(f"{vessel:.12g}")
         self._apply_cycle_payload_to_solubility(
             payload=calibrated, notify=False, run_simulation=False, workflow_key="Analysis"
@@ -221310,7 +221443,6 @@ class UnifiedApp(tk.Tk):
             f"Analysis total vessel volume: {vessel:.5g} L. Analysis will now recompute.",
         )
         self._run_analysis_scenario(skip_apply=True, action="run_analysis")
-
 
     def _replay_planning_on_real_cycles(self) -> None:
         """Request a comparison replay using the frozen plan and real cycle data.
