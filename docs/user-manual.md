@@ -1951,3 +1951,8 @@ Batch workspaces are stored together in the profile JSON and travel with profile
 After **Replay (real conditions)**, accept measured CO? consumption and enter the net mass consumed across the input cycles. The **Calculated Values for input reaction.** tile sits directly beneath Analysis?s **Target pH Controls**. It shows calculated gas headspace, liquid reaction volume, inferred total vessel volume, measured CO? consumption, calculated consumed moles, input cycle count, and average consumption per cycle. It uses the accepted calibration and clears when its workspace is cleared.
 
 An accepted calibration replaces **Plot Settings ? Gas Model (Van der Waals) ? Gas Headspace Volume (L)** automatically and saves that value with the batch?s plot settings. This field contains gas headspace only. Analysis?s total vessel volume remains liquid volume plus effective gas headspace. Canceling the mass prompt or entering invalid calibration data leaves the gas setting unchanged. Rendering the tile does not override a later manual volume edit or rerun a solver.
+
+
+### Cycle Speciation Timeline axis ranges
+
+When the planning cycle timeline is opened in a new tab, choose **Plot Settings** and use **Timeline Axis Ranges** to set minimum and maximum values for the shared cycle x-axis, species percentage, Equilibrium / Corrected / Reference pH, and cycle CO2 uptake (g). Leave either field blank to retain its automatic/default bound. Choose Apply to save the ranges and refresh the plot; the same ranges are used in previews and exports. Entries must be finite numbers, and an entered minimum must be smaller than an entered maximum. If one bound crosses the default opposite bound, enter both bounds to define the desired range.

@@ -113639,6 +113639,8 @@ class UnifiedApp(tk.Tk):
             "species_max": None,
             "ph_min": None,
             "ph_max": None,
+            "uptake_min": None,
+            "uptake_max": None,
             "show_main_legend": True,
             "show_legend": True,
             "trace_series": {},
@@ -154315,6 +154317,26 @@ class UnifiedApp(tk.Tk):
             else tk.BooleanVar(value=False)
         )
         timeline_prefs = self._get_cycle_plot_prefs() if is_timeline else {}
+        # Stage bounds separately so Cancel leaves the canonical ranges untouched.
+        cycle_stage_ranges = (
+            {
+                key: tk.StringVar(
+                    value="" if timeline_prefs.get(key) is None else str(timeline_prefs[key])
+                )
+                for key in (
+                    "cycle_x_min",
+                    "cycle_x_max",
+                    "species_min",
+                    "species_max",
+                    "ph_min",
+                    "ph_max",
+                    "uptake_min",
+                    "uptake_max",
+                )
+            }
+            if is_timeline
+            else {}
+        )
         timeline_bar_alpha_initial = _safe_float(
             timeline_prefs.get("timeline_bar_alpha"),
             DEFAULT_CYCLE_TIMELINE_BAR_ALPHA,
@@ -154611,6 +154633,38 @@ class UnifiedApp(tk.Tk):
             row_idx += 1
 
         if is_timeline:
+            range_frame = ttk.Labelframe(container, text="Timeline Axis Ranges")
+            range_frame.grid(row=row_idx, column=0, sticky="ew", pady=(8, 0))
+            for column, text in enumerate(("Axis", "Minimum", "Maximum")):
+                ttk.Label(range_frame, text=text).grid(row=0, column=column, padx=6)
+            for range_row, (prefix, label) in enumerate(
+                (
+                    ("cycle_x", "Cycle (shared x)"),
+                    ("species", "Species (%)"),
+                    ("ph", "Equilibrium / Corrected / Reference pH"),
+                    ("uptake", "Cycle CO2 uptake (g)"),
+                ),
+                start=1,
+            ):
+                ttk.Label(range_frame, text=label).grid(row=range_row, column=0, sticky="w", padx=6)
+                for column, suffix in enumerate(("min", "max"), start=1):
+                    _ui_entry(
+                        range_frame, textvariable=cycle_stage_ranges[f"{prefix}_{suffix}"], width=10
+                    ).grid(
+                        row=range_row,
+                        column=column,
+                        padx=6,
+                        pady=2,
+                    )
+            ttk.Label(range_frame, text="Leave blank to use the automatic/default bound.").grid(
+                row=5,
+                column=0,
+                columnspan=3,
+                sticky="w",
+                padx=6,
+                pady=4,
+            )
+            row_idx += 1
             timeline_subplot_frame = ttk.Labelframe(
                 container,
                 text="Timeline Bottom Subplot Style",
@@ -155437,8 +155491,12 @@ class UnifiedApp(tk.Tk):
 
         # Closure captures _open_plot_settings_dialog local context to keep helper logic scoped and invoked directly within _open_plot_settings_dialog.
         def _normalized_plot_settings_snapshot() -> Dict[str, Any]:
-            """Perform normalized plot settings snapshot.
-            Used to keep the workflow logic localized and testable."""
+            """Return normalized staged settings for change detection and Apply.
+
+            Reads captured Tk variables, including timeline axis bounds, and
+            returns a settings dictionary without committing application state.
+            Takes no arguments; unreadable general stage variables become None.
+            """
             snapshot: Dict[str, Any] = {}
             # Iterate over items from stage_vars to apply the per-item logic.
             for key, var in stage_vars.items():
@@ -155503,6 +155561,9 @@ class UnifiedApp(tk.Tk):
             if is_core:
                 snapshot["core_render_profile"] = _normalized_core_stage_profile()
             if is_timeline:
+                snapshot["cycle_timeline_ranges"] = {
+                    key: var.get().strip() for key, var in cycle_stage_ranges.items()
+                }
                 snapshot["cycle_timeline_subplot_style"] = (
                     self._normalize_cycle_timeline_subplot_style_prefs(
                         {
@@ -155573,6 +155634,24 @@ class UnifiedApp(tk.Tk):
                 Best-effort guards suppress non-critical UI failures.
             """
             nonlocal baseline_snapshot
+            parsed_ranges = {}
+            if is_timeline:
+                # Reject malformed bounds before committing any staged settings.
+                try:
+                    for key, var in cycle_stage_ranges.items():
+                        text = var.get().strip()
+                        value = float(text) if text else None
+                        if value is not None and not math.isfinite(value):
+                            raise ValueError("Axis bounds must be finite numbers.")
+                        parsed_ranges[key] = value
+                    for prefix in ("cycle_x", "species", "ph", "uptake"):
+                        lower = parsed_ranges[f"{prefix}_min"]
+                        upper = parsed_ranges[f"{prefix}_max"]
+                        if lower is not None and upper is not None and lower >= upper:
+                            raise ValueError("Each axis minimum must be less than its maximum.")
+                except ValueError as exc:
+                    messagebox.showerror("Timeline Axis Ranges", str(exc), parent=window)
+                    return False
             staged_snapshot = _normalized_plot_settings_snapshot()
             if staged_snapshot == baseline_snapshot:
                 if close_after:
@@ -155647,6 +155726,7 @@ class UnifiedApp(tk.Tk):
                         else None
                     ),
                 )
+                next_cycle_prefs.update(parsed_ranges)
                 self._cycle_plot_prefs = dict(next_cycle_prefs)
                 settings["cycle_plot_prefs"] = dict(next_cycle_prefs)
                 cycle_stage_bar_color.set(
@@ -207641,15 +207721,7 @@ class UnifiedApp(tk.Tk):
                 zorder=float(_safe_float(trace_cfg.get("zorder"), 2.0)),
             )
             _tag_timeline_artist(line_artist[0] if line_artist else None, trace_key)
-        species_min = prefs.get("species_min")
-        species_max = prefs.get("species_max")
-        if species_min is not None or species_max is not None:
-            ax.set_ylim(
-                species_min if species_min is not None else 0.0,
-                species_max if species_max is not None else 100.0,
-            )
-        else:
-            ax.set_ylim(0, 100)
+        ax.set_ylim(*self._cycle_timeline_resolved_ylim(prefs, "species", (0.0, 100.0)))
         ax.grid(True, alpha=0.3)
         series_count = len(xs)
         marker_stride = (
@@ -208101,16 +208173,12 @@ class UnifiedApp(tk.Tk):
                 if value is not None and math.isfinite(value)
             ]
         )
-        ax3.set_ylim(0.0, max(max_uptake, max_plan_uptake) * 1.25)
-        ph_min = prefs.get("ph_min")
-        ph_max = prefs.get("ph_max")
-        if ph_min is not None or ph_max is not None:
-            ax2.set_ylim(
-                ph_min if ph_min is not None else 6.0,
-                ph_max if ph_max is not None else 15.5,
+        ax3.set_ylim(
+            *self._cycle_timeline_resolved_ylim(
+                prefs, "uptake", (0.0, max(max_uptake, max_plan_uptake) * 1.25)
             )
-        else:
-            ax2.set_ylim(6.0, 15.5)
+        )
+        ax2.set_ylim(*self._cycle_timeline_resolved_ylim(prefs, "ph", (6.0, 15.5)))
         if target_ph is not None:
             ax2.axhline(target_ph, color="#2a9d8f", linestyle="--", linewidth=1.25)
             ax2.text(
@@ -208948,6 +209016,8 @@ class UnifiedApp(tk.Tk):
             "cycle_x_max": None,
             "ph_min": None,
             "ph_max": None,
+            "uptake_min": None,
+            "uptake_max": None,
             "show_main_legend": True,
             "show_legend": True,
             "trace_series": {},
@@ -209020,6 +209090,24 @@ class UnifiedApp(tk.Tk):
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
         return merged
+
+    def _cycle_timeline_resolved_ylim(
+        self, prefs: Mapping[str, Any], prefix: str, defaults: Tuple[float, float]
+    ) -> Tuple[float, float]:
+        """Resolve timeline y bounds consistently for display and export.
+
+        Accept a preference mapping, axis key prefix, and default numeric bounds
+        in that axis's units. Return finite, increasing bounds; absent individual
+        bounds use defaults. Invalid or reversed ranges fall back to defaults to
+        keep legacy settings renderable. This helper has no side effects and
+        raises no errors for malformed preference values.
+        """
+        bounds = []
+        for suffix, default in zip(("min", "max"), defaults, strict=True):
+            value = _safe_float(prefs.get(f"{prefix}_{suffix}"))
+            bounds.append(value if value is not None and math.isfinite(value) else default)
+        # A single override can cross the default opposite bound; keep plots valid.
+        return tuple(bounds) if bounds[0] < bounds[1] else defaults
 
     def _cycle_timeline_resolved_xlim(
         self,
@@ -224905,10 +224993,7 @@ class UnifiedApp(tk.Tk):
                 zorder=float(zorder_value),
             )
             _tag_timeline_artist(line_artist[0] if line_artist else None, trace_key)
-        if prefs.get("species_min") is not None or prefs.get("species_max") is not None:
-            ax.set_ylim(prefs.get("species_min", 0.0), prefs.get("species_max", 100.0))
-        else:
-            ax.set_ylim(0, 100)
+        ax.set_ylim(*self._cycle_timeline_resolved_ylim(prefs, "species", (0.0, 100.0)))
         ax.grid(True, alpha=0.3)
         series_count = len(xs)
         marker_stride = (
@@ -225305,11 +225390,12 @@ class UnifiedApp(tk.Tk):
                 if value is not None and math.isfinite(value)
             ]
         )
-        ax3.set_ylim(0.0, max(max_uptake, max_plan_uptake) * 1.25)
-        if prefs.get("ph_min") is not None or prefs.get("ph_max") is not None:
-            ax2.set_ylim(prefs.get("ph_min", 6.0), prefs.get("ph_max", 15.5))
-        else:
-            ax2.set_ylim(6.0, 15.5)
+        ax3.set_ylim(
+            *self._cycle_timeline_resolved_ylim(
+                prefs, "uptake", (0.0, max(max_uptake, max_plan_uptake) * 1.25)
+            )
+        )
+        ax2.set_ylim(*self._cycle_timeline_resolved_ylim(prefs, "ph", (6.0, 15.5)))
         target_ph = reaction_guidance.get("target_ph")
         if target_ph is not None:
             ax2.axhline(target_ph, color="#2a9d8f", linestyle="--", linewidth=1.25)
