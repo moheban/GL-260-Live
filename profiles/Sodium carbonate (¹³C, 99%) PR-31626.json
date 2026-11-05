@@ -115505,9 +115505,9 @@
             "initial_ph_guess": "",
             "mass_na_hco3_g": "1159.3780",
             "mass_naoh_g": "1104",
-            "planning_charge_pressures_psig": "750, 730, 710, 690, 670, 650",
+            "planning_charge_pressures_psig": "785, 770, 755, 740, 725, 710",
             "planning_cycle_co2_g": "",
-            "planning_cycle_delta_p_psi": "700",
+            "planning_cycle_delta_p_psi": "709",
             "planning_headspace_pressure_high_psi": "750.0",
             "planning_speciation_ph": "11.4",
             "planning_stop_co2_added_g": "2000.0",
@@ -115580,7 +115580,7 @@
             "pk_width": 1
           },
           "trace_marker_sets": {},
-          "updated_at": "2026-11-05T12:33:52",
+          "updated_at": "2026-11-05T14:12:51",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%)/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%) Master Data Sheet.xlsx",
@@ -115986,11 +115986,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 1.0,
-                "_auto_y": 15.949643358398372,
+                "_auto_y": 12.940744529299801,
                 "_manual_position": false,
                 "text": "1",
                 "x": 1.0,
-                "y": 15.949643358398372
+                "y": 12.940744529299801
               },
               "id": "cycle_timeline_auto_cycle_marker_label_0_1",
               "locked": false,
@@ -116018,11 +116018,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 2.0,
-                "_auto_y": 15.758362156857388,
+                "_auto_y": 12.719787732558926,
                 "_manual_position": false,
                 "text": "2",
                 "x": 2.0,
-                "y": 15.758362156857388
+                "y": 12.719787732558926
               },
               "id": "cycle_timeline_auto_cycle_marker_label_1_2",
               "locked": false,
@@ -116050,11 +116050,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 3.0,
-                "_auto_y": 15.495080341803067,
+                "_auto_y": 12.377540582327487,
                 "_manual_position": false,
                 "text": "3",
                 "x": 3.0,
-                "y": 15.495080341803067
+                "y": 12.377540582327487
               },
               "id": "cycle_timeline_auto_cycle_marker_label_2_3",
               "locked": false,
@@ -116082,11 +116082,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 4.0,
-                "_auto_y": 14.965215749839672,
+                "_auto_y": 10.530998165410924,
                 "_manual_position": false,
                 "text": "4",
                 "x": 4.0,
-                "y": 14.965215749839672
+                "y": 10.530998165410924
               },
               "id": "cycle_timeline_auto_cycle_marker_label_3_4",
               "locked": false,
@@ -116114,11 +116114,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 5.0,
-                "_auto_y": 11.39999991998235,
+                "_auto_y": 10.402499922812218,
                 "_manual_position": false,
                 "text": "5",
                 "x": 5.0,
-                "y": 11.39999991998235
+                "y": 10.402499922812218
               },
               "id": "cycle_timeline_auto_cycle_marker_label_4_5",
               "locked": false,
@@ -117064,9 +117064,9 @@
         "initial_ph_guess": "",
         "mass_na_hco3_g": "1159.3780",
         "mass_naoh_g": "1104",
-        "planning_charge_pressures_psig": "750, 730, 710, 690, 670, 650",
+        "planning_charge_pressures_psig": "785, 770, 755, 740, 725, 710",
         "planning_cycle_co2_g": "",
-        "planning_cycle_delta_p_psi": "700",
+        "planning_cycle_delta_p_psi": "709",
         "planning_headspace_pressure_high_psi": "750.0",
         "planning_speciation_ph": "11.4",
         "planning_stop_co2_added_g": "2000.0",
@@ -117139,7 +117139,7 @@
         "pk_width": 1
       },
       "trace_marker_sets": {},
-      "updated_at": "2026-11-05T12:33:52",
+      "updated_at": "2026-11-05T14:12:51",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%)/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%) Master Data Sheet.xlsx",
@@ -117545,11 +117545,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 1.0,
-            "_auto_y": 15.949643358398372,
+            "_auto_y": 12.940744529299801,
             "_manual_position": false,
             "text": "1",
             "x": 1.0,
-            "y": 15.949643358398372
+            "y": 12.940744529299801
           },
           "id": "cycle_timeline_auto_cycle_marker_label_0_1",
           "locked": false,
@@ -117577,11 +117577,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 2.0,
-            "_auto_y": 15.758362156857388,
+            "_auto_y": 12.719787732558926,
             "_manual_position": false,
             "text": "2",
             "x": 2.0,
-            "y": 15.758362156857388
+            "y": 12.719787732558926
           },
           "id": "cycle_timeline_auto_cycle_marker_label_1_2",
           "locked": false,
@@ -117609,11 +117609,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 3.0,
-            "_auto_y": 15.495080341803067,
+            "_auto_y": 12.377540582327487,
             "_manual_position": false,
             "text": "3",
             "x": 3.0,
-            "y": 15.495080341803067
+            "y": 12.377540582327487
           },
           "id": "cycle_timeline_auto_cycle_marker_label_2_3",
           "locked": false,
@@ -117641,11 +117641,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 4.0,
-            "_auto_y": 14.965215749839672,
+            "_auto_y": 10.530998165410924,
             "_manual_position": false,
             "text": "4",
             "x": 4.0,
-            "y": 14.965215749839672
+            "y": 10.530998165410924
           },
           "id": "cycle_timeline_auto_cycle_marker_label_3_4",
           "locked": false,
@@ -117673,11 +117673,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 5.0,
-            "_auto_y": 11.39999991998235,
+            "_auto_y": 10.402499922812218,
             "_manual_position": false,
             "text": "5",
             "x": 5.0,
-            "y": 11.39999991998235
+            "y": 10.402499922812218
           },
           "id": "cycle_timeline_auto_cycle_marker_label_4_5",
           "locked": false,
@@ -118589,5 +118589,5 @@
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-11-05 12:33:52"
+  "updated_at": "2026-11-05 14:12:51"
 }

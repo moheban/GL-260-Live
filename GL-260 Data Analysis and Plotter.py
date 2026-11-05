@@ -40140,9 +40140,11 @@ def _build_planning_pdf_report(
         valid_schedule
         and schedule_valid
         and not mass_dosing
-        and high is not None
-        and low is not None
-        and high > low >= 0
+        # A saved variable schedule owns its pressures independently of the
+        # fixed-pressure controls; schedule_valid checks every saved full row.
+        and (
+            variable_pressures or (high is not None and low is not None and high > low >= 0)
+        )
         and (
             no_partial
             or (
@@ -195584,7 +195586,7 @@ class UnifiedApp(tk.Tk):
             "With Carbonate Mode on, this list sets each cycle's maximum pressure. "
             "Run Planning to apply changes; the result below confirms pressures used. "
             "Blank uses constant pressure. Clear manual CO2 dosing to use the list. "
-            "Trough = high pressure minus pressure drop.",
+            "Listed charges draw down to 0 PSIg; pressure drop per cycle is ignored.",
             style="Sol.Help.TLabel",
             wraplength=700,
             justify="left",
@@ -217929,6 +217931,8 @@ class UnifiedApp(tk.Tk):
             Planning, plots, exports, and Analysis reference overlays must share
             one chemistry-owned cycle sequence and dose provenance. Carbonate
             targets are solved within the final charge before updating the ledger.
+            Listed pressures consume the full gauge charge to 0 PSIg independently
+            of the fixed high-pressure and pressure-drop controls.
         Inputs:
             form_data: Normalized Planning controls including NaOH basis, vessel,
                 pressure/dose, stop criteria, target, and model selections.
@@ -218092,24 +218096,21 @@ class UnifiedApp(tk.Tk):
             raise ValueError(
                 "Planning: clear the manual CO2 dose to use per-cycle pressures."
             )
-        trough_psig = (
-            float(headspace_pressure_high_psi) - float(delta_psi)
-            if headspace_pressure_high_psi is not None and delta_psi is not None
-            else None
-        )
-        if pressure_schedule and (
-            trough_psig is None
-            or trough_psig < 0
-            or any(pressure <= trough_psig for pressure in pressure_schedule)
-        ):
-            raise ValueError(
-                "Planning: every charge pressure must exceed the configured "
-                "trough (high pressure minus pressure drop)."
-            )
         pressure_inventory = None
         if manual_cycle_co2_g is not None and manual_cycle_co2_g > 0:
             moles_per_cycle = manual_cycle_co2_g / gas_mw
             moles_basis = "manual_override"
+        elif pressure_schedule:
+            # Listed charges consume their full gauge pressure to 0 PSIg; seed
+            # the shared inventory for endpoint inversion without fixed-dose inputs.
+            pressure_inventory = _carbonate_pressure_drop_inventory_core(
+                high_psig=pressure_schedule[0],
+                delta_psig=pressure_schedule[0],
+                headspace_volume_l=float(headspace_volume_l),
+                temperature_c=float(temp_c if temp_c is not None else 25.0),
+            )
+            moles_per_cycle = float(pressure_inventory["dose_mol"])
+            moles_basis = str(pressure_inventory["calculation_source"])
         else:
             if delta_psi is None or not math.isfinite(delta_psi) or delta_psi <= 0:
                 raise ValueError(
@@ -218235,7 +218236,7 @@ class UnifiedApp(tk.Tk):
                     )
                     break
                 cycle_high_psig = pressure_schedule[idx - 1]
-                cycle_delta_psi = cycle_high_psig - trough_psig
+                cycle_delta_psi = cycle_high_psig
                 cycle_inventory = _carbonate_pressure_drop_inventory_core(
                     high_psig=cycle_high_psig,
                     delta_psig=cycle_delta_psi,

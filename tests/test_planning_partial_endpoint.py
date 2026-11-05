@@ -186,7 +186,9 @@ def test_declining_pressure_schedule_and_exhaustion(app):
     """
     pressures = [730, 715, 700, 685, 670, 655]
     harness, form, params = setup_plan(
-        app, planning_charge_pressures_psig=", ".join(map(str, pressures))
+        app,
+        planning_charge_pressures_psig=", ".join(map(str, pressures)),
+        planning_cycle_delta_p_psi=100.0,
     )
     payload = harness._generate_planning_cycle_payload(
         form, SimpleNamespace(params=params)
@@ -241,6 +243,7 @@ def test_declining_pressure_schedule_and_exhaustion(app):
         sections=(),
     )
     summary = str(report["models"][0])
+    assert "A validated pressure setpoint is unavailable" not in str(report)
     assert "Per-cycle schedule" in summary
     assert "equivalent full cycles" not in summary
     for row in plan["full_cycle_schedule"]:
@@ -259,6 +262,7 @@ def test_pressure_list_validation(app):
 
     Takes the app fixture; returns None with local-only form mutation. Invalid
     lists must raise ValueError rather than skipping a cycle or inventing values.
+    Valid lists must ignore fixed-pressure controls and consume down to 0 PSIg.
     """
     assert app._parse_planning_charge_pressures("730, 715;700\n685") == [
         730,
@@ -277,8 +281,19 @@ def test_pressure_list_validation(app):
     form["planning_cycle_co2_g"] = None
     form["planning_cycle_delta_p_psi"] = 100
     form["planning_charge_pressures_psig"] = "730, 620"
-    with pytest.raises(ValueError, match="trough"):
-        harness._generate_planning_cycle_payload(form, SimpleNamespace(params=params))
+    reference = harness._generate_planning_cycle_payload(
+        dict(form), SimpleNamespace(params=params)
+    )
+    for drop in (None, 0, 730, 900):
+        form["planning_cycle_delta_p_psi"] = drop
+        form["planning_headspace_pressure_high_psi"] = None
+        actual = harness._generate_planning_cycle_payload(
+            dict(form), SimpleNamespace(params=params)
+        )
+        assert actual["total_moles_vdw"] == pytest.approx(reference["total_moles_vdw"])
+        for row in actual["cycle_transfer"]:
+            assert row["delta_pressure_psi"] == pytest.approx(row["peak_pressure_psi"])
+
 
 
 def test_incompatible_native_inventory_falls_back(app, monkeypatch):
