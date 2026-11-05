@@ -199809,7 +199809,10 @@ class UnifiedApp(tk.Tk):
             Optional[Dict[str, Any]]: Dashboard payload to pass into shared widget
             render helpers, or None when no dashboard data is available.
         Side Effects:
-            Updates Analysis cache attributes and `StringVar` values.
+            Updates Analysis cache attributes and `StringVar` values. Persists
+            compatible recipe, gas volume and measured cycle temperatures with
+            uptake history so Planning can reproduce reaction heating even when
+            no reusable pH calibration is available.
         Exceptions:
             Missing payload fields fall back to placeholder strings.
         """
@@ -199945,7 +199948,22 @@ class UnifiedApp(tk.Tk):
                                 form_data.get("reaction_naoh_mass")
                                 or form_data.get("mass_naoh_g")
                             ),
-                            "temperature_c": _safe_float(form_data.get("temperature_c")),
+                            "temperature_c": _safe_float(
+                                getattr(form_data.get("params"), "temperature_c", None)
+                                or form_data.get("temperature_c")
+                            ),
+                            "water_mass_g": _safe_float(
+                                getattr(form_data.get("params"), "water_mass_g", None)
+                                or form_data.get("water_mass_g")
+                            ),
+                            "headspace_volume_l": _safe_float(
+                                getattr(form_data.get("params"), "headspace_volume_l", None)
+                            ),
+                            "cycle_temperatures_c": [
+                                _safe_float(row.get("temperature_c"))
+                                for row in timeline_rows
+                                if isinstance(row, Mapping)
+                            ],
                             "solution_volume_l": _safe_float(
                                 form_data.get("reaction_solution_volume")
                                 or getattr(form_data.get("params"), "solution_volume_l", None)
@@ -199974,7 +199992,8 @@ class UnifiedApp(tk.Tk):
         a worker-produced forecast without repeating chemistry calculations in Tk.
         Why: both workflows must report the same target-pH endpoint semantics
         while retaining their distinct displayed control cards. Planning also
-        identifies the saved pressure schedule actually used, not current edits.
+        identifies the saved pressure schedule and temperature basis actually
+        used, not current edits.
         Inputs: forecast mapping produced by the cycle worker and workflow name.
         Outputs: none.
         Side Effects: updates the applicable Tk StringVar when it exists.
@@ -200072,6 +200091,8 @@ class UnifiedApp(tk.Tk):
                 else:
                     partial_g = float(operator_plan.get("max_final_partial_co2_g") or 0.0)
                     details.append(f"{full_cycles} full + ≤{partial_g:.2f} g final partial")
+            if workflow_key == "Planning" and forecast.get("planning_temperature_basis"):
+                details.append(str(forecast["planning_temperature_basis"]))
             history_comparison = forecast.get("history_comparison")
             if isinstance(history_comparison, Mapping):
                 history_cycles = _safe_float(history_comparison.get("estimated_cycles"))
@@ -217932,7 +217953,9 @@ class UnifiedApp(tk.Tk):
             one chemistry-owned cycle sequence and dose provenance. Carbonate
             targets are solved within the final charge before updating the ledger.
             Listed pressures consume the full gauge charge to 0 PSIg independently
-            of the fixed high-pressure and pressure-drop controls.
+            of the fixed high-pressure and pressure-drop controls. Compatible
+            measured cycle temperatures inform gas inventory independently of
+            pH calibration, preserving observed reaction heating.
         Inputs:
             form_data: Normalized Planning controls including NaOH basis, vessel,
                 pressure/dose, stop criteria, target, and model selections.
@@ -218041,7 +218064,11 @@ class UnifiedApp(tk.Tk):
             "planning_cycle_co2_g": manual_cycle_co2_g,
         }
 
-        from ph_anchor_calibration import compatible_points, select_verified_run
+        from ph_anchor_calibration import (
+            compatible_cycle_temperatures,
+            compatible_points,
+            select_verified_run,
+        )
 
         planning_context.update(gas_molar_mass=gas_mw, nominal_vessel_volume_l=vessel_volume_l)
         verified_run = None
@@ -218085,6 +218112,30 @@ class UnifiedApp(tk.Tk):
             form_data.pop("planning_verified_reference", None)
             form_data.pop("ph_observation_points", None)
         form_data["ph_response_points"] = list(planning_context["ph_response_points"])
+        learned_temperatures = []
+        temperature_basis = "configured Planning temperature"
+        if verified_run is not None:
+            learned_temperatures = compatible_cycle_temperatures(verified_run, planning_context)
+            if learned_temperatures:
+                temperature_basis = "verified measured cycle temperatures"
+        if not learned_temperatures:
+            # Gas inventory needs the observed thermal progression even when
+            # pH residuals or completed-reference vessel gates do not match.
+            thermal_records = list(
+                getattr(self, "settings", {}).get(CARBONATE_MODE_HISTORY_SETTINGS_KEY) or []
+            )
+            thermal_records.insert(
+                0, getattr(self, "settings", {}).get("measured_ph_response_calibration") or {}
+            )
+            for record in reversed(thermal_records):
+                if not isinstance(record, Mapping):
+                    continue
+                learned_temperatures = compatible_cycle_temperatures(record, planning_context)
+                if learned_temperatures:
+                    temperature_basis = "compatible Analysis cycle temperatures"
+                    break
+        form_data["planning_cycle_temperatures_c"] = list(learned_temperatures)
+        form_data["planning_temperature_basis"] = temperature_basis
         pressure_schedule = (
             _parse_planning_charge_pressures(
                 form_data.get("planning_charge_pressures_psig", "")
@@ -218221,13 +218272,10 @@ class UnifiedApp(tk.Tk):
             cycle_delta_psi = delta_psi
             cycle_inventory = pressure_inventory
             cycle_temp_c = float(temp_c if temp_c is not None else 25.0)
-            learned_temperatures = (verified_run or {}).get("cycle_temperatures_c") or []
             if learned_temperatures:
-                # Reuse the measured thermal progression of the compatible run,
-                # shifted by any change in the requested baseline temperature.
-                cycle_temp_c += float(
-                    learned_temperatures[min(idx - 1, len(learned_temperatures) - 1)]
-                ) - float(verified_run["temperature_c"])
+                # Extend the last observed temperature for future charges;
+                # both forward inventory and inverse partial pressure use it.
+                cycle_temp_c = learned_temperatures[min(idx - 1, len(learned_temperatures) - 1)]
             if pressure_schedule:
                 if idx > len(pressure_schedule):
                     projection_warning = (
@@ -218836,6 +218884,9 @@ class UnifiedApp(tk.Tk):
                         "estimated_cycles"
                     )
                     entry["carbonate_forecast_status"] = carbonate_forecast.get("status")
+        if isinstance(carbonate_forecast, dict):
+            carbonate_forecast["planning_temperature_basis"] = temperature_basis
+            carbonate_forecast["planning_cycle_temperatures_c"] = list(learned_temperatures)
         if verified_run is not None and isinstance(carbonate_forecast, dict):
             carbonate_forecast["verified_reference_id"] = verified_run["reference_id"]
             carbonate_forecast["forecast_basis"] = (
@@ -218853,6 +218904,8 @@ class UnifiedApp(tk.Tk):
             "carbonate_forecast": carbonate_forecast,
             "verified_reference": verified_run,
             "effective_headspace_volume_l": headspace_volume_l,
+            "planning_temperature_basis": temperature_basis,
+            "planning_cycle_temperatures_c": list(learned_temperatures),
         }
 
 

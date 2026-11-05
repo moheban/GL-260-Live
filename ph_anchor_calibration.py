@@ -238,3 +238,50 @@ def completed_reference(
         )
     except (IndexError, KeyError, TypeError, ValueError, OverflowError):
         return None
+
+
+def compatible_cycle_temperatures(record, context):
+    """Return recipe-compatible cycle temperatures shifted to the current baseline.
+
+    Inputs are a measured-run mapping and current recipe context in g, L and C.
+    Returns a new Celsius list or [] for missing, malformed or unrelated data.
+    Thermal history is independent of pH model/residual validity and isotope
+    molar mass; it never changes uptake, headspace or chemistry calibration.
+    Recipe masses must agree within 1%, baseline within 5 C, and recorded gas
+    volume within 1% when available. No state changes or exceptions escape.
+    """
+    try:
+        for key in ("naoh_mass_g", "water_mass_g"):
+            actual, prior = float(context[key]), float(record[key])
+            if not all(math.isfinite(v) and v > 0 for v in (actual, prior)):
+                return []
+            if not math.isclose(actual, prior, rel_tol=0.01):
+                return []
+        baseline, prior_baseline = (
+            float(context["temperature_c"]),
+            float(record["temperature_c"]),
+        )
+        if not all(math.isfinite(v) for v in (baseline, prior_baseline)):
+            return []
+        if abs(baseline - prior_baseline) > 5.0:
+            return []
+        if record.get("headspace_volume_l") is not None:
+            actual, prior = (
+                float(context["headspace_volume_l"]),
+                float(record["headspace_volume_l"]),
+            )
+            if not all(math.isfinite(v) and v > 0 for v in (actual, prior)):
+                return []
+            if not math.isclose(actual, prior, rel_tol=0.01):
+                return []
+        temperatures = [float(v) for v in record["cycle_temperatures_c"]]
+        # A complete finite sequence is required; dropping a bad item would
+        # shift every later temperature onto the wrong charge.
+        if not temperatures or any(
+            not math.isfinite(v) or v <= -273.15 for v in temperatures
+        ):
+            return []
+        shifted = [v + baseline - prior_baseline for v in temperatures]
+        return shifted if all(v > -273.15 for v in shifted) else []
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return []
