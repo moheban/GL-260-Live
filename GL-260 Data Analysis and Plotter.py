@@ -15103,7 +15103,7 @@ class AnnotationsPanel:
             self._persist_add_defaults(add_fillcolor=chosen)
 
         _ui_button(
-            add_color_frame, text="Color...", command=_choose_add_fill_color
+            add_color_frame, text="Color", command=_choose_add_fill_color
         ).grid(row=0, column=1, padx=(0, 4))
         _ui_entry(add_color_frame, textvariable=self._add_fill_var, width=12).grid(
             row=0, column=2, sticky="ew"
@@ -16820,7 +16820,7 @@ class AnnotationsPanel:
                 if apply_callback is not None:
                     apply_callback()
 
-            _ui_button(color_frame, text="Color...", command=_choose_color).grid(
+            _ui_button(color_frame, text="Color", command=_choose_color).grid(
                 row=0, column=1, padx=(0, 4)
             )
             entry = _ui_entry(color_frame, textvariable=var, width=12)
@@ -17028,7 +17028,7 @@ class AnnotationsPanel:
                 if apply_callback is not None:
                     apply_callback()
 
-            _ui_button(color_frame, text="Color...", command=_choose_color).grid(
+            _ui_button(color_frame, text="Color", command=_choose_color).grid(
                 row=0, column=1, padx=(0, 4)
             )
             entry = _ui_entry(color_frame, textvariable=var, width=12)
@@ -111196,7 +111196,7 @@ class CsvImportDialog:
         _ui_entry(input_frame, textvariable=self._csv_path_var).grid(
             row=0, column=1, sticky="ew", padx=6, pady=4
         )
-        _ui_button(input_frame, text="Browse...", command=self._browse_csv).grid(
+        _ui_button(input_frame, text="Browse", command=self._browse_csv).grid(
             row=0, column=2, padx=6, pady=4
         )
         _ui_button(input_frame, text="Preview", command=self._refresh_preview).grid(
@@ -111209,7 +111209,7 @@ class CsvImportDialog:
         _ui_entry(input_frame, textvariable=self._workbook_path_var).grid(
             row=1, column=1, sticky="ew", padx=6, pady=4
         )
-        _ui_button(input_frame, text="Browse...", command=self._browse_workbook).grid(
+        _ui_button(input_frame, text="Browse", command=self._browse_workbook).grid(
             row=1, column=2, padx=6, pady=4
         )
 
@@ -124340,7 +124340,7 @@ class UnifiedApp(tk.Tk):
         ).grid(row=6, column=2, sticky="w", padx=8, pady=(0, 8))
         ttk.Button(
             layout_health_frame,
-            text="Open Layout Health Wizard...",
+            text="Layout Wizard",
             command=lambda: self._open_layout_health_wizard(
                 parent=getattr(self, "_developer_tools_dialog", None) or self,
                 source="developer_tools",
@@ -124684,17 +124684,17 @@ class UnifiedApp(tk.Tk):
         tools_frame.columnconfigure(1, weight=1)
         ttk.Button(
             tools_frame,
-            text="Free-Threading & GIL...",
+            text="Free-Threading & GIL",
             command=self._open_free_threading_dialog,
         ).grid(row=0, column=0, sticky="w", padx=8, pady=6)
         ttk.Button(
             tools_frame,
-            text="Dependency Free-Threading Audit...",
+            text="Dependency Free-Threading Audit",
             command=self._open_dependency_audit_dialog,
         ).grid(row=0, column=1, sticky="w", padx=8, pady=6)
         ttk.Button(
             tools_frame,
-            text="Regression checks...",
+            text="Regression checks",
             command=self._open_regression_checks_dialog,
         ).grid(row=1, column=0, sticky="w", padx=8, pady=6)
         ttk.Button(
@@ -124704,12 +124704,12 @@ class UnifiedApp(tk.Tk):
         ).grid(row=1, column=1, sticky="w", padx=8, pady=6)
         ttk.Button(
             tools_frame,
-            text="Manage Global Measured pH Anchors...",
+            text="Manage Global Measured pH Anchors",
             command=self._open_global_anchor_manager_dialog,
         ).grid(row=2, column=0, sticky="w", padx=8, pady=6)
         rust_install_button = ttk.Button(
             tools_frame,
-            text="Install/Repair Rust Backend...",
+            text="Install/Repair Rust Backend",
             command=self._manual_install_rust_backend,
         )
         rust_install_button.grid(row=3, column=0, sticky="w", padx=8, pady=6)
@@ -129246,12 +129246,20 @@ class UnifiedApp(tk.Tk):
             Outputs:
                 None.
             Side Effects:
-                May draw one pending Advanced Speciation timeline/dashboard view.
+                May draw one pending Advanced Speciation timeline/dashboard view
+                and bind the bottom status readout to the selected plot.
             Exceptions:
                 Refresh failures are handled by the deferred-refresh helper.
             """
             _ = _event
             self._refresh_deferred_startup_solubility_views_if_visible()
+            status_label = getattr(self, "_plot_layer_status_label", None)
+            if status_label is not None:
+                selected = self.nb.select()
+                frame = self.nb.nametowidget(selected) if selected else None
+                status_var = getattr(frame, "_plot_layer_status_var", None)
+                # Follow selection and closure; the bound variable stays live.
+                status_label.configure(textvariable=status_var or "", text="")
 
         self.nb.bind("<<NotebookTabChanged>>", _on_main_notebook_tab_changed, add="+")
 
@@ -129337,7 +129345,7 @@ class UnifiedApp(tk.Tk):
         self._plot_select_generate_btn = generate_btn
         _ui_button(
             plot_select,
-            text="Advanced Plot Wizard...",
+            text="Advanced Plot Wizard",
             command=self._open_advanced_plot_wizard,
         ).grid(row=0, column=4, sticky="ew", padx=(self._scale_length(8), 0))
 
@@ -129359,9 +129367,11 @@ class UnifiedApp(tk.Tk):
             row=0, column=2, sticky="ew", padx=(self._scale_length(8), 0)
         )
 
-        # spacer in column 3 consumes extra width
-
-        ttk.Label(btns, text="").grid(row=0, column=3, sticky="ew")
+        # Reuse each plot's live variable without polling or duplicate state.
+        self._plot_layer_status_label = ttk.Label(btns, text="", anchor="center")
+        self._plot_layer_status_label.grid(
+            row=0, column=3, sticky="ew", padx=self._scale_length(8)
+        )
 
         _ui_button(
             btns,
@@ -131024,7 +131034,7 @@ class UnifiedApp(tk.Tk):
                     self._update_plot_loading_overlay_progress(
                         frame,
                         progress=82.0,
-                        message="Adding Plot Elements...",
+                        message="Adding Plot Elements",
                         stage_key="finalizing",
                     )
                     self._apply_display_settings_for_plot(fig, plot_id, canvas)
@@ -131217,7 +131227,7 @@ class UnifiedApp(tk.Tk):
                 self._update_plot_loading_overlay_progress(
                     frame,
                     progress=82.0,
-                    message="Adding Plot Elements...",
+                    message="Adding Plot Elements",
                     stage_key="finalizing",
                 )
                 self._apply_display_settings_for_plot(new_fig, plot_id, canvas)
@@ -138045,7 +138055,7 @@ class UnifiedApp(tk.Tk):
                         if trace_behavior_changed:
                             self._refresh_plot_for_plot_id(
                                 plot_id,
-                                reason="Refreshing Plot Elements...",
+                                reason="Refreshing Plot Elements",
                                 rearm_overlay=True,
                                 capture_combined_legend=False,
                                 force_full_rebuild=True,
@@ -138574,7 +138584,7 @@ class UnifiedApp(tk.Tk):
             if state.get("selected_index") is not None:
                 _apply_properties(schedule_render=True, refresh=False)
 
-        _ui_button(color_frame, text="Color...", command=_choose_color).grid(
+        _ui_button(color_frame, text="Color", command=_choose_color).grid(
             row=0, column=1, padx=(0, 4)
         )
         _ui_entry(color_frame, textvariable=color_var, width=10).grid(
@@ -141844,17 +141854,6 @@ class UnifiedApp(tk.Tk):
         )
 
         btn_refresh.pack(side="right", padx=4)
-        layer_status_label = ttk.Label(
-            topbar_action_host,
-            textvariable=frame._plot_layer_status_var,
-            justify="left",
-            anchor="w",
-            # Combined tabs reserve their action bar for several text buttons.
-            # The concise status still communicates state without collapsing a
-            # leftmost action into an unlabeled sliver on typical window widths.
-            width=12 if uses_combined_toolbar else 28,
-        )
-        layer_status_label.pack(side="right", padx=(0, 8))
         if plot_id:
             try:
                 self._ensure_plot_dirty_flags(plot_id)
@@ -141871,7 +141870,7 @@ class UnifiedApp(tk.Tk):
             if self._is_advanced_plot_tab(frame):
                 btn_edit_wizard = _build_topbar_button(
                     topbar_action_host,
-                    text="Edit Wizard...",
+                    text="Edit Wizard",
                     command=lambda: self._open_advanced_plot_wizard(
                         seed_spec=getattr(frame, "_advanced_plot_spec", None),
                         edit_plot_id=plot_id,
@@ -141883,7 +141882,7 @@ class UnifiedApp(tk.Tk):
                 btn_edit_wizard.pack(side="right", padx=4)
                 btn_elements = _build_topbar_button(
                     topbar_action_host,
-                    text="Add Plot Elements...",
+                    text="Add Plot Elements",
                     command=lambda: self._open_plot_elements_editor(
                         canvas.figure, canvas, plot_id
                     ),
@@ -141893,7 +141892,7 @@ class UnifiedApp(tk.Tk):
                 btn_elements.pack(side="right", padx=4)
                 btn_layout_health = _build_topbar_button(
                     topbar_action_host,
-                    text="Open Layout Health Wizard",
+                    text="Layout Wizard",
                     command=lambda: self._open_layout_health_wizard(
                         plot_id=plot_id,
                         fig=canvas.figure,
@@ -141901,15 +141900,15 @@ class UnifiedApp(tk.Tk):
                         parent=frame,
                         source="generated_tab",
                     ),
-                    ctk_width=190,
-                    ttk_width=24,
+                    ctk_width=132,
+                    ttk_width=13,
                 )
                 btn_layout_health.pack(side="right", padx=4)
             elif uses_combined_toolbar:
                 if plot_key == "fig_combined":
                     btn_exclusions = _build_topbar_button(
                         topbar_action_host,
-                        text="Exclude ranges…",
+                        text="Exclude ranges",
                         command=lambda: self._open_combined_exclusion_manager(
                             canvas.figure, canvas
                         ),
@@ -141919,7 +141918,7 @@ class UnifiedApp(tk.Tk):
                     btn_exclusions.pack(side="right", padx=4)
                 btn_elements = _build_topbar_button(
                     topbar_action_host,
-                    text="Plot Elements...",
+                    text="Plot Elements",
                     command=lambda: self._open_plot_elements_editor(
                         canvas.figure, canvas, plot_id
                     ),
@@ -141929,7 +141928,7 @@ class UnifiedApp(tk.Tk):
                 btn_elements.pack(side="right", padx=4)
                 btn_settings = _build_topbar_button(
                     topbar_action_host,
-                    text="Plot Settings...",
+                    text="Plot Settings",
                     command=lambda: self._open_plot_settings_dialog(plot_id),
                     ctk_width=136,
                     ttk_width=12,
@@ -141937,7 +141936,7 @@ class UnifiedApp(tk.Tk):
                 btn_settings.pack(side="right", padx=4)
                 btn_layout_health = _build_topbar_button(
                     topbar_action_host,
-                    text="Open Layout Health Wizard",
+                    text="Layout Wizard",
                     command=lambda: self._open_layout_health_wizard(
                         plot_id=plot_id,
                         fig=canvas.figure,
@@ -141945,13 +141944,13 @@ class UnifiedApp(tk.Tk):
                         parent=frame,
                         source="generated_tab",
                     ),
-                    ctk_width=190,
-                    ttk_width=24,
+                    ctk_width=132,
+                    ttk_width=13,
                 )
                 btn_layout_health.pack(side="right", padx=4)
                 btn_trace_settings = _build_topbar_button(
                     topbar_action_host,
-                    text="Trace Settings...",
+                    text="Trace Settings",
                     command=lambda: self._open_data_trace_settings_dialog(
                         plot_id=plot_id
                     ),
@@ -141962,7 +141961,7 @@ class UnifiedApp(tk.Tk):
             else:
                 btn_elements = _build_topbar_button(
                     topbar_action_host,
-                    text="Add Plot Elements...",
+                    text="Add Plot Elements",
                     command=lambda: self._open_plot_elements_editor(
                         canvas.figure, canvas, plot_id
                     ),
@@ -141972,7 +141971,7 @@ class UnifiedApp(tk.Tk):
                 btn_elements.pack(side="right", padx=4)
                 btn_settings = _build_topbar_button(
                     topbar_action_host,
-                    text="Plot Settings...",
+                    text="Plot Settings",
                     command=lambda: self._open_plot_settings_dialog(plot_id),
                     ctk_width=136,
                     ttk_width=12,
@@ -141980,7 +141979,7 @@ class UnifiedApp(tk.Tk):
                 btn_settings.pack(side="right", padx=4)
                 btn_layout_health = _build_topbar_button(
                     topbar_action_host,
-                    text="Open Layout Health Wizard",
+                    text="Layout Wizard",
                     command=lambda: self._open_layout_health_wizard(
                         plot_id=plot_id,
                         fig=canvas.figure,
@@ -141988,18 +141987,18 @@ class UnifiedApp(tk.Tk):
                         parent=frame,
                         source="generated_tab",
                     ),
-                    ctk_width=190,
-                    ttk_width=24,
+                    ctk_width=132,
+                    ttk_width=13,
                 )
                 btn_layout_health.pack(side="right", padx=4)
                 btn_trace_settings = _build_topbar_button(
                     topbar_action_host,
-                    text="Data Trace Settings...",
+                    text="Trace Settings",
                     command=lambda: self._open_data_trace_settings_dialog(
                         plot_id=plot_id
                     ),
-                    ctk_width=168,
-                    ttk_width=16,
+                    ctk_width=136,
+                    ttk_width=13,
                 )
                 btn_trace_settings.pack(side="right", padx=4)
 
@@ -145145,7 +145144,7 @@ class UnifiedApp(tk.Tk):
 
                 self._set_combined_plot_preview_loading_state(
                     progress=82.0,
-                    message="Adding Plot Elements...",
+                    message="Adding Plot Elements",
                 )
                 try:
                     self._apply_gl260_legend_sizing(
@@ -145175,7 +145174,7 @@ class UnifiedApp(tk.Tk):
                 ).pack(side="left", padx=(6, 0))
                 ttk.Button(
                     layout_controls,
-                    text="Open Layout Health Wizard",
+                    text="Layout Wizard",
                     command=lambda: self._open_layout_health_wizard(
                         plot_id=preview_plot_id,
                         fig=fig,
@@ -146394,7 +146393,7 @@ class UnifiedApp(tk.Tk):
         color_entry.grid(row=0, column=1, sticky="ew", padx=(6, 4))
         color_button = ttk.Button(
             color_frame,
-            text="Choose...",
+            text="Choose",
             command=partial(
                 _choose_color_for,
                 vars_dict["color"],
@@ -146456,7 +146455,7 @@ class UnifiedApp(tk.Tk):
         edge_entry.grid(row=0, column=1, sticky="ew", padx=(6, 4))
         edge_button = ttk.Button(
             edge_frame,
-            text="Choose...",
+            text="Choose",
             command=partial(
                 _choose_color_for,
                 vars_dict["edgecolor"],
@@ -149618,7 +149617,7 @@ class UnifiedApp(tk.Tk):
         ).pack(fill="x", pady=2)
         _ui_button(
             button_frame,
-            text="Save Current As...",
+            text="Save Current As",
             command=self._profile_save_current_as,
         ).pack(fill="x", pady=2)
         _ui_button(
@@ -154798,7 +154797,7 @@ class UnifiedApp(tk.Tk):
             ).pack(side="left", padx=(6, 4))
             _ui_button(
                 timeline_bar_color_row,
-                text="Choose...",
+                text="Choose",
                 command=lambda: _pick_timeline_style_color(
                     cycle_stage_bar_color,
                     title="Cycle Timeline Bar Color",
@@ -154866,7 +154865,7 @@ class UnifiedApp(tk.Tk):
             ).pack(side="left", padx=(6, 4))
             _ui_button(
                 timeline_bar_label_color_row,
-                text="Choose...",
+                text="Choose",
                 command=lambda: _pick_timeline_style_color(
                     cycle_stage_bar_label_color,
                     title="Cycle Timeline Bar Label Color",
@@ -155165,7 +155164,7 @@ class UnifiedApp(tk.Tk):
             if is_combined:
                 _ui_button(
                     legend_frame,
-                    text="Combined Plot Layout Tuner...",
+                    text="Combined Plot Layout Tuner",
                     command=self._open_combined_layout_tuner,
                 ).grid(row=9, column=0, columnspan=2, sticky="w", pady=(6, 2))
 
@@ -155294,7 +155293,7 @@ class UnifiedApp(tk.Tk):
 
             _ui_button(
                 legend_fill_frame,
-                text="Choose...",
+                text="Choose",
                 command=_choose_legend_fill_color,
             ).pack(side="left", padx=(0, 4))
             _ui_button(
@@ -158497,7 +158496,7 @@ class UnifiedApp(tk.Tk):
         line_color_entry.grid(row=0, column=1, sticky="ew", padx=(6, 4))
         ttk.Button(
             color_frame,
-            text="Choose...",
+            text="Choose",
             command=lambda: self._choose_cycle_trace_color(
                 vars_map["line_color"], "Select Trace Line Color"
             ),
@@ -158553,7 +158552,7 @@ class UnifiedApp(tk.Tk):
         peak_entry.grid(row=0, column=1, sticky="ew", padx=(6, 4))
         ttk.Button(
             peak_frame,
-            text="Choose...",
+            text="Choose",
             command=lambda: self._choose_cycle_trace_color(
                 vars_map["peak_color"], "Select Peak Marker Color"
             ),
@@ -158583,7 +158582,7 @@ class UnifiedApp(tk.Tk):
         trough_entry.grid(row=0, column=1, sticky="ew", padx=(6, 4))
         ttk.Button(
             trough_frame,
-            text="Choose...",
+            text="Choose",
             command=lambda: self._choose_cycle_trace_color(
                 vars_map["trough_color"], "Select Trough Marker Color"
             ),
@@ -159549,7 +159548,7 @@ class UnifiedApp(tk.Tk):
         type_combo.grid(row=1, column=1, sticky="ew", padx=6, pady=2)
         self._title_type_combo = type_combo
         ttk.Button(
-            auto_frame, text="Manage Types...", command=self._open_manage_title_types_dialog
+            auto_frame, text="Manage Types", command=self._open_manage_title_types_dialog
         ).grid(row=1, column=2, sticky="e", padx=(6, 0), pady=2)
 
         source_labels = {
@@ -159609,7 +159608,7 @@ class UnifiedApp(tk.Tk):
         template_entry.grid(row=4, column=1, sticky="ew", padx=6, pady=2)
         self._auto_title_template_entry = template_entry
         ttk.Button(
-            auto_frame, text="Edit...", command=self._open_auto_title_template_editor
+            auto_frame, text="Edit", command=self._open_auto_title_template_editor
         ).grid(row=4, column=2, sticky="e", padx=(6, 0), pady=2)
 
         ttk.Label(auto_frame, text="Auto Title Preview").grid(
@@ -159854,7 +159853,7 @@ class UnifiedApp(tk.Tk):
         # Shortcut only: opens Axis Auto-Range Settings without refreshing ranges.
         btn_auto_axis_settings = ttk.Button(
             axis_button_frame,
-            text="Auto-Axis Settings...",
+            text="Auto-Axis Settings",
             command=self._open_axis_range_preferences,
         )
         btn_auto_axis_settings.grid(row=0, column=1)
@@ -161293,7 +161292,7 @@ class UnifiedApp(tk.Tk):
 
         btn_auto_axis_settings = ttk.Button(
             lf_axes,
-            text="Open Auto-Axis Dialog...",
+            text="Open Auto-Axis Dialog",
             command=self._open_axis_range_preferences,
         )
         btn_auto_axis_settings.grid(row=4, column=0, sticky="w", padx=6, pady=(4, 2))
@@ -161424,7 +161423,7 @@ class UnifiedApp(tk.Tk):
         self._title_type_combo = type_combo
         ttk.Button(
             auto_frame,
-            text="Manage Types...",
+            text="Manage Types",
             command=self._open_manage_title_types_dialog,
         ).grid(row=1, column=2, sticky="e", padx=(6, 0), pady=2)
 
@@ -161485,7 +161484,7 @@ class UnifiedApp(tk.Tk):
         template_entry.grid(row=4, column=1, sticky="ew", padx=6, pady=2)
         self._auto_title_template_entry = template_entry
         ttk.Button(
-            auto_frame, text="Edit...", command=self._open_auto_title_template_editor
+            auto_frame, text="Edit", command=self._open_auto_title_template_editor
         ).grid(row=4, column=2, sticky="e", padx=(6, 0), pady=2)
 
         ttk.Label(auto_frame, text="Auto Title Preview").grid(
@@ -162069,7 +162068,7 @@ class UnifiedApp(tk.Tk):
                 ),
                 wraplength=620,
             ).grid(row=0, column=0, columnspan=4, sticky="w", padx=6, pady=(2, 6))
-            ttk.Button(host, text="Custom entry…", command=_show_custom_dialog).grid(
+            ttk.Button(host, text="Custom entry", command=_show_custom_dialog).grid(
                 row=0, column=4, sticky="e", padx=6, pady=(2, 6)
             )
             self._combined_cycle_legend_calculated_row_vars = []
@@ -162186,7 +162185,7 @@ class UnifiedApp(tk.Tk):
                 if str(row.get("id") or "").startswith(COMBINED_CYCLE_LEGEND_CUSTOM_ROW_PREFIX):
                     ttk.Button(
                         host,
-                        text="Formula…",
+                        text="Formula",
                         command=lambda row_index=index - 1: _show_custom_dialog(row_index),
                     ).grid(row=index, column=4, sticky="w", padx=2, pady=3)
 
@@ -190323,7 +190322,7 @@ class UnifiedApp(tk.Tk):
         )
         _ui_button(
             cycle_controls,
-            text="Columns…",
+            text="Columns",
             command=self._open_reaction_cycle_column_chooser,
         ).grid(row=0, column=3, sticky="e", padx=(10, 0))
         _ui_button(
@@ -196993,7 +196992,7 @@ class UnifiedApp(tk.Tk):
 
         trace_settings_btn = _ui_button(
             cycle_notes_body,
-            text="Data Trace Settings...",
+            text="Trace Settings",
             command=lambda: self._open_data_trace_settings_dialog(plot_id="fig_cycle_timeline"),
         )
 
@@ -197031,7 +197030,7 @@ class UnifiedApp(tk.Tk):
 
         layout_manager_btn = _ui_button(
             cycle_notes_body,
-            text="Layout Manager...",
+            text="Layout Manager",
             command=self._open_cycle_timeline_layout_manager,
         )
 
@@ -197053,7 +197052,7 @@ class UnifiedApp(tk.Tk):
 
         plot_elements_btn = _ui_button(
             cycle_notes_body,
-            text="Add Plot Elements...",
+            text="Add Plot Elements",
             command=self._open_cycle_timeline_plot_elements_editor,
         )
 
@@ -197101,7 +197100,7 @@ class UnifiedApp(tk.Tk):
 
         export_opts_btn = _ui_button(
             cycle_notes_body,
-            text="Export Options...",
+            text="Export Options",
             command=self._open_timeline_export_options,
         )
 
@@ -197109,7 +197108,7 @@ class UnifiedApp(tk.Tk):
 
         workbook_opts_btn = _ui_button(
             cycle_notes_body,
-            text="Workbook Export Options...",
+            text="Workbook Export Options",
             command=self._open_simulation_export_workbook_options,
         )
 
@@ -209041,7 +209040,7 @@ class UnifiedApp(tk.Tk):
             if candidate:
                 workbook_var.set(candidate)
 
-        _ui_button(body, text="Browse...", command=_browse_workbook).grid(
+        _ui_button(body, text="Browse", command=_browse_workbook).grid(
             row=0, column=2, padx=(8, 0), pady=3
         )
         _ui_checkbutton(
@@ -213154,7 +213153,7 @@ class UnifiedApp(tk.Tk):
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
         self._set_cycle_timeline_preview_loading_state(
-            progress=72.0, message="Adding Plot Elements..."
+            progress=72.0, message="Adding Plot Elements"
         )
         try:
             self._apply_gl260_legend_sizing(
@@ -213184,7 +213183,7 @@ class UnifiedApp(tk.Tk):
         layout_controls.pack(side="top", fill="x")
         ttk.Button(
             layout_controls,
-            text="Open Layout Health Wizard",
+            text="Layout Wizard",
             command=lambda: self._open_layout_health_wizard(
                 plot_id=preview_plot_id,
                 fig=fig,
@@ -216541,7 +216540,7 @@ class UnifiedApp(tk.Tk):
             btn_frame, text="Copy Section", command=self._copy_current_math_section
         ).grid(row=0, column=1, padx=(0, 6))
         ttk.Button(
-            btn_frame, text="Save Section...", command=self._export_math_viewer_section
+            btn_frame, text="Save Section", command=self._export_math_viewer_section
         ).grid(row=0, column=2, padx=(0, 6))
         ttk.Button(btn_frame, text="Close", command=self._close_sol_math_window).grid(
             row=0, column=3
@@ -222463,7 +222462,7 @@ class UnifiedApp(tk.Tk):
         ).pack(side="left", padx=(0, 8))
         _ui_button(
             action_frame,
-            text="Generate Final Report...",
+            text="Generate Final Report",
             command=self._prompt_final_report_generation,
             padding=(12, 4),
         ).pack(side="left")
@@ -233840,7 +233839,7 @@ class UnifiedApp(tk.Tk):
 
         self._compare_make_button(
             controls,
-            text="Open Assign Profiles...",
+            text="Open Assign Profiles",
             command=self._open_compare_assign_profiles_dialog,
         ).grid(row=0, column=0, sticky="ew", padx=(8, 4), pady=6)
 
@@ -233902,12 +233901,12 @@ class UnifiedApp(tk.Tk):
         ).grid(row=0, column=7, sticky="w", padx=(0, 4), pady=6)
         self._compare_make_button(
             controls,
-            text="Generate Comparison Report...",
+            text="Generate Comparison Report",
             command=self._compare_generate_report_artifacts,
         ).grid(row=0, column=8, sticky="ew", padx=(0, 8), pady=6)
         self._compare_make_button(
             controls,
-            text="Report Options...",
+            text="Report Options",
             command=self._compare_open_report_preferences_dialog,
         ).grid(row=0, column=9, sticky="ew", padx=(0, 8), pady=6)
         _ui_checkbutton(
@@ -233965,7 +233964,7 @@ class UnifiedApp(tk.Tk):
         ).grid(row=1, column=7, sticky="ew", padx=(0, 8), pady=(2, 6))
         self._compare_make_button(
             controls,
-            text="Layout Manager...",
+            text="Layout Manager",
             command=(
                 self._open_compare_layout_manager
                 if not profile_exact_mode
@@ -233976,7 +233975,7 @@ class UnifiedApp(tk.Tk):
         ).grid(row=1, column=8, sticky="ew", padx=(0, 8), pady=(2, 6))
         self._compare_make_button(
             controls,
-            text="Plot Elements...",
+            text="Plot Elements",
             command=(
                 self._open_compare_plot_elements_dialog
                 if not profile_exact_mode
@@ -234102,7 +234101,7 @@ class UnifiedApp(tk.Tk):
             actions.grid_columnconfigure(2, weight=1)
             self._compare_make_button(
                 actions,
-                text=f"Edit Plot {side}...",
+                text=f"Edit Plot {side}",
                 command=lambda side_key=side: self._open_compare_side_plot_settings_dialog(
                     side_key
                 ),
@@ -234110,7 +234109,7 @@ class UnifiedApp(tk.Tk):
             ).grid(row=0, column=0, sticky="w", padx=(0, 6))
             self._compare_make_button(
                 actions,
-                text=f"Fix {side} Markers...",
+                text=f"Fix {side} Markers",
                 command=(
                     (lambda side_key=side: self._open_compare_marker_editor(side_key))
                     if not profile_exact_mode
@@ -234122,7 +234121,7 @@ class UnifiedApp(tk.Tk):
             ).grid(row=0, column=1, sticky="w", padx=(0, 6))
             self._compare_make_button(
                 actions,
-                text=f"Plot Settings {side}...",
+                text=f"Plot Settings {side}",
                 command=lambda side_key=side: self._open_compare_side_plot_settings_dialog(
                     side_key
                 ),
@@ -246282,7 +246281,7 @@ class UnifiedApp(tk.Tk):
         ).grid(row=1, column=2, sticky="ew", padx=(0, 8), pady=(0, 6))
         _ui_button(
             controls,
-            text="Reorder Columns...",
+            text="Reorder Columns",
             command=self._open_ledger_column_order_dialog,
         ).grid(row=1, column=3, sticky="ew", padx=(0, 8), pady=(0, 6))
         ttk.Label(controls, text="View Mode").grid(
@@ -246305,7 +246304,7 @@ class UnifiedApp(tk.Tk):
         ).grid(row=1, column=6, sticky="ew", padx=(0, 8), pady=(0, 6))
         _ui_button(
             controls,
-            text="Manage Columns...",
+            text="Manage Columns",
             command=self._open_ledger_custom_columns_dialog,
         ).grid(row=1, column=7, sticky="ew", padx=(0, 8), pady=(0, 6))
 
@@ -251130,7 +251129,7 @@ class UnifiedApp(tk.Tk):
         button_frame.pack(fill="x", padx=8, pady=8)
         mapping_button = _make_button(
             button_frame,
-            text="Per-Sheet Column Mapping...",
+            text="Per-Sheet Column Mapping",
             command=self._open_per_sheet_column_mapping_window,
         )
         mapping_button.pack(side="left")
@@ -252347,7 +252346,7 @@ class UnifiedApp(tk.Tk):
         button_frame.grid_columnconfigure(2, weight=1)
         mapping_button = _make_button(
             button_frame,
-            text="Per-Sheet Column Mapping...",
+            text="Per-Sheet Column Mapping",
             command=self._open_per_sheet_column_mapping_window,
         )
         mapping_button.grid(row=0, column=0, sticky="w")
@@ -253993,7 +253992,7 @@ class UnifiedApp(tk.Tk):
 
         button_frame = ttk.Frame(container)
         button_frame.grid(row=2, column=0, columnspan=2, sticky="e", padx=10, pady=10)
-        ttk.Button(button_frame, text="Copy From...", command=_copy_from_sheet).grid(
+        ttk.Button(button_frame, text="Copy From", command=_copy_from_sheet).grid(
             row=0, column=0, padx=(0, 6)
         )
         ttk.Button(
@@ -254289,7 +254288,7 @@ class UnifiedApp(tk.Tk):
             try:
                 if not button.winfo_exists():
                     continue
-                button.configure(text="Applying Columns..." if busy else "Apply Column Selection")
+                button.configure(text="Applying Columns" if busy else "Apply Column Selection")
                 self._set_widget_enabled(button, not busy)
                 active_buttons.append(button)
             except Exception:
@@ -254963,7 +254962,7 @@ class UnifiedApp(tk.Tk):
             return
         try:
             if button.winfo_exists():
-                button.configure(text="Loading Sheets..." if busy else "Load Selected Sheets")
+                button.configure(text="Loading Sheets" if busy else "Load Selected Sheets")
                 self._set_widget_enabled(button, not busy)
         except Exception:
             pass
