@@ -1,5 +1,6 @@
 """Check shared chemistry selections and Analysis input collection end to end."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -140,6 +141,137 @@ def test_distinct_ph_choice_and_frozen_run_survive_shared_changes(app, shared_ap
         "debye_huckel_full",
         False,
     )
+
+
+@pytest.mark.parametrize("separate_ph", [False, True])
+def test_batch_restore_prefers_solver_model(app, shared_app, separate_ph):
+    """Recover saved Pitzer despite stale workflow defaults, preserving pH choice.
+
+    Uses local saved settings and real restore/sync methods; returns None.
+    Mutates only isolated controls/settings, and asserts shared selectors and
+    runtime resolution agree across every workflow after a batch restore.
+    """
+    h = shared_app
+    state = {"solubility_model_key": "naoh_co2_pitzer_hmw"}
+    for workflow in ("Planning", "Analysis", "Reprocessing"):
+        keys = h._workflow_model_setting_keys(workflow)
+        state.update(
+            zip(keys, ("debye_huckel_full", "debye_huckel_full", True), strict=True)
+        )
+    if separate_ph:
+        state["sol_analysis_spec_model_key"] = "naoh_co2_pitzer_hmw"
+        state["sol_analysis_use_same_model"] = False
+    h._batch_apply_analysis_state(state)
+    expected = (
+        "naoh_co2_pitzer_hmw",
+        "debye_huckel_full" if separate_ph else "naoh_co2_pitzer_hmw",
+        not separate_ph,
+    )
+    for workflow in ("Planning", "Analysis", "Reprocessing"):
+        assert h._resolve_workflow_model_keys(workflow) == expected
+    assert h.settings["solubility_model_key"] == expected[0]
+
+
+def test_batch_capture_reads_live_model_controls(app, shared_app):
+    """Capture uncommitted selector values instead of stale persisted model slots.
+
+    Changes local Tk stubs only, returns None, and verifies independent captured
+    input dictionaries and all compatibility keys without writing settings.
+    """
+    h = shared_app
+    model = app.get_speciation_model("naoh_co2_pitzer_hmw")
+    controls = h._workflow_model_vars["Planning"]
+    controls["spec_var"].set(model.label)
+    controls["ph_var"].set(app.get_speciation_model("debye_huckel_full").label)
+    controls["use_same_var"].set(False)
+    h.settings["solubility_model_key"] = "debye_huckel_full"
+    captured = h._batch_collect_analysis_state()
+    assert captured["solubility_model_key"] == model.key
+    for name in ("planning", "analysis", "reprocessing"):
+        assert captured[f"sol_{name}_spec_model_key"] == model.key
+        assert captured[f"sol_{name}_ph_model_key"] == "debye_huckel_full"
+        assert captured[f"sol_{name}_use_same_model"] is False
+    assert h.settings["solubility_model_key"] == "debye_huckel_full"
+
+
+@pytest.mark.parametrize("workflow", ["Planning", "Analysis"])
+def test_run_model_memory_is_batch_and_profile_scoped(
+    app, shared_app, tmp_path, monkeypatch, workflow
+):
+    """Persist an accepted run and restore it after batch/profile switches/restart.
+
+    Uses production atomic JSON writes with temporary profile files and local
+    controls. Returns None; asserts other batch inputs, profiles, and frozen
+    snapshots survive, while transitions cannot overwrite stored model choices.
+    """
+    h = shared_app
+    first = tmp_path / "first.json"
+    second = tmp_path / "second.json"
+    document = {
+        "active_batch": "A",
+        "batches": {
+            "A": {
+                "payload": {
+                    "batch_analysis_state": {
+                        "solubility_inputs": {"temperature_c": "28"}
+                    }
+                }
+            },
+            "B": {
+                "payload": {
+                    "batch_analysis_state": {
+                        "solubility_model_key": "debye_huckel_full"
+                    }
+                }
+            },
+        },
+    }
+    document["payload"] = document["batches"]["A"]["payload"]
+    first.write_text(json.dumps(document), encoding="utf-8")
+    second.write_text(json.dumps(document), encoding="utf-8")
+    active_path = first
+    monkeypatch.setattr(
+        h, "_resolve_current_workspace_profile", lambda **kwargs: ("Job", active_path)
+    )
+    h._sync_workflow_model_state(
+        workflow, spec_key="naoh_co2_pitzer_hmw", use_same=True
+    )
+    form = dict(h._collect_solubility_form_data(), workflow_key=workflow)
+    h._remember_batch_model_selection(form)
+    saved = json.loads(first.read_text(encoding="utf-8-sig"))
+    state = saved["batches"]["A"]["payload"]["batch_analysis_state"]
+    assert state["solubility_model_key"] == "naoh_co2_pitzer_hmw"
+    assert state["solubility_inputs"] == {"temperature_c": "28"}
+    assert saved["batches"]["B"] == document["batches"]["B"]
+    assert saved["payload"] == saved["batches"]["A"]["payload"]
+    h._batch_apply_analysis_state(
+        saved["batches"]["B"]["payload"]["batch_analysis_state"]
+    )
+    assert h._resolve_workflow_model_keys(workflow)[0] == "debye_huckel_full"
+    restarted = type(h)()
+    restarted._batch_apply_analysis_state(state)
+    assert restarted._resolve_workflow_model_keys(workflow)[0] == "naoh_co2_pitzer_hmw"
+    first_bytes = first.read_bytes()
+    active_path = second
+    h._remember_batch_model_selection(
+        dict(
+            form,
+            **{
+                f"{workflow.lower()}_spec_model_key": "debye_huckel_full",
+            },
+        )
+    )
+    assert first.read_bytes() == first_bytes
+    assert (
+        json.loads(second.read_text(encoding="utf-8-sig"))["payload"][
+            "batch_analysis_state"
+        ]["solubility_model_key"]
+        == "debye_huckel_full"
+    )
+    second_bytes = second.read_bytes()
+    h._batch_transition = True
+    h._remember_batch_model_selection(form)
+    assert second.read_bytes() == second_bytes
 
 
 def test_carbonate_mass_and_volume_stay_editable(app, shared_app):

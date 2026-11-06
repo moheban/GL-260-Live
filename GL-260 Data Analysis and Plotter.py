@@ -113588,61 +113588,17 @@ class UnifiedApp(tk.Tk):
             )
         settings["solubility_model_key"] = model_key
         self._sol_model_key = model_key
-        planning_spec_key = settings.get("sol_planning_spec_model_key", model_key)
-        planning_ph_key = settings.get("sol_planning_ph_model_key", planning_spec_key)
-        planning_use_same = settings.get("sol_planning_use_same_model")
-        if planning_use_same is None:
-            planning_use_same = True
-            settings["sol_planning_use_same_model"] = True
-        if planning_spec_key not in available_models:
-            planning_spec_key = (
-                model_key if model_key in available_models else DEFAULT_SPEC_MODEL_KEY
-            )
-        if planning_ph_key not in available_models:
-            planning_ph_key = planning_spec_key
-        settings["sol_planning_spec_model_key"] = planning_spec_key
-        settings["sol_planning_ph_model_key"] = planning_ph_key
-        self._planning_spec_model_key = planning_spec_key
-        self._planning_ph_model_key = planning_ph_key
-        self._planning_use_same_model = bool(planning_use_same)
-        analysis_spec_key = settings.get("sol_analysis_spec_model_key", model_key)
-        analysis_ph_key = settings.get("sol_analysis_ph_model_key", analysis_spec_key)
-        analysis_use_same = settings.get("sol_analysis_use_same_model")
-        if analysis_use_same is None:
-            analysis_use_same = True
-            settings["sol_analysis_use_same_model"] = True
-        if analysis_spec_key not in available_models:
-            analysis_spec_key = (
-                model_key if model_key in available_models else DEFAULT_SPEC_MODEL_KEY
-            )
-        if analysis_ph_key not in available_models:
-            analysis_ph_key = analysis_spec_key
-        settings["sol_analysis_spec_model_key"] = analysis_spec_key
-        settings["sol_analysis_ph_model_key"] = analysis_ph_key
-        self._analysis_spec_model_key = analysis_spec_key
-        self._analysis_ph_model_key = analysis_ph_key
-        self._analysis_use_same_model = bool(analysis_use_same)
-        reprocessing_spec_key = settings.get(
-            "sol_reprocessing_spec_model_key", model_key
+        # Restore the solver's shared selection before constructing selectors;
+        # older workflow slots may still hold unrelated default model keys.
+        saved_spec, saved_ph, saved_linked = self._saved_shared_model_selection(settings)
+        self._sync_workflow_model_state(
+            "Planning",
+            spec_key=saved_spec,
+            ph_key=saved_ph,
+            use_same=saved_linked,
+            refresh_ui=False,
+            save=False,
         )
-        reprocessing_ph_key = settings.get(
-            "sol_reprocessing_ph_model_key", reprocessing_spec_key
-        )
-        reprocessing_use_same = settings.get("sol_reprocessing_use_same_model")
-        if reprocessing_use_same is None:
-            reprocessing_use_same = True
-            settings["sol_reprocessing_use_same_model"] = True
-        if reprocessing_spec_key not in available_models:
-            reprocessing_spec_key = (
-                model_key if model_key in available_models else DEFAULT_SPEC_MODEL_KEY
-            )
-        if reprocessing_ph_key not in available_models:
-            reprocessing_ph_key = reprocessing_spec_key
-        settings["sol_reprocessing_spec_model_key"] = reprocessing_spec_key
-        settings["sol_reprocessing_ph_model_key"] = reprocessing_ph_key
-        self._reprocessing_spec_model_key = reprocessing_spec_key
-        self._reprocessing_ph_model_key = reprocessing_ph_key
-        self._reprocessing_use_same_model = bool(reprocessing_use_same)
         cycle_timeline_default_title = self._cycle_timeline_default_title_text()
         default_cycle_plot_prefs = {
             "species_min": None,
@@ -150602,6 +150558,38 @@ class UnifiedApp(tk.Tk):
         document["batches"][document["active_batch"]]["payload"] = payload
         return document
 
+    @staticmethod
+    def _saved_shared_model_selection(state: Mapping[str, Any]) -> Tuple[str, str, bool]:
+        """Read one batch's authoritative shared model selection without mutation.
+
+        Accepts saved settings and returns speciation/pH keys and their linking
+        flag. The solver's canonical key wins over stale legacy workflow slots;
+        a matching slot preserves an explicitly separate pH model. Missing keys
+        use the existing default. Registration validation belongs to model sync.
+        Performs no I/O and raises no errors for missing scalar settings.
+        """
+        spec = state.get("solubility_model_key")
+        if not spec:
+            spec = next(
+                (
+                    state.get(f"sol_{name}_spec_model_key")
+                    for name in ("planning", "analysis", "reprocessing")
+                    if state.get(f"sol_{name}_spec_model_key")
+                ),
+                DEFAULT_SPEC_MODEL_KEY,
+            )
+        for name in ("planning", "analysis", "reprocessing"):
+            prefix = f"sol_{name}_"
+            if state.get(prefix + "spec_model_key") == spec:
+                linked = bool(state.get(prefix + "use_same_model", True))
+                return (
+                    spec,
+                    spec if linked else state.get(prefix + "ph_model_key") or spec,
+                    linked,
+                )
+        # An unrelated legacy pH default must not attach to a recovered model.
+        return spec, spec, True
+
     def _batch_collect_analysis_state(self) -> dict[str, Any]:
         """Capture editable chemistry inputs and model settings for one batch.
 
@@ -150611,7 +150599,7 @@ class UnifiedApp(tk.Tk):
         """
         captured = {
             key: copy.deepcopy(value)
-            for key, value in settings.items()
+            for key, value in self._settings_dict().items()
             if key == "solubility_inputs"
             or key == "solubility_model_key"
             or key.startswith(("sol_planning_", "sol_analysis_", "sol_reprocessing_"))
@@ -150619,6 +150607,12 @@ class UnifiedApp(tk.Tk):
         inputs = captured.setdefault("solubility_inputs", {})
         for key, var in getattr(self, "_solubility_vars", {}).items():
             inputs[key] = var.get()
+        # Snapshot the shared selectors, not legacy settings left by an old run.
+        spec, ph, linked = self._resolve_workflow_model_keys("Planning")
+        captured["solubility_model_key"] = spec
+        for workflow in ("Planning", "Analysis", "Reprocessing"):
+            keys = self._workflow_model_setting_keys(workflow)
+            captured.update(zip(keys, (spec, ph, linked), strict=True))
         return captured
 
     def _batch_apply_analysis_state(self, state: dict[str, Any]) -> None:
@@ -150626,16 +150620,18 @@ class UnifiedApp(tk.Tk):
 
         Accepts a captured settings dict and returns None. Updates settings in
         place (binding callbacks retain their container references), restores Tk
-        controls and shared model selection, and invalidates cached forms. Invalid
+        controls and shared model selection, and invalidates cached forms. The
+        canonical saved model takes precedence over stale workflow defaults. Invalid
         control values raise to the restore caller instead of mixing batch inputs.
         """
+        settings_ref = self._settings_dict()
         for key, value in state.items():
             if key == "solubility_inputs":
-                container = settings.setdefault(key, {})
+                container = settings_ref.setdefault(key, {})
                 container.clear()
                 container.update(copy.deepcopy(value))
             else:
-                settings[key] = copy.deepcopy(value)
+                settings_ref[key] = copy.deepcopy(value)
         for var, key, default, converter in getattr(self, "_batch_input_bindings", []):
             if isinstance(key, (tuple, list)):
                 value = state.get(key[0], {}).get(key[1], default)
@@ -150648,21 +150644,57 @@ class UnifiedApp(tk.Tk):
                 var.set(values[key])
         sync = getattr(self, "_sync_workflow_model_state", None)
         if callable(sync):
-            for workflow in ("Planning", "Analysis", "Reprocessing"):
-                prefix = "sol_" + workflow.lower() + "_"
-                sync(
-                    workflow,
-                    spec_key=state.get(
-                        prefix + "spec_model_key", state.get("solubility_model_key")
-                    ),
-                    ph_key=state.get(prefix + "ph_model_key"),
-                    use_same=state.get(prefix + "use_same_model", True),
-                    save=False,
-                )
+            spec, ph, linked = UnifiedApp._saved_shared_model_selection(state)
+            # Sync once: it mirrors all workflow slots and the shared widgets.
+            sync("Planning", spec_key=spec, ph_key=ph, use_same=linked, save=False)
         restore_rows = getattr(self, "_analysis_anchor_editor_restore_rows", None)
         if callable(restore_rows):
             restore_rows()
         self._sol_last_form_data = None
+
+    def _remember_batch_model_selection(self, form_data: Mapping[str, Any]) -> None:
+        """Persist the accepted run's model choice in the active profile/batch.
+
+        Takes a validated Planning/Analysis form snapshot and returns None.
+        Synchronizes shared controls/settings and writes only model settings to
+        the active batch payload, preserving other batches and saved inputs.
+        Restore transitions and missing profiles are no-ops; persistence errors
+        are logged without preventing a calculation. No solver is invoked.
+        """
+        if (
+            getattr(self, "_batch_transition", False)
+            or getattr(self, "_profile_restore_pending", None)
+            or getattr(self, "_analysis_profile_restore_target_name", "")
+        ):
+            return
+        workflow = str(form_data.get("workflow_key") or "Planning")
+        spec, ph, linked = self._resolve_workflow_model_keys(workflow, dict(form_data))
+        spec, ph, linked = self._sync_workflow_model_state(
+            workflow, spec_key=spec, ph_key=ph, use_same=linked, save=True
+        )
+        try:
+            _name, path = self._resolve_current_workspace_profile(
+                normalize=True, persist=False
+            )
+            if path is None or not path.exists():
+                return
+            document, error = self._read_profile_document_silent(path)
+            if error or not isinstance(document, dict):
+                return
+            document = self._batch_document(document)
+            batch = document["batches"][document["active_batch"]]
+            payload = batch["payload"]
+            state = payload.setdefault("batch_analysis_state", {})
+            state["solubility_model_key"] = spec
+            for name in ("Planning", "Analysis", "Reprocessing"):
+                keys = self._workflow_model_setting_keys(name)
+                state.update(zip(keys, (spec, ph, linked), strict=True))
+            # The top-level payload remains the active-batch compatibility view.
+            document["payload"] = payload
+            document["updated_at"] = self._profile_timestamp()
+            self._write_profile_document(path, document, show_errors=False)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            logging.getLogger(__name__).warning("Could not remember batch model: %s", exc)
 
     def _batch_refresh(self) -> None:
         """Refresh batch controls from the current profile; no writes or prompts.
@@ -220035,6 +220067,9 @@ class UnifiedApp(tk.Tk):
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
             return
+        # Remember this accepted form before dispatch; switching/reopening a
+        # profile must not restore stale defaults after a Planning/Analysis run.
+        self._remember_batch_model_selection(form_data)
         solver_inputs_snapshot = solver_inputs
         enabled_axes_snapshot = dict(enabled_axes)
         tracking_entries_snapshot = copy.deepcopy(tracking_entries)
