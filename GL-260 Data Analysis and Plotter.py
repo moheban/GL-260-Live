@@ -29758,7 +29758,10 @@ def _replay_anchor_continuation(payload, form, anchor=None, *, remaining_co2_g=N
     An anchor is optional when remaining demand is supplied, allowing calculated
     or mass-calibrated Analysis runs to use the same pressure solver. Without
     that argument, callers supply a measured or calculated pH anchor; pH inversion
-    and later observed cycles reduce demand. Neither path mutates its inputs.
+    and later observed cycles reduce demand. The returned full/partial charge
+    pressures (PSIg) and per-charge uptake (grams) support saved next-cycle
+    comparisons without repeating the native/fallback solve. Neither path
+    mutates its inputs.
     """
     rows = payload.get("cycle_transfer") or []
     index = int(anchor["cycle_index"]) if anchor is not None else len(rows)
@@ -29930,6 +29933,9 @@ def _replay_anchor_continuation(payload, form, anchor=None, *, remaining_co2_g=N
         if remaining_co2_g is not None
         else "ph_inversion",
         full_cycles=count,
+        full_charge_psig=high,
+        full_cycle_co2_g=full * SOL_MW_CO2,
+        partial_cycle_co2_g=partial * SOL_MW_CO2,
         partial_charge_psig=pressure,
         trough_psig=low,
         target_ph=target,
@@ -150628,7 +150634,7 @@ class UnifiedApp(tk.Tk):
         return spec, spec, True
 
     def _batch_collect_analysis_state(self) -> dict[str, Any]:
-        """Capture editable chemistry inputs and model settings for one batch.
+        """Capture chemistry inputs, model settings and replay memory for a batch.
 
         No arguments. Returns JSON-safe settings and reads current Tk values so
         unsaved entry edits are retained. Does not copy dataframes or change UI;
@@ -150639,6 +150645,7 @@ class UnifiedApp(tk.Tk):
             for key, value in self._settings_dict().items()
             if key == "solubility_inputs"
             or key == "solubility_model_key"
+            or key == SOL_WORKFLOW_COMPARISON_STATE_SETTINGS_KEY
             or key.startswith(("sol_planning_", "sol_analysis_", "sol_reprocessing_"))
         }
         inputs = captured.setdefault("solubility_inputs", {})
@@ -150653,15 +150660,18 @@ class UnifiedApp(tk.Tk):
         return captured
 
     def _batch_apply_analysis_state(self, state: dict[str, Any]) -> None:
-        """Restore a batch's editable inputs through registered setting bindings.
+        """Restore batch inputs and replay memory through registered bindings.
 
         Accepts a captured settings dict and returns None. Updates settings in
         place (binding callbacks retain their container references), restores Tk
         controls and shared model selection, and invalidates cached forms. The
         canonical saved model takes precedence over stale workflow defaults. Invalid
         control values raise to the restore caller instead of mixing batch inputs.
+        Missing legacy replay memory clears any outgoing batch's comparison state.
         """
         settings_ref = self._settings_dict()
+        # Legacy batches have no comparison state; never inherit another run.
+        settings_ref.pop(SOL_WORKFLOW_COMPARISON_STATE_SETTINGS_KEY, None)
         for key, value in state.items():
             if key == "solubility_inputs":
                 container = settings_ref.setdefault(key, {})
@@ -150877,6 +150887,7 @@ class UnifiedApp(tk.Tk):
 
         No inputs or return value. Prompts for a unique name, saves the outgoing
         batch, then restores a clean workspace. Cancellation makes no changes.
+        Clears inherited replay history so this production run starts independently.
         """
         name = simpledialog.askstring("New batch", "Batch name or number:", parent=self)
         if not name or not name.strip():
@@ -150906,6 +150917,9 @@ class UnifiedApp(tk.Tk):
             payload.pop(key, None)
         analysis_inputs = payload.get("batch_analysis_state", {}).get(
             "solubility_inputs", {}
+        )
+        payload.get("batch_analysis_state", {}).pop(
+            SOL_WORKFLOW_COMPARISON_STATE_SETTINGS_KEY, None
         )
         for key in list(analysis_inputs):
             if "anchor" in key or "measured_ph" in key:
@@ -153729,6 +153743,9 @@ class UnifiedApp(tk.Tk):
         batch_analysis_state = state.get("batch_analysis_state")
         if isinstance(batch_analysis_state, dict):
             self._batch_apply_analysis_state(batch_analysis_state)
+        else:
+            # Profiles predating batch inputs must not inherit global replay data.
+            self._settings_dict().pop(SOL_WORKFLOW_COMPARISON_STATE_SETTINGS_KEY, None)
         self._apply_profile_identifiers(state.get("profile_identifiers"))
         self._apply_profile_plot_settings(state.get("plot_settings") or {})
         self._apply_profile_reaction_basis(state.get("reaction_basis") or {})
@@ -179545,9 +179562,11 @@ class UnifiedApp(tk.Tk):
         Outputs:
             None.
         Side Effects:
-            Updates settings and schedules its normal deferred save.
+            Updates settings, schedules its normal deferred save, and atomically
+            remembers this state in the active profile/batch when available.
         Exceptions:
-            Save scheduling errors are ignored to preserve the completed run.
+            Save scheduling errors are ignored; profile write errors are logged
+            without discarding the in-memory completed run.
         """
         normalized = self._sanitize_value_for_settings(dict(state))
         self._settings_dict()[SOL_WORKFLOW_COMPARISON_STATE_SETTINGS_KEY] = normalized
@@ -179555,6 +179574,227 @@ class UnifiedApp(tk.Tk):
             self._schedule_save_settings()
         except Exception:
             pass
+
+        if (
+            getattr(self, "_batch_transition", False)
+            or getattr(self, "_profile_restore_pending", None)
+            or getattr(self, "_analysis_profile_restore_target_name", "")
+        ):
+            return
+        try:
+            _name, path = self._resolve_current_workspace_profile(
+                normalize=True, persist=False
+            )
+            if path is None or not path.exists():
+                return
+            document, error = self._read_profile_document_silent(path)
+            if error or not isinstance(document, dict):
+                return
+            document = self._batch_document(document)
+            payload = document["batches"][document["active_batch"]]["payload"]
+            payload.setdefault("batch_analysis_state", {})[
+                SOL_WORKFLOW_COMPARISON_STATE_SETTINGS_KEY
+            ] = copy.deepcopy(normalized)
+            # Update only this run's comparison slot, preserving saved UI inputs.
+            document["payload"] = payload
+            document["updated_at"] = self._profile_timestamp()
+            if not self._write_profile_document(path, document, show_errors=False):
+                logging.getLogger(__name__).warning(
+                    "Could not save replay history: %s", path
+                )
+        except (AttributeError, OSError, ValueError, TypeError, KeyError) as exc:
+            logging.getLogger(__name__).warning(
+                "Could not remember replay history: %s", exc
+            )
+
+    def _advance_replay_history(
+        self,
+        state: Dict[str, Any],
+        result: Mapping[str, Any],
+        dashboard: Mapping[str, Any],
+    ) -> str:
+        """Record forward guidance and compare later cycles with issued charges.
+
+        Takes mutable batch comparison state plus completed Analysis result and
+        dashboard mappings. Returns display text; mutates only state, leaving
+        solver results untouched. Activated by explicit replay (or a saved ready
+        replay). Stores compact observation signatures and immutable forecasts,
+        not dataframes. Missing/invalid guidance is not issued. Changed source
+        cycles suspend comparisons for affected forecasts rather than silently
+        rewriting their original basis. No I/O; non-mapping rows are ignored.
+        """
+        replay = state.get("replay")
+        if not isinstance(replay, Mapping):
+            return ""
+        replay = dict(replay)
+        state["replay"] = replay
+        rows = [
+            dict(row)
+            for row in dashboard.get("actual_cycle_series", [])
+            if isinstance(row, Mapping)
+        ]
+        if not rows:
+            return ""
+        # Exclude recalculated chemistry/pH: operator edits to those estimates
+        # must not change the identity of an already observed physical cycle.
+        observations = [
+            {
+                key: row.get(key)
+                for key in (
+                    "cycle_id",
+                    "peak_pressure_psi",
+                    "trough_pressure_psi",
+                    "temperature_c",
+                    "duration_x",
+                )
+            }
+            for row in rows
+        ]
+        history = list(replay.get("recommendations") or [])
+        by_cycle = {
+            int(row.get("cycle_id") or index): row for index, row in enumerate(rows, 1)
+        }
+        lines = [
+            "Replay tracking active: saved recommendations are retained for this batch."
+        ]
+        for issued in history:
+            if issued.get("superseded") or issued.get("withdrawn"):
+                continue
+            source = issued.get("source_cycles") or []
+            if observations[: len(source)] != source:
+                issued["comparison"] = {"status": "source_changed"}
+                lines.append(
+                    f"Cycle {issued['cycle_id']}: saved recommendation retained; "
+                    "source cycles changed or are not fully loaded."
+                )
+                continue
+            actual = by_cycle.get(issued["cycle_id"])
+            if actual is None:
+                issued["comparison"] = {"status": "awaiting_cycle"}
+                continue
+            comparison = {"status": "compared", "actual": copy.deepcopy(actual)}
+            details = []
+            # PSIg charge/trough and grams uptake are compared on the same
+            # explicit units used by the pressure solver and dashboard.
+            for field, expected, label, unit in (
+                ("peak_pressure_psi", "charge_psig", "charge", "PSIg"),
+                ("trough_pressure_psi", "trough_psig", "trough", "PSIg"),
+                ("co2_cycle_g", "expected_co2_g", "uptake", "g"),
+            ):
+                observed = _safe_float(actual.get(field))
+                predicted = _safe_float(issued.get(expected))
+                if (
+                    observed is None
+                    or predicted is None
+                    or not math.isfinite(observed)
+                    or not math.isfinite(predicted)
+                ):
+                    continue
+                delta = observed - predicted
+                comparison[field + "_delta"] = delta
+                details.append(
+                    f"{label} {observed:.2f} vs saved {predicted:.2f} {unit} "
+                    f"(difference {delta:+.2f} {unit})"
+                )
+            issued["comparison"] = comparison
+            lines.append(f"Cycle {issued['cycle_id']}: " + "; ".join(details))
+        recommendation = result.get("analysis_charge_recommendation")
+        if isinstance(recommendation, Mapping):
+            full = _safe_float(recommendation.get("full_cycles"))
+            remaining = _safe_float(recommendation.get("remaining_co2_g"))
+            pressure = _safe_float(
+                recommendation.get(
+                    "full_charge_psig" if full and full > 0 else "partial_charge_psig"
+                )
+            )
+            expected = _safe_float(
+                recommendation.get(
+                    "full_cycle_co2_g" if full and full > 0 else "partial_cycle_co2_g"
+                )
+            )
+            # Issue at most once for each observed-cycle basis. A replay click
+            # or repeated rendering must not replace a previously issued charge.
+            basis_signature = result.get("analysis_input_signature")
+            already_issued = any(
+                item.get("source_cycles") == observations
+                and item.get("basis_signature") == basis_signature
+                for item in history
+            )
+            latest_count = max(
+                (len(item.get("source_cycles") or []) for item in history), default=0
+            )
+            if (
+                not already_issued
+                and len(rows) >= latest_count
+                and remaining is not None
+                and math.isfinite(remaining)
+                and remaining > 1e-9
+                and pressure is not None
+                and math.isfinite(pressure)
+            ):
+                # A deliberate recipe/calibration change may revise a pending
+                # charge. Retain its original record, but compare the latest
+                # issued revision when the previously unseen cycle arrives.
+                for item in history:
+                    if (
+                        item["cycle_id"] == max(by_cycle) + 1
+                        and item.get("comparison", {}).get("status") == "awaiting_cycle"
+                    ):
+                        item["superseded"] = True
+                history.append(
+                    {
+                        "issued_at": datetime.now().isoformat(timespec="seconds"),
+                        "cycle_id": max(by_cycle) + 1,
+                        "source_cycles": observations,
+                        "basis_signature": copy.deepcopy(basis_signature),
+                        "charge_psig": pressure,
+                        "trough_psig": recommendation.get("trough_psig"),
+                        "expected_co2_g": expected,
+                        "recommendation": copy.deepcopy(dict(recommendation)),
+                        "comparison": {"status": "awaiting_cycle"},
+                    }
+                )
+            if remaining is not None and remaining <= 1e-9:
+                for item in history:
+                    if item["cycle_id"] == max(by_cycle) + 1:
+                        item["withdrawn"] = True
+                lines.append("Current analysis: no additional CO2 charge indicated.")
+        replay["recommendations"] = history
+        snapshots = list(replay.get("analysis_snapshots") or [])
+        signature = {
+            "cycles": observations,
+            "inputs": result.get("analysis_input_signature"),
+            "cycle_signature": result.get("analysis_cycle_signature"),
+        }
+        if not snapshots or snapshots[-1].get("signature") != signature:
+            # Keep completed calculated values independently of the live widgets;
+            # future data or recalibration must not erase an earlier analysis.
+            snapshots.append(
+                {
+                    "recorded_at": datetime.now().isoformat(timespec="seconds"),
+                    "signature": copy.deepcopy(signature),
+                    "analysis": {
+                        key: copy.deepcopy(value)
+                        for key, value in result.items()
+                        if key.startswith("analysis_")
+                        or key
+                        in ("timeline", "carbonate_forecast", "replay_mass_calibration")
+                    },
+                    "replay_timeline": copy.deepcopy(replay.get("timeline") or []),
+                }
+            )
+        replay["analysis_snapshots"] = snapshots
+        for issued in history:
+            if (
+                not issued.get("superseded")
+                and not issued.get("withdrawn")
+                and issued.get("comparison", {}).get("status") == "awaiting_cycle"
+            ):
+                lines.append(
+                    f"Saved recommendation for cycle {issued['cycle_id']}: "
+                    f"charge to {issued['charge_psig']:.2f} PSIg."
+                )
+        return "\n".join(lines)
 
     def _publish_planning_comparison_baseline(
         self,
@@ -200227,6 +200467,8 @@ class UnifiedApp(tk.Tk):
         Side Effects:
             Updates timeline tables, status labels, forensic KPIs, structured
             payload cache, cycle-spec view, and Analysis dashboard widgets.
+            Advances active replay history and displays saved-charge comparisons
+            after successful Analysis results, then persists the active batch.
         Exceptions:
             Best-effort guards prevent UI refresh interruption on widget errors.
         """
@@ -200254,32 +200496,47 @@ class UnifiedApp(tk.Tk):
         dashboard_payload: Optional[Dict[str, Any]] = None
         if workflow == "Analysis":
             dashboard_payload = self._apply_analysis_runtime_payload(result)
+            comparison_state = self._workflow_comparison_state()
             real_rows = (
                 dashboard_payload.get("actual_cycle_series")
                 if isinstance(dashboard_payload, Mapping)
                 else None
             )
             if isinstance(real_rows, Sequence):
-                comparison_state = self._workflow_comparison_state()
                 comparison_state["real_cycles"] = {
                     "trace_id": "real_identified_cycles",
                     "updated_at": datetime.now().isoformat(timespec="seconds"),
                     "timeline": list(real_rows),
                 }
-                self._save_workflow_comparison_state(comparison_state)
             replay_rows = (
                 dashboard_payload.get("replay_cycle_series")
                 if isinstance(dashboard_payload, Mapping)
                 else None
             )
-            if isinstance(replay_rows, Sequence) and replay_rows:
-                comparison_state = self._workflow_comparison_state()
+            if (
+                isinstance(replay_rows, Sequence)
+                and replay_rows
+                and isinstance(comparison_state.get("replay"), Mapping)
+            ):
                 comparison_state["replay"] = {
+                    **comparison_state["replay"],
                     "trace_id": "replay_real_conditions",
                     "completed_at": datetime.now().isoformat(timespec="seconds"),
                     "status": "ready",
                     "timeline": list(replay_rows),
                 }
+                tracking_text = self._advance_replay_history(
+                    comparison_state, result_map, dashboard_payload
+                )
+                required_var = getattr(self, "_analysis_required_co2_var", None)
+                if tracking_text and required_var is not None:
+                    required_var.set(
+                        str(result_map.get("analysis_required_co2_text") or "")
+                        + "\n"
+                        + tracking_text
+                    )
+            if isinstance(real_rows, Sequence):
+                # Persist the real trace and replay advancement together once.
                 self._save_workflow_comparison_state(comparison_state)
         else:
             self._analysis_reference_trace = None
@@ -221686,14 +221943,15 @@ class UnifiedApp(tk.Tk):
             Refresh Analysis with the replay trace that substitutes real cycle
             conditions into the approved Planning basis.
         Why:
-            Replay must be a deliberate diagnostic action, never a replacement for
-            the original plan or imported real observations.
+            Explicit replay starts persistent tracking for this run without
+            replacing the original plan or imported real observations.
         Inputs:
             None.
         Outputs:
             None.
         Side Effects:
-            Records replay request metadata and dispatches one Analysis refresh.
+            Records replay request metadata, retains prior issued guidance and
+            dispatches one Analysis refresh. Later Analysis runs continue tracking.
         Exceptions:
             Missing baseline or real payload produces a user-facing no-op.
         """
@@ -221717,6 +221975,7 @@ class UnifiedApp(tk.Tk):
                 pass
             return
         state["replay"] = {
+            **(state.get("replay") or {}),
             "trace_id": "replay_real_conditions",
             "requested_at": datetime.now().isoformat(timespec="seconds"),
             "status": "requested",
