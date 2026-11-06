@@ -1,4 +1,4 @@
-# GL-260 User Manual (Canonical Source)
+﻿# GL-260 User Manual (Canonical Source)
 
 This file is the authoritative manual source for GL-260 user documentation.
 
@@ -1882,7 +1882,7 @@ Enter the measured pH against its completed cycle (for example, cycle 4), set th
 
 An accepted mass fits an effective gas headspace using each actual peak/trough pressure (PSIg), its mean temperature, and the shared nonideal CO2 inventory model. Analysis shows the inferred liters, updates its total vessel volume by adding the liquid volume, and recomputes cycle inventories and outputs. The original Cycle Analysis measurements and frozen Planning baseline remain available. New cycle data invalidates the prior calibration.
 
-A pH anchor also supplies a forward charge estimate from the selected Analysis pH model: additional grams of CO2, full charges if necessary, and the final partial-charge pressure and drawdown pressure. Observed cycles after the anchor reduce the remaining dose. The pressure ceiling is the highest observed charge pressure; confirm that it remains available. An unavailable or unreachable model state produces an explanation instead of a pressure instruction. These are equilibrium-model estimates; verify pH before the final dose, particularly for a next-day measurement taken under different temperature or gas exposure. The saved Analysis PDF includes the charge recommendation and measured-mass calibration in its run notes.
+Analysis shows the forward charge estimate under **CO2 required for target pH**: additional grams of CO2, full charges if necessary, and the final partial-charge pressure and drawdown pressure in PSIg. This also works with calculated or calibrated pH, without an entered measured-pH anchor. When target total and current uptake are available, their difference supplies the dose, using calibrated uptake when available. Missing target-total or uptake inputs produce an explanation instead of a pressure instruction. The pressure ceiling is the highest observed charge pressure; confirm that it remains available. An unavailable or unreachable model state produces an explanation instead of a pressure instruction. These are equilibrium-model estimates; verify pH before the final dose, particularly for a next-day measurement taken under different temperature or gas exposure. The saved Analysis PDF includes the charge recommendation and measured-mass calibration in its run notes.
 ### VDW and corrected uptake in Analysis
 
 The charge-pressure recommendation uses the same remaining CO2 shown in dosing

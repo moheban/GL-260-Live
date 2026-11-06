@@ -241,6 +241,98 @@ def test_runtime_publishes_anchor_recommendation(app, monkeypatch):
     assert f"remaining {remaining:.2f} g" in result["required_co2_text"]
 
 
+@pytest.mark.parametrize("ph_source", ["calculated", "calibrated"])
+def test_runtime_charge_without_measured_anchor(app, monkeypatch, ph_source):
+    """Exercise real runtime and pressures without an entered pH observation.
+
+    Uses the existing isolated runtime harness with real cycle inventories and
+    controlled dashboard chemistry in grams/pH. Returns nothing and changes only
+    local harness state; assertions expose missing instructions or dose mismatch.
+    """
+    captured = []
+    original = app.UnifiedApp._build_analysis_runtime_payload
+
+    def capture(self, **kwargs):
+        """Record local harness inputs and return the unchanged runtime result."""
+        captured.append((self, kwargs))
+        return original(self, **kwargs)
+
+    monkeypatch.setattr(app.UnifiedApp, "_build_analysis_runtime_payload", capture)
+    app._regression_test_analysis_runtime_regime_prefers_actual_observed_ph()
+    harness, kwargs = captured[-1]
+    calibration = harness._apply_analysis_measured_ph_calibration
+    dashboard = harness._build_analysis_dashboard_data
+
+    def without_anchor(*args, **values):
+        """Retain fixture uptake calibration but remove its entered pH anchor."""
+        rows, fit, _ = calibration(*args, **values)
+        return rows, fit, None
+
+    def estimated_dashboard(*args, **values):
+        """Supply calculated/calibrated current pH without observed pH fields."""
+        result = dashboard(*args, **values)
+        for row in result["actual_cycle_series"]:
+            row.pop("actual_observed_ph", None)
+            row.pop("calibrated_estimated_ph", None)
+        summary = result["summary"]
+        summary["latest_corrected_ph"] = 12.0 if ph_source == "calibrated" else None
+        summary["latest_calculated_ph"] = 12.2
+        summary["co2_required_for_target_ph_g"] = 510.0
+        summary["co2_required_for_target_ph_mol"] = 510.0 / app.SOL_MW_CO2
+        return result
+
+    harness._apply_analysis_measured_ph_calibration = without_anchor
+    harness._build_analysis_dashboard_data = estimated_dashboard
+    kwargs["cycle_payload"] = real_cycles(app)
+    kwargs["form_data"] = dict(
+        reaction_target_ph=11.4,
+        params=SimpleNamespace(headspace_volume_l=1.49, temperature_c=28.4),
+    )
+    result = original(harness, **kwargs)
+    recommendation = result["charge_recommendation"]
+    assert result["measured_ph_anchor"] is None
+    assert recommendation["remaining_co2_g"] == pytest.approx(500.0)
+    assert recommendation["full_cycles"] >= 1
+    assert 0 < recommendation["partial_charge_psig"] <= 730
+    assert "PSIg" in result["required_co2_text"]
+    assert "Charge plan for the remaining 500.00 g" in result["required_co2_text"]
+    assert (
+        "Calibrated estimated" if ph_source == "calibrated" else "Calculated"
+    ) in result["mapped_ph_text"]
+
+
+def test_mass_only_charge_without_ph_anchor(app, monkeypatch):
+    """Verify mass-only multi-charge dosing and native/fallback consistency.
+
+    Uses local cycles, liters/Celsius parameters and grams of remaining demand.
+    No settings or UI writes; asserts inventory round-trip and propagates errors.
+    """
+    payload = real_cycles(app)
+    form = dict(
+        reaction_target_ph=11.4,
+        params=SimpleNamespace(headspace_volume_l=1.49, temperature_c=28.4),
+    )
+    result = app._replay_anchor_continuation(payload, form, remaining_co2_g=500.0)
+    full = app._carbonate_pressure_drop_inventory_core(
+        high_psig=730,
+        delta_psig=730,
+        headspace_volume_l=1.49,
+        temperature_c=28.4,
+    )["dose_g"]
+    partial = app._carbonate_pressure_drop_inventory_core(
+        high_psig=result["partial_charge_psig"],
+        delta_psig=result["partial_charge_psig"],
+        headspace_volume_l=1.49,
+        temperature_c=28.4,
+    )["dose_g"]
+    assert result["full_cycles"] * full + partial == pytest.approx(500.0)
+    monkeypatch.setattr(app, "_load_rust_backend", lambda: None)
+    fallback = app._replay_anchor_continuation(payload, form, remaining_co2_g=500.0)
+    assert fallback["partial_charge_psig"] == pytest.approx(
+        result["partial_charge_psig"]
+    )
+
+
 
 @pytest.mark.parametrize("remaining", [0.0, 126.24, 500.0])
 def test_guidance_mass_drives_charge_pressure(app, monkeypatch, remaining):

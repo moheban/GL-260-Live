@@ -29745,7 +29745,7 @@ def _replay_mass_calibrated_payload(payload, measured_mass_g):
     return calibrated
 
 
-def _replay_anchor_continuation(payload, form, anchor, *, remaining_co2_g=None):
+def _replay_anchor_continuation(payload, form, anchor=None, *, remaining_co2_g=None):
     """Solve additional CO2 and bounded charge pressures from a measured pH.
 
     Inputs are real cycles, Analysis form values (liters, Celsius, grams), and
@@ -29755,12 +29755,14 @@ def _replay_anchor_continuation(payload, form, anchor, *, remaining_co2_g=None):
     native/fallback gas-inventory solvers. Optional remaining_co2_g is the
     authoritative current demand in grams from Analysis target-minus-uptake;
     it bypasses pH inversion and must not subtract later cycles a second time.
-    Without that argument, standalone callers retain pH inversion and later
-    observed cycles reduce demand.
+    An anchor is optional when remaining demand is supplied, allowing calculated
+    or mass-calibrated Analysis runs to use the same pressure solver. Without
+    that argument, callers supply a measured or calculated pH anchor; pH inversion
+    and later observed cycles reduce demand. Neither path mutates its inputs.
     """
     rows = payload.get("cycle_transfer") or []
-    index = int(anchor["cycle_index"])
-    measured_ph = float(anchor["measured_ph"])
+    index = int(anchor["cycle_index"]) if anchor is not None else len(rows)
+    measured_ph = float(anchor["measured_ph"]) if anchor is not None else None
     target = _safe_float(
         form.get("carbonate_target_ph")
         if form.get("carbonate_mode_enabled")
@@ -29771,8 +29773,14 @@ def _replay_anchor_continuation(payload, form, anchor, *, remaining_co2_g=None):
         or target is None
         or not math.isfinite(target)
         or not 0 < target < 14
-        or not math.isfinite(measured_ph)
-        or not 0 < measured_ph < 14
+        or (
+            remaining_co2_g is None
+            and (
+                measured_ph is None
+                or not math.isfinite(measured_ph)
+                or not 0 < measured_ph < 14
+            )
+        )
     ):
         raise ValueError("A valid pH anchor and target are required.")
     params = form.get("params")
@@ -199746,24 +199754,37 @@ class UnifiedApp(tk.Tk):
                 + _analysis_basis_text(latest_pair["corrected"])
             )
         anchor = runtime_payload.get("measured_ph_anchor")
-        if isinstance(anchor, Mapping):
+
+        if not isinstance(anchor, Mapping):
+            anchor = None
+
+        # Target-minus-uptake already owns the dose, including calculated or
+
+        # calibrated pH runs; a measured anchor must not gate pressure output.
+
+        if anchor is not None or payload_map.get("cycle_transfer"):
             try:
                 if remaining_g is None:
                     raise ValueError(
                         "Target total and current uptake are needed for a charge plan."
                     )
+
                 continuation = _replay_anchor_continuation(
                     payload_map, form_snapshot, anchor, remaining_co2_g=remaining_g
                 )
+
             except (ValueError, TypeError, KeyError, OverflowError) as exc:
-                continuation = {
-                    "message": f"pH-anchor charge recommendation unavailable: {exc}"
-                }
+                continuation = {"message": f"Charge recommendation unavailable: {exc}"}
+
             runtime_payload["charge_recommendation"] = continuation
+
             runtime_payload["required_co2_text"] += "\n" + continuation["message"]
+
             if form_snapshot.get("carbonate_mode_enabled"):
                 # Completed cycles need a forward forecast, not a crossing in
+
                 # the historical trajectory that may not yet reach the target.
+
                 runtime_payload["carbonate_forecast"] = dict(
                     continuation, status="anchored_continuation"
                 )
