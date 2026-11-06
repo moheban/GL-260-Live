@@ -88728,6 +88728,29 @@ def draw_temperature_colored_pressure(ax: Axes, x_values: Any, pressure_values: 
         return None
 
 
+def _plot_axis_decoration_bbox(axis: Axes, renderer: Any) -> Bbox:
+    """Measure an axis and its scale decorations without titles or legends.
+
+    Purpose/Why: Colorbars sit beside scales, while titles and legends have
+    independent placement. Including those artists creates a feedback loop when
+    centering titles or reserving colorbar space after a layout change.
+    Inputs: Matplotlib axis and its active renderer, in display pixels.
+    Returns: Union Bbox in display pixels, including visible spines and scales.
+    Side Effects: Matplotlib may update scale text positions while measuring.
+    Exceptions: Renderer/artist errors propagate to the caller's layout guard.
+    """
+    boxes = [axis.get_window_extent(renderer)]
+    for scale in (axis.xaxis, axis.yaxis):
+        if scale.get_visible():
+            bbox = scale.get_tightbbox(renderer)
+            if bbox is not None:
+                boxes.append(bbox)
+    for spine in axis.spines.values():
+        if spine.get_visible():
+            boxes.append(spine.get_window_extent(renderer))
+    return Bbox.union(boxes)
+
+
 def create_temperature_colorbar(
     fig: Figure,
     ax: Axes,
@@ -88755,6 +88778,8 @@ def create_temperature_colorbar(
     Side Effects:
         Replaces any prior temperature colorbar, creates and registers a colorbar
         Axes and artist above data/overlay axes, and records render status.
+        Synchronizes reserved right margin with the layout manager and Combined
+        wizard suggestions so later solves and settings rebuilds retain it.
     Exceptions:
         Failures return None after recording their exception type for Layout Health.
     """
@@ -88794,7 +88819,7 @@ def create_temperature_colorbar(
         occupied_boxes = []
         for candidate_axis in fig.get_axes():
             try:
-                bbox = candidate_axis.get_tightbbox(renderer)
+                bbox = _plot_axis_decoration_bbox(candidate_axis, renderer)
                 if bbox is not None and candidate_axis.get_visible():
                     occupied_boxes.append(bbox.transformed(fig.transFigure.inverted()))
             except Exception:
@@ -88835,7 +88860,7 @@ def create_temperature_colorbar(
                 occupied_boxes = []
                 for candidate_axis in fig.get_axes():
                     try:
-                        bbox = candidate_axis.get_tightbbox(renderer)
+                        bbox = _plot_axis_decoration_bbox(candidate_axis, renderer)
                         if bbox is not None and candidate_axis.get_visible():
                             occupied_boxes.append(
                                 bbox.transformed(fig.transFigure.inverted())
@@ -88848,6 +88873,18 @@ def create_temperature_colorbar(
                 bar_span = max(host_position.width * width, 0.018)
                 if detached_axis_pad_pts is None:
                     pad_span = host_position.width * pad
+            # The reserved margin must be owned by the solver as well as the
+            # figure; otherwise its next pass restores the pre-colorbar margin.
+            reserved_right = float(fig.subplotpars.right)
+            manager = layout_manager or getattr(fig, "_gl260_layout_manager", None)
+            if manager is not None:
+                manager._baseline_right = reserved_right
+            if getattr(fig, "_gl260_plot_id", None) == "fig_combined_triple_axis":
+                _layout_health_record_combined_suggestion(
+                    fig,
+                    str(getattr(fig, "_gl260_layout_mode", "display")),
+                    margins={"right": reserved_right},
+                )
         if location == "right":
             right_edge = max(host_position.x1, occupied.x1) + pad_span + bar_span
             bounds = (
@@ -102527,7 +102564,7 @@ def _center_combined_title_to_visual_envelope(fig: Figure) -> None:
         if role not in {"primary", "right", "third"} and not is_colorbar:
             continue
         try:
-            tight_bbox = axis.get_tightbbox(renderer)
+            tight_bbox = _plot_axis_decoration_bbox(axis, renderer)
             if tight_bbox is not None:
                 bounds.append(tight_bbox.transformed(fig.transFigure.inverted()))
         except Exception:

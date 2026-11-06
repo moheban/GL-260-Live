@@ -835,7 +835,7 @@ Perform chemistry-driven analyses including cycle-to-speciation projections, pla
 - **Background** mode draws a subtle temperature color field behind the pressure trace; use it when temperature context matters more than an additional scale. **Line Color** mode colors the calculation pressure trace by temperature; use it when pressure/temperature correlation is the primary question.
 - Configure `temperature_source` as `auto`, `z`, or `z2`; `auto` prefers external `z2` when available. Invalid or missing temperature data safely falls back to the legacy axis.
 - `temperature_background` and `temperature_line` support colormap, opacity/linewidth, colorbar visibility, location, width, padding, and label. Use `viridis`, `cividis`, or `plasma`; avoid rainbow maps for quantitative interpretation.
-- Colorbars are layout-aware inset axes. The Layout Health Wizard now discovers their bounds along with temperature images and LineCollections. For large datasets, Background mode uses a two-row vectorized image and Line Color mode uses one vectorized collection, avoiding one artist per sample.
+- Colorbars use managed figure axes. The Layout Health Wizard discovers their bounds along with temperature images and LineCollections. Colorbar placement measures the plot scales and spines independently of titles and legends, so repeated layout checks and Apply to Settings rebuilds do not progressively compress the plot. Combined title centering uses the same independent scale geometry. For large datasets, Background mode uses a two-row vectorized image and Line Color mode uses one vectorized collection, avoiding one artist per sample.
 
 Example configuration:
 ```python

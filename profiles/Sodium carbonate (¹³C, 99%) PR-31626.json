@@ -141723,7 +141723,16 @@
                   "latest_plan_cycle_ph: expected 14.870555053796103 | actual 11.399999911663452."
                 ]
               },
-              "analysis_charge_recommendation": null,
+              "analysis_charge_recommendation": {
+                "anchor_cycle": 4,
+                "dose_basis": "analysis_remaining",
+                "full_cycles": 0,
+                "message": "Charge plan for the remaining 119.39 g CO2 to target pH 11.400 (same target-minus-uptake basis above): Charge the next cycle to 654.53 PSIg and allow uptake down to 0.60 PSIg. Uses 1.0968 L headspace and 22.00 C; ceiling 793.10 PSIg from observed cycles. Model estimate; verify pH before the final dose.",
+                "partial_charge_psig": 654.5252133741441,
+                "remaining_co2_g": 119.38793347206575,
+                "target_ph": 11.4,
+                "trough_psig": 0.6
+              },
               "analysis_co2_g_text": "VDW basis | Uptake 508.70 g; consumed 508.70 g; pH 15.20; CO3 100.00%; HCO3 0.00%\nModel at supplied uptake | Unavailable | Measured 508.700 g over 4 cycles; inferred effective headspace 1.0968 L",
               "analysis_co2_mol_text": "11.5589",
               "analysis_completion_from_measured_ph": null,
@@ -142853,7 +142862,7 @@
                 "ph_rmse_co2": 0.023695444966306906,
                 "ph_rmse_cycle": 0.17114245474509562
               },
-              "analysis_input_signature": "{\"analysis_total_vessel_volume_l\":3.59681199313,\"anchor_learning_enabled\":true,\"forced_ph_target\":null,\"measured_ph_anchors\":[],\"measured_ph_cycle_index\":null,\"measured_ph_value\":null,\"ph_model_key\":\"naoh_co2_pitzer_hmw\",\"reaction_co2_charged_g\":508.7,\"reaction_final_ph\":null,\"reaction_naoh_mass_g\":1104.0,\"reaction_naoh_mass_input_g\":1104.0,\"reaction_slurry_ph\":null,\"reaction_solution_volume_input_l\":2.5,\"reaction_solution_volume_l\":2.5,\"reaction_target_ph\":11.4,\"spec_model_key\":\"naoh_co2_pitzer_hmw\",\"temperature_c\":42.73280763706009,\"terminal_ph_range_high\":8.3,\"terminal_ph_range_low\":8.0,\"terminal_ph_weight\":1.0,\"use_same_model\":true,\"use_temperature_adjusted_constants\":true,\"workflow_key\":\"Analysis\"}",
+              "analysis_input_signature": "{\"analysis_total_vessel_volume_l\":3.59681199313,\"anchor_learning_enabled\":true,\"forced_ph_target\":null,\"measured_ph_anchors\":[],\"measured_ph_cycle_index\":null,\"measured_ph_value\":null,\"ph_model_key\":\"naoh_co2_pitzer_hmw\",\"reaction_co2_charged_g\":508.7,\"reaction_final_ph\":null,\"reaction_naoh_mass_g\":1104.0,\"reaction_naoh_mass_input_g\":1104.0,\"reaction_slurry_ph\":null,\"reaction_solution_volume_input_l\":2.5,\"reaction_solution_volume_l\":2.5,\"reaction_target_ph\":11.4,\"spec_model_key\":\"naoh_co2_pitzer_hmw\",\"temperature_c\":22.0,\"terminal_ph_range_high\":8.3,\"terminal_ph_range_low\":8.0,\"terminal_ph_weight\":1.0,\"use_same_model\":true,\"use_temperature_adjusted_constants\":true,\"workflow_key\":\"Analysis\"}",
               "analysis_last_action": "run_analysis",
               "analysis_latest_cycle_corrected_speciation": null,
               "analysis_mapped_ph_text": "pH sources | Primary (Calculated): 15.20 | Secondary (Calibrated estimated / Calculated): -- / 15.20 | Diagnostic (Plan cycle / Plan CO2 aligned): 14.87 / 15.16",
@@ -142902,7 +142911,7 @@
               "analysis_reference_trace_source": "planning_baseline",
               "analysis_regime_text": "Regime: Outside expected range",
               "analysis_report_snapshot": {
-                "created_at": "2026-11-05T15:54:18",
+                "created_at": "2026-11-06T08:49:01",
                 "cycle_payload": {
                   "cycle_context": {
                     "auto_detection_used": false,
@@ -142911,7 +142920,7 @@
                     "cycle_auto_refine_radius": 8,
                     "cycle_temp_column": "Internal Reactor Temperature",
                     "gas_molar_mass": 44.0095,
-                    "ignore_min_drop": true,
+                    "ignore_min_drop": false,
                     "manual_add_peak_count": 4,
                     "manual_add_trough_count": 4,
                     "manual_only": true,
@@ -143057,11 +143066,11 @@
                     "headspace_volume_l": 1.0968119931298248,
                     "liquid_volume_l": 2.5,
                     "measured_mass_g": 508.7,
-                    "original_headspace_volume_l": 1.1817686013777493,
-                    "source_signature": "{\"cycle_count\":4,\"cycles\":[{\"cycle_id\":1,\"delta_pressure_psi\":799.0,\"duration_x\":0.02290509259259259,\"mean_temperature_c\":31.07279616064653,\"peak_pressure_psi\":793.1,\"selected_mass_g\":159.77188010111942,\"selected_moles\":3.6303952578674923,\"trough_pressure_psi\":-5.9},{\"cycle_id\":2,\"delta_pressure_psi\":774.1,\"duration_x\":0.01324074074074074,\"mean_temperature_c\":43.85379069259344,\"peak_pressure_psi\":771.6,\"selected_mass_g\":138.4570539552618,\"selected_moles\":3.146071960718977,\"trough_pressure_psi\":-2.5},{\"cycle_id\":3,\"delta_pressure_psi\":757.2,\"duration_x\":0.01289351851851852,\"mean_temperature_c\":48.82240682532609,\"peak_pressure_psi\":756.6,\"selected_mass_g\":130.12631138988792,\"selected_moles\":2.956777772751063,\"trough_pressure_psi\":-0.6},{\"cycle_id\":4,\"delta_pressure_psi\":689.4,\"duration_x\":0.013159722222222218,\"mean_temperature_c\":50.20520764666982,\"peak_pressure_psi\":690.0,\"selected_mass_g\":114.01008909925928,\"selected_moles\":2.5905790590499613,\"trough_pressure_psi\":0.6}],\"gas_molar_mass\":44.0095}",
+                    "original_headspace_volume_l": 1.0968119931298248,
+                    "source_signature": "{\"cycle_count\":4,\"cycles\":[{\"cycle_id\":1,\"delta_pressure_psi\":799.0,\"duration_x\":0.02290509259259259,\"mean_temperature_c\":31.07279616064653,\"peak_pressure_psi\":793.1,\"selected_mass_g\":148.2859792141264,\"selected_moles\":3.36940840532445,\"trough_pressure_psi\":-5.9},{\"cycle_id\":2,\"delta_pressure_psi\":774.1,\"duration_x\":0.01324074074074074,\"mean_temperature_c\":43.85379069259344,\"peak_pressure_psi\":771.6,\"selected_mass_g\":128.50346263600912,\"selected_moles\":2.9199028081666256,\"trough_pressure_psi\":-2.5},{\"cycle_id\":3,\"delta_pressure_psi\":757.2,\"duration_x\":0.01289351851851852,\"mean_temperature_c\":48.82240682532609,\"peak_pressure_psi\":756.6,\"selected_mass_g\":120.7716119617514,\"selected_moles\":2.7442168613992752,\"trough_pressure_psi\":-0.6},{\"cycle_id\":4,\"delta_pressure_psi\":689.4,\"duration_x\":0.013159722222222218,\"mean_temperature_c\":50.20520764666982,\"peak_pressure_psi\":690.0,\"selected_mass_g\":105.81397484759908,\"selected_moles\":2.4043439450027626,\"trough_pressure_psi\":0.6}],\"gas_molar_mass\":44.0095}",
                     "total_vessel_volume_l": 3.596811993129825
                   },
-                  "timestamp": "2026-11-05T15:51:03"
+                  "timestamp": "2026-11-06T08:40:39"
                 },
                 "inputs": {
                   "analysis_ph_model_key": "naoh_co2_pitzer_hmw",
@@ -143081,39 +143090,28 @@
                 },
                 "workflow_key": "Analysis"
               },
-              "analysis_required_co2_text": "CO2 required for target pH (target total): 628.09 g (14.2716 mol) | remaining 119.39 g (2.7128 mol) | source guidance model",
+              "analysis_required_co2_text": "CO2 required for target pH (target total): 628.09 g (14.2716 mol) | remaining 119.39 g (2.7128 mol) | source guidance model\nCharge plan for the remaining 119.39 g CO2 to target pH 11.400 (same target-minus-uptake basis above): Charge the next cycle to 654.53 PSIg and allow uptake down to 0.60 PSIg. Uses 1.0968 L headspace and 22.00 C; ceiling 793.10 PSIg from observed cycles. Model estimate; verify pH before the final dose.",
               "analysis_uptake_correction": null,
               "assumptions": [
                 "Finite Pitzer aqueous species determine nahcolite Q/K using the selected database phase constant at 25 C. Salt solid masses are separate solubility estimates, not a precipitation-equilibrium solve.",
                 "Slurry supersaturation factor applied (1.00)."
               ],
               "carbonate_forecast": {
-                "current_ph": 15.20305142943225,
-                "cycle_size_source": "unavailable",
-                "equivalence_co2_g": 607.3766532489936,
-                "estimated_total_co2_g": null,
-                "guard_endpoint": null,
-                "guard_ph": 11.5,
-                "history_cycle_count": 9,
-                "history_runs_excluded": 1,
-                "history_source": "equilibrium model",
-                "max_bicarbonate_pct": 10.0,
-                "message": "Stop and verify pH at the guard threshold; do not use this decision-support forecast for automatic control.",
-                "min_carbonate_pct": 90.0,
-                "remaining_co2_g": null,
-                "speciation_message": "Target carbonate must be at least 90.00% and bicarbonate below 10.00%; model result is unavailable or outside the limits.",
-                "speciation_verified": false,
-                "status": "target_unreachable",
-                "target_bicarbonate_pct": null,
-                "target_carbonate_pct": null,
-                "target_endpoint": null,
-                "target_ph": 11.4
+                "anchor_cycle": 4,
+                "dose_basis": "analysis_remaining",
+                "full_cycles": 0,
+                "message": "Charge plan for the remaining 119.39 g CO2 to target pH 11.400 (same target-minus-uptake basis above): Charge the next cycle to 654.53 PSIg and allow uptake down to 0.60 PSIg. Uses 1.0968 L headspace and 22.00 C; ceiling 793.10 PSIg from observed cycles. Model estimate; verify pH before the final dose.",
+                "partial_charge_psig": 654.5252133741441,
+                "remaining_co2_g": 119.38793347206575,
+                "status": "anchored_continuation",
+                "target_ph": 11.4,
+                "trough_psig": 0.6
               },
               "equilibrium_ph": 15.20305142943225,
               "errors": [],
               "final_pH": 15.20305142943225,
               "final_ph": 15.20305142943225,
-              "final_solid_mass_g": 657.571678207921,
+              "final_solid_mass_g": 701.5205862495776,
               "headspace_co2_g": 0.0,
               "headspace_co2_mol": 0.0,
               "ml_correction_applied": false,
@@ -143314,8 +143312,8 @@
                   "cumulative_co2_unconsumed_moles": 0.0,
                   "cycle_id": 2,
                   "delta_pressure_psi": 774.1,
-                  "dissolved_mass_g": 567.5344101499835,
-                  "effective_dissolved_mass_g": 567.5344101499835,
+                  "dissolved_mass_g": 523.5855021083269,
+                  "effective_dissolved_mass_g": 523.5855021083269,
                   "equilibrium_ph": 15.77004056890897,
                   "forecast_ph": 6.731935629085743,
                   "fractions": {
@@ -143334,9 +143332,9 @@
                   "ledger_na2co3_mol": 6.353809432318682,
                   "ledger_nahco3_mol": 0.0,
                   "ledger_naoh_remaining_mol": 14.894451290624279,
-                  "na2co3_dissolved_g": 567.5335800416566,
-                  "na2co3_dissolved_mol": 5.354656152741201,
-                  "na2co3_solid_mol": 0.9991433981118947,
+                  "na2co3_dissolved_g": 523.584672,
+                  "na2co3_dissolved_mol": 4.9399999999999995,
+                  "na2co3_solid_mol": 1.4137995508530965,
                   "na2co3_total_mol": 6.353799550853096,
                   "nahco3_dissolved_g": 0.0008301083268833018,
                   "nahco3_dissolved_mol": 9.881465585838515e-06,
@@ -143357,8 +143355,8 @@
                   "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
                   "saturation_index": 5.2998160474743706e-05,
                   "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-                  "solid_mass_g": 105.89800979380198,
-                  "solid_na2co3_g": 105.89800979380198,
+                  "solid_mass_g": 149.84691783545867,
+                  "solid_na2co3_g": 149.84691783545867,
                   "solid_nahco3_g": 0.0,
                   "solution_ph": 15.77004056890897,
                   "speciation_ph": 15.77004056890897,
@@ -143387,7 +143385,7 @@
                         "HCO3-": 1.5552033297656666e-06
                       },
                       "ph": 15.77004056890897,
-                      "solid_na2co3_g": 105.89800979380198,
+                      "solid_na2co3_g": 149.84691783545867,
                       "solid_nahco3_g": 0.0,
                       "uptake_g": 279.62797621162906
                     }
@@ -143452,8 +143450,8 @@
                   "cumulative_co2_unconsumed_moles": 0.0,
                   "cycle_id": 3,
                   "delta_pressure_psi": 757.2,
-                  "dissolved_mass_g": 567.5352937231517,
-                  "effective_dissolved_mass_g": 567.5352937231517,
+                  "dissolved_mass_g": 523.586385681495,
+                  "effective_dissolved_mass_g": 523.586385681495,
                   "equilibrium_ph": 15.54211182379064,
                   "forecast_ph": 6.576108332328715,
                   "fractions": {
@@ -143472,9 +143470,9 @@
                   "ledger_na2co3_mol": 9.128153482265656,
                   "ledger_nahco3_mol": 0.0,
                   "ledger_naoh_remaining_mol": 9.345763190730331,
-                  "na2co3_dissolved_g": 567.5335800416566,
-                  "na2co3_dissolved_mol": 5.354656152741201,
-                  "na2co3_solid_mol": 3.7734769301570825,
+                  "na2co3_dissolved_g": 523.584672,
+                  "na2co3_dissolved_mol": 4.9399999999999995,
+                  "na2co3_solid_mol": 4.188133082898284,
                   "na2co3_total_mol": 9.128133082898284,
                   "nahco3_dissolved_g": 0.0017136814950435644,
                   "nahco3_dissolved_mol": 2.0399367371653706e-05,
@@ -143495,8 +143493,8 @@
                   "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
                   "saturation_index": 7.156518166056091e-05,
                   "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-                  "solid_mass_g": 399.94629165503295,
-                  "solid_na2co3_g": 399.94629165503295,
+                  "solid_mass_g": 443.89519969668964,
+                  "solid_na2co3_g": 443.89519969668964,
                   "solid_nahco3_g": 0.0,
                   "solution_ph": 15.54211182379064,
                   "speciation_ph": 15.54211182379064,
@@ -143525,7 +143523,7 @@
                         "HCO3-": 2.234774799885428e-06
                       },
                       "ph": 15.54211182379064,
-                      "solid_na2co3_g": 399.94629165503295,
+                      "solid_na2co3_g": 443.89519969668964,
                       "solid_nahco3_g": 0.0,
                       "uptake_g": 401.72547067777043
                     }
@@ -143590,8 +143588,8 @@
                   "cumulative_co2_unconsumed_moles": 0.0,
                   "cycle_id": 4,
                   "delta_pressure_psi": 689.4,
-                  "dissolved_mass_g": 567.537770851006,
-                  "effective_dissolved_mass_g": 567.537770851006,
+                  "dissolved_mass_g": 523.5888628093494,
+                  "effective_dissolved_mass_g": 523.5888628093494,
                   "equilibrium_ph": 15.20305142943225,
                   "forecast_ph": 6.4748831371502025,
                   "fractions": {
@@ -143610,9 +143608,9 @@
                   "ledger_na2co3_mol": 11.55886797168793,
                   "ledger_nahco3_mol": 0.0,
                   "ledger_naoh_remaining_mol": 4.484334211885784,
-                  "na2co3_dissolved_g": 567.5335800416566,
-                  "na2co3_dissolved_mol": 5.354656152741201,
-                  "na2co3_solid_mol": 6.2041619322788915,
+                  "na2co3_dissolved_g": 523.584672,
+                  "na2co3_dissolved_mol": 4.9399999999999995,
+                  "na2co3_solid_mol": 6.618818085020093,
                   "na2co3_total_mol": 11.558818085020093,
                   "nahco3_dissolved_g": 0.004190809349489796,
                   "nahco3_dissolved_mol": 4.988666782716829e-05,
@@ -143633,8 +143631,8 @@
                   "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
                   "saturation_index": 0.00013215528870142644,
                   "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-                  "solid_mass_g": 657.571678207921,
-                  "solid_na2co3_g": 657.571678207921,
+                  "solid_mass_g": 701.5205862495776,
+                  "solid_na2co3_g": 701.5205862495776,
                   "solid_nahco3_g": 0.0,
                   "solution_ph": 15.20305142943225,
                   "speciation_ph": 15.20305142943225,
@@ -143663,7 +143661,7 @@
                         "HCO3-": 4.315878332494129e-06
                       },
                       "ph": 15.20305142943225,
-                      "solid_na2co3_g": 657.571678207921,
+                      "solid_na2co3_g": 701.5205862495776,
                       "solid_nahco3_g": 0.0,
                       "uptake_g": 508.7
                     }
@@ -144036,7 +144034,7 @@
                     "sparse_reference",
                     "consistent",
                     "",
-                    "105.90",
+                    "149.85",
                     "0.00",
                     "No measured pH provided; relying on ledger ratios. | Residual NaOH detected; neutralize remaining caustic first."
                   ],
@@ -144078,7 +144076,7 @@
                     "sparse_reference",
                     "consistent",
                     "",
-                    "399.95",
+                    "443.90",
                     "0.00",
                     "No measured pH provided; relying on ledger ratios. | Residual NaOH detected; neutralize remaining caustic first."
                   ],
@@ -144120,7 +144118,7 @@
                     "sparse_reference",
                     "consistent",
                     "",
-                    "657.57",
+                    "701.52",
                     "0.00",
                     "No measured pH provided; relying on ledger ratios. | Residual NaOH detected; neutralize remaining caustic first."
                   ]
@@ -144158,7 +144156,7 @@
                       "naoh_remaining_mol": 4.484334211885784
                     },
                     "pka2": 10.328827157284916,
-                    "temperature_c": 42.73280763706009,
+                    "temperature_c": 22.0,
                     "use_temp_adjusted_constants": false,
                     "volume_l": 2.5
                   },
@@ -144297,7 +144295,7 @@
                   "solution_volume_l": 2.5,
                   "summary": "Initial NaOH charge: 1104.0 g (27.6021 mol)\nCO2 absorbed to date: 508.7 g (11.5589 mol)\nLedger -> Na2CO3 11.5589 mol, NaHCO3 0.0000 mol, dissolved CO2 0.0000 mol\nAdd 119.39 g CO2 (2.7128 mol) to approach pH 11.40 (predicted ~= 6.47).",
                   "target_ph": 11.4,
-                  "temperature_c": 42.73280763706009,
+                  "temperature_c": 22.0,
                   "use_temp_adjusted_constants": false,
                   "warnings": [
                     "No measured pH provided; relying on ledger ratios.",
@@ -144476,8 +144474,8 @@
                     "cumulative_co2_unconsumed_moles": 0.0,
                     "cycle_id": 2,
                     "delta_pressure_psi": 774.1,
-                    "dissolved_mass_g": 567.5344101499835,
-                    "effective_dissolved_mass_g": 567.5344101499835,
+                    "dissolved_mass_g": 523.5855021083269,
+                    "effective_dissolved_mass_g": 523.5855021083269,
                     "equilibrium_ph": 15.77004056890897,
                     "error": false,
                     "final_pH": 15.77004056890897,
@@ -144499,9 +144497,9 @@
                     "ledger_na2co3_mol": 6.353809432318682,
                     "ledger_nahco3_mol": 0.0,
                     "ledger_naoh_remaining_mol": 14.894451290624279,
-                    "na2co3_dissolved_g": 567.5335800416566,
-                    "na2co3_dissolved_mol": 5.354656152741201,
-                    "na2co3_solid_mol": 0.9991433981118947,
+                    "na2co3_dissolved_g": 523.584672,
+                    "na2co3_dissolved_mol": 4.9399999999999995,
+                    "na2co3_solid_mol": 1.4137995508530965,
                     "na2co3_total_mol": 6.353799550853096,
                     "nahco3_dissolved_g": 0.0008301083268833018,
                     "nahco3_dissolved_mol": 9.881465585838515e-06,
@@ -144522,8 +144520,8 @@
                     "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
                     "saturation_index": 5.2998160474743706e-05,
                     "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-                    "solid_mass_g": 105.89800979380198,
-                    "solid_na2co3_g": 105.89800979380198,
+                    "solid_mass_g": 149.84691783545867,
+                    "solid_na2co3_g": 149.84691783545867,
                     "solid_nahco3_g": 0.0,
                     "solution_ph": 15.77004056890897,
                     "speciation_ph": 15.77004056890897,
@@ -144552,7 +144550,7 @@
                           "HCO3-": 1.5552033297656666e-06
                         },
                         "ph": 15.77004056890897,
-                        "solid_na2co3_g": 105.89800979380198,
+                        "solid_na2co3_g": 149.84691783545867,
                         "solid_nahco3_g": 0.0,
                         "uptake_g": 279.62797621162906
                       }
@@ -144605,8 +144603,8 @@
                     "cumulative_co2_unconsumed_moles": 0.0,
                     "cycle_id": 3,
                     "delta_pressure_psi": 757.2,
-                    "dissolved_mass_g": 567.5352937231517,
-                    "effective_dissolved_mass_g": 567.5352937231517,
+                    "dissolved_mass_g": 523.586385681495,
+                    "effective_dissolved_mass_g": 523.586385681495,
                     "equilibrium_ph": 15.54211182379064,
                     "error": false,
                     "final_pH": 15.54211182379064,
@@ -144628,9 +144626,9 @@
                     "ledger_na2co3_mol": 9.128153482265656,
                     "ledger_nahco3_mol": 0.0,
                     "ledger_naoh_remaining_mol": 9.345763190730331,
-                    "na2co3_dissolved_g": 567.5335800416566,
-                    "na2co3_dissolved_mol": 5.354656152741201,
-                    "na2co3_solid_mol": 3.7734769301570825,
+                    "na2co3_dissolved_g": 523.584672,
+                    "na2co3_dissolved_mol": 4.9399999999999995,
+                    "na2co3_solid_mol": 4.188133082898284,
                     "na2co3_total_mol": 9.128133082898284,
                     "nahco3_dissolved_g": 0.0017136814950435644,
                     "nahco3_dissolved_mol": 2.0399367371653706e-05,
@@ -144651,8 +144649,8 @@
                     "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
                     "saturation_index": 7.156518166056091e-05,
                     "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-                    "solid_mass_g": 399.94629165503295,
-                    "solid_na2co3_g": 399.94629165503295,
+                    "solid_mass_g": 443.89519969668964,
+                    "solid_na2co3_g": 443.89519969668964,
                     "solid_nahco3_g": 0.0,
                     "solution_ph": 15.54211182379064,
                     "speciation_ph": 15.54211182379064,
@@ -144681,7 +144679,7 @@
                           "HCO3-": 2.234774799885428e-06
                         },
                         "ph": 15.54211182379064,
-                        "solid_na2co3_g": 399.94629165503295,
+                        "solid_na2co3_g": 443.89519969668964,
                         "solid_nahco3_g": 0.0,
                         "uptake_g": 401.72547067777043
                       }
@@ -144734,8 +144732,8 @@
                     "cumulative_co2_unconsumed_moles": 0.0,
                     "cycle_id": 4,
                     "delta_pressure_psi": 689.4,
-                    "dissolved_mass_g": 567.537770851006,
-                    "effective_dissolved_mass_g": 567.537770851006,
+                    "dissolved_mass_g": 523.5888628093494,
+                    "effective_dissolved_mass_g": 523.5888628093494,
                     "equilibrium_ph": 15.20305142943225,
                     "error": false,
                     "final_pH": 15.20305142943225,
@@ -144757,9 +144755,9 @@
                     "ledger_na2co3_mol": 11.55886797168793,
                     "ledger_nahco3_mol": 0.0,
                     "ledger_naoh_remaining_mol": 4.484334211885784,
-                    "na2co3_dissolved_g": 567.5335800416566,
-                    "na2co3_dissolved_mol": 5.354656152741201,
-                    "na2co3_solid_mol": 6.2041619322788915,
+                    "na2co3_dissolved_g": 523.584672,
+                    "na2co3_dissolved_mol": 4.9399999999999995,
+                    "na2co3_solid_mol": 6.618818085020093,
                     "na2co3_total_mol": 11.558818085020093,
                     "nahco3_dissolved_g": 0.004190809349489796,
                     "nahco3_dissolved_mol": 4.988666782716829e-05,
@@ -144780,8 +144778,8 @@
                     "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
                     "saturation_index": 0.00013215528870142644,
                     "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-                    "solid_mass_g": 657.571678207921,
-                    "solid_na2co3_g": 657.571678207921,
+                    "solid_mass_g": 701.5205862495776,
+                    "solid_na2co3_g": 701.5205862495776,
                     "solid_nahco3_g": 0.0,
                     "solution_ph": 15.20305142943225,
                     "speciation_ph": 15.20305142943225,
@@ -144810,7 +144808,7 @@
                           "HCO3-": 4.315878332494129e-06
                         },
                         "ph": 15.20305142943225,
-                        "solid_na2co3_g": 657.571678207921,
+                        "solid_na2co3_g": 701.5205862495776,
                         "solid_nahco3_g": 0.0,
                         "uptake_g": 508.7
                       }
@@ -144935,9 +144933,9 @@
               "total_unconsumed_mass_g": 0.0,
               "total_unconsumed_moles": 0.0
             },
-            "context_fingerprint": "{\"columns\":{\"dt\":\"Date & Time\",\"x\":\"__GL260_ELAPSED_DAYS_STITCHED__\",\"y1\":\"Reactor Pressure (PSI)\",\"y2\":\"Reactor Pressure (PSI) First Derivative Moving Average\",\"y3\":\"Manifold Pressure (PSI)\",\"z\":\"Internal Reactor Temperature\",\"z2\":\"External Reactor Temperature\"},\"dataset_path\":\"C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31626 Sodium Carbonate (\\u00b9\\u00b3C 99%)\\\\PR-31626 Sodium Carbonate (\\u00b9\\u00b3C 99%) Master Data Sheet.xlsx\",\"profile_name\":\"Sodium carbonate (\\u00b9\\u00b3C, 99%) PR-31626\",\"selected_sheet\":\"Batch 5 Day 0 (4 cycles)\",\"selected_sheets\":[\"Batch 5 Day 0 (4 cycles)\"]}",
+            "context_fingerprint": "{\"columns\":{\"dt\":\"Date & Time\",\"x\":\"__GL260_ELAPSED_DAYS_STITCHED__\",\"y1\":\"Reactor Pressure (PSI)\",\"y2\":\"Reactor Pressure (PSI) First Derivative Moving Average\",\"y3\":\"Manifold Pressure (PSI)\",\"z\":\"Internal Reactor Temperature\",\"z2\":\"External Reactor Temperature\"},\"dataset_path\":\"C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31626 Sodium Carbonate (\\u00b9\\u00b3C 99%)\\\\PR-31626 Sodium Carbonate (\\u00b9\\u00b3C 99%) Master Data Sheet.xlsx\",\"profile_name\":\"Sodium carbonate (\\u00b9\\u00b3C, 99%) PR-31626\",\"selected_sheet\":\"Day 0-1\",\"selected_sheets\":[\"Batch 5 Day 0 (4 cycles)\"]}",
             "cycle_signature": "{\"cycle_count\":4,\"rows\":[{\"co2_mass_g\":149.77959165977379,\"co2_moles\":3.4033468151143227,\"cycle_id\":1,\"duration_x\":null,\"x_label\":\"\"},{\"co2_mass_g\":129.84838455185528,\"co2_moles\":2.95046261720436,\"cycle_id\":2,\"duration_x\":null,\"x_label\":\"\"},{\"co2_mass_g\":122.09749446614133,\"co2_moles\":2.7743440499469734,\"cycle_id\":3,\"duration_x\":null,\"x_label\":\"\"},{\"co2_mass_g\":106.97452932222954,\"co2_moles\":2.4307144894222734,\"cycle_id\":4,\"duration_x\":null,\"x_label\":\"\"}]}",
-            "input_signature": "{\"analysis_total_vessel_volume_l\":3.59681199313,\"anchor_learning_enabled\":true,\"forced_ph_target\":null,\"measured_ph_anchors\":[],\"measured_ph_cycle_index\":null,\"measured_ph_value\":null,\"ph_model_key\":\"naoh_co2_pitzer_hmw\",\"reaction_co2_charged_g\":508.7,\"reaction_final_ph\":null,\"reaction_naoh_mass_g\":1104.0,\"reaction_naoh_mass_input_g\":1104.0,\"reaction_slurry_ph\":null,\"reaction_solution_volume_input_l\":2.5,\"reaction_solution_volume_l\":2.5,\"reaction_target_ph\":11.4,\"spec_model_key\":\"naoh_co2_pitzer_hmw\",\"temperature_c\":42.73280763706009,\"terminal_ph_range_high\":8.3,\"terminal_ph_range_low\":8.0,\"terminal_ph_weight\":1.0,\"use_same_model\":true,\"use_temperature_adjusted_constants\":true,\"workflow_key\":\"Analysis\"}"
+            "input_signature": "{\"analysis_total_vessel_volume_l\":3.59681199313,\"anchor_learning_enabled\":true,\"forced_ph_target\":null,\"measured_ph_anchors\":[],\"measured_ph_cycle_index\":null,\"measured_ph_value\":null,\"ph_model_key\":\"naoh_co2_pitzer_hmw\",\"reaction_co2_charged_g\":508.7,\"reaction_final_ph\":null,\"reaction_naoh_mass_g\":1104.0,\"reaction_naoh_mass_input_g\":1104.0,\"reaction_slurry_ph\":null,\"reaction_solution_volume_input_l\":2.5,\"reaction_solution_volume_l\":2.5,\"reaction_target_ph\":11.4,\"spec_model_key\":\"naoh_co2_pitzer_hmw\",\"temperature_c\":22.0,\"terminal_ph_range_high\":8.3,\"terminal_ph_range_low\":8.0,\"terminal_ph_weight\":1.0,\"use_same_model\":true,\"use_temperature_adjusted_constants\":true,\"workflow_key\":\"Analysis\"}"
           },
           "sol_analysis_ph_model_key": "debye_huckel_full",
           "sol_analysis_spec_model_key": "debye_huckel_full",
@@ -144981,14 +144979,14 @@
             "reaction_solution_volume_l": "2.5",
             "reaction_target_ph": "11.4",
             "sol_simulation_mode": "naoh_reaction",
-            "sol_temp_source_mode_analysis": "trace",
+            "sol_temp_source_mode_analysis": "manual",
             "sol_temp_source_mode_planning": "trace",
             "sol_temp_source_mode_reprocessing": "manual",
             "sol_temp_trace_key_analysis": "z",
             "sol_temp_trace_key_planning": "z",
             "sol_temp_trace_key_reprocessing": "z",
             "solution_volume_l": "2.5",
-            "temperature_c": "25",
+            "temperature_c": "22",
             "water_mass_g": "2200"
           },
           "solubility_model_key": "naoh_co2_pitzer_hmw"
@@ -145071,7 +145069,7 @@
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-11-06T08:34:36",
+          "updated_at": "2026-11-06T09:07:00",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%)/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%) Master Data Sheet.xlsx",
@@ -145183,9 +145181,9 @@
               "legend_anchor_y": null,
               "legend_loc": null,
               "margins": {
-                "bottom": 0.16789765009508287,
-                "left": 0.039569460765112946,
-                "right": 0.9547104550202374,
+                "bottom": 0.13786310001337077,
+                "left": 0.04442587968403186,
+                "right": 0.9711736192714455,
                 "top": 0.88
               },
               "suptitle_xy": null,
@@ -145808,7 +145806,7 @@
           "combined_calculated_trace_extensions_enabled": false,
           "combined_center_plot_legend": false,
           "combined_cycle_legend_anchor": [
-            0.4088351294195511,
+            0.408835129419551,
             0.5541719338976154
           ],
           "combined_cycle_legend_anchor_mode": "loc_tuple",
@@ -145870,7 +145868,7 @@
           "combined_cycle_legend_enable_drag": true,
           "combined_cycle_legend_fontsize": 10.0,
           "combined_cycle_legend_loc": [
-            0.4088351294195511,
+            0.408835129419551,
             0.5541719338976154
           ],
           "combined_cycle_legend_loc_choice": "upper right",
@@ -145879,7 +145877,7 @@
           "combined_cycle_legend_persist_position": true,
           "combined_cycle_legend_positions": {
             "index:0": [
-              0.4088351294195511,
+              0.408835129419551,
               0.5541719338976154
             ],
             "key:y1::External Reactor Temperature 1": [
@@ -146673,7 +146671,7 @@
             "temperature_c": "25.0"
           }
         },
-        "selected_sheet": "Batch 5 Day 0 (4 cycles)",
+        "selected_sheet": "Day 0-1",
         "selected_sheets": [
           "Batch 5 Day 0 (4 cycles)"
         ]
@@ -149932,7 +149930,16 @@
               "latest_plan_cycle_ph: expected 14.870555053796103 | actual 11.399999911663452."
             ]
           },
-          "analysis_charge_recommendation": null,
+          "analysis_charge_recommendation": {
+            "anchor_cycle": 4,
+            "dose_basis": "analysis_remaining",
+            "full_cycles": 0,
+            "message": "Charge plan for the remaining 119.39 g CO2 to target pH 11.400 (same target-minus-uptake basis above): Charge the next cycle to 654.53 PSIg and allow uptake down to 0.60 PSIg. Uses 1.0968 L headspace and 22.00 C; ceiling 793.10 PSIg from observed cycles. Model estimate; verify pH before the final dose.",
+            "partial_charge_psig": 654.5252133741441,
+            "remaining_co2_g": 119.38793347206575,
+            "target_ph": 11.4,
+            "trough_psig": 0.6
+          },
           "analysis_co2_g_text": "VDW basis | Uptake 508.70 g; consumed 508.70 g; pH 15.20; CO3 100.00%; HCO3 0.00%\nModel at supplied uptake | Unavailable | Measured 508.700 g over 4 cycles; inferred effective headspace 1.0968 L",
           "analysis_co2_mol_text": "11.5589",
           "analysis_completion_from_measured_ph": null,
@@ -151062,7 +151069,7 @@
             "ph_rmse_co2": 0.023695444966306906,
             "ph_rmse_cycle": 0.17114245474509562
           },
-          "analysis_input_signature": "{\"analysis_total_vessel_volume_l\":3.59681199313,\"anchor_learning_enabled\":true,\"forced_ph_target\":null,\"measured_ph_anchors\":[],\"measured_ph_cycle_index\":null,\"measured_ph_value\":null,\"ph_model_key\":\"naoh_co2_pitzer_hmw\",\"reaction_co2_charged_g\":508.7,\"reaction_final_ph\":null,\"reaction_naoh_mass_g\":1104.0,\"reaction_naoh_mass_input_g\":1104.0,\"reaction_slurry_ph\":null,\"reaction_solution_volume_input_l\":2.5,\"reaction_solution_volume_l\":2.5,\"reaction_target_ph\":11.4,\"spec_model_key\":\"naoh_co2_pitzer_hmw\",\"temperature_c\":42.73280763706009,\"terminal_ph_range_high\":8.3,\"terminal_ph_range_low\":8.0,\"terminal_ph_weight\":1.0,\"use_same_model\":true,\"use_temperature_adjusted_constants\":true,\"workflow_key\":\"Analysis\"}",
+          "analysis_input_signature": "{\"analysis_total_vessel_volume_l\":3.59681199313,\"anchor_learning_enabled\":true,\"forced_ph_target\":null,\"measured_ph_anchors\":[],\"measured_ph_cycle_index\":null,\"measured_ph_value\":null,\"ph_model_key\":\"naoh_co2_pitzer_hmw\",\"reaction_co2_charged_g\":508.7,\"reaction_final_ph\":null,\"reaction_naoh_mass_g\":1104.0,\"reaction_naoh_mass_input_g\":1104.0,\"reaction_slurry_ph\":null,\"reaction_solution_volume_input_l\":2.5,\"reaction_solution_volume_l\":2.5,\"reaction_target_ph\":11.4,\"spec_model_key\":\"naoh_co2_pitzer_hmw\",\"temperature_c\":22.0,\"terminal_ph_range_high\":8.3,\"terminal_ph_range_low\":8.0,\"terminal_ph_weight\":1.0,\"use_same_model\":true,\"use_temperature_adjusted_constants\":true,\"workflow_key\":\"Analysis\"}",
           "analysis_last_action": "run_analysis",
           "analysis_latest_cycle_corrected_speciation": null,
           "analysis_mapped_ph_text": "pH sources | Primary (Calculated): 15.20 | Secondary (Calibrated estimated / Calculated): -- / 15.20 | Diagnostic (Plan cycle / Plan CO2 aligned): 14.87 / 15.16",
@@ -151111,7 +151118,7 @@
           "analysis_reference_trace_source": "planning_baseline",
           "analysis_regime_text": "Regime: Outside expected range",
           "analysis_report_snapshot": {
-            "created_at": "2026-11-05T15:54:18",
+            "created_at": "2026-11-06T08:49:01",
             "cycle_payload": {
               "cycle_context": {
                 "auto_detection_used": false,
@@ -151120,7 +151127,7 @@
                 "cycle_auto_refine_radius": 8,
                 "cycle_temp_column": "Internal Reactor Temperature",
                 "gas_molar_mass": 44.0095,
-                "ignore_min_drop": true,
+                "ignore_min_drop": false,
                 "manual_add_peak_count": 4,
                 "manual_add_trough_count": 4,
                 "manual_only": true,
@@ -151266,11 +151273,11 @@
                 "headspace_volume_l": 1.0968119931298248,
                 "liquid_volume_l": 2.5,
                 "measured_mass_g": 508.7,
-                "original_headspace_volume_l": 1.1817686013777493,
-                "source_signature": "{\"cycle_count\":4,\"cycles\":[{\"cycle_id\":1,\"delta_pressure_psi\":799.0,\"duration_x\":0.02290509259259259,\"mean_temperature_c\":31.07279616064653,\"peak_pressure_psi\":793.1,\"selected_mass_g\":159.77188010111942,\"selected_moles\":3.6303952578674923,\"trough_pressure_psi\":-5.9},{\"cycle_id\":2,\"delta_pressure_psi\":774.1,\"duration_x\":0.01324074074074074,\"mean_temperature_c\":43.85379069259344,\"peak_pressure_psi\":771.6,\"selected_mass_g\":138.4570539552618,\"selected_moles\":3.146071960718977,\"trough_pressure_psi\":-2.5},{\"cycle_id\":3,\"delta_pressure_psi\":757.2,\"duration_x\":0.01289351851851852,\"mean_temperature_c\":48.82240682532609,\"peak_pressure_psi\":756.6,\"selected_mass_g\":130.12631138988792,\"selected_moles\":2.956777772751063,\"trough_pressure_psi\":-0.6},{\"cycle_id\":4,\"delta_pressure_psi\":689.4,\"duration_x\":0.013159722222222218,\"mean_temperature_c\":50.20520764666982,\"peak_pressure_psi\":690.0,\"selected_mass_g\":114.01008909925928,\"selected_moles\":2.5905790590499613,\"trough_pressure_psi\":0.6}],\"gas_molar_mass\":44.0095}",
+                "original_headspace_volume_l": 1.0968119931298248,
+                "source_signature": "{\"cycle_count\":4,\"cycles\":[{\"cycle_id\":1,\"delta_pressure_psi\":799.0,\"duration_x\":0.02290509259259259,\"mean_temperature_c\":31.07279616064653,\"peak_pressure_psi\":793.1,\"selected_mass_g\":148.2859792141264,\"selected_moles\":3.36940840532445,\"trough_pressure_psi\":-5.9},{\"cycle_id\":2,\"delta_pressure_psi\":774.1,\"duration_x\":0.01324074074074074,\"mean_temperature_c\":43.85379069259344,\"peak_pressure_psi\":771.6,\"selected_mass_g\":128.50346263600912,\"selected_moles\":2.9199028081666256,\"trough_pressure_psi\":-2.5},{\"cycle_id\":3,\"delta_pressure_psi\":757.2,\"duration_x\":0.01289351851851852,\"mean_temperature_c\":48.82240682532609,\"peak_pressure_psi\":756.6,\"selected_mass_g\":120.7716119617514,\"selected_moles\":2.7442168613992752,\"trough_pressure_psi\":-0.6},{\"cycle_id\":4,\"delta_pressure_psi\":689.4,\"duration_x\":0.013159722222222218,\"mean_temperature_c\":50.20520764666982,\"peak_pressure_psi\":690.0,\"selected_mass_g\":105.81397484759908,\"selected_moles\":2.4043439450027626,\"trough_pressure_psi\":0.6}],\"gas_molar_mass\":44.0095}",
                 "total_vessel_volume_l": 3.596811993129825
               },
-              "timestamp": "2026-11-05T15:51:03"
+              "timestamp": "2026-11-06T08:40:39"
             },
             "inputs": {
               "analysis_ph_model_key": "naoh_co2_pitzer_hmw",
@@ -151290,39 +151297,28 @@
             },
             "workflow_key": "Analysis"
           },
-          "analysis_required_co2_text": "CO2 required for target pH (target total): 628.09 g (14.2716 mol) | remaining 119.39 g (2.7128 mol) | source guidance model",
+          "analysis_required_co2_text": "CO2 required for target pH (target total): 628.09 g (14.2716 mol) | remaining 119.39 g (2.7128 mol) | source guidance model\nCharge plan for the remaining 119.39 g CO2 to target pH 11.400 (same target-minus-uptake basis above): Charge the next cycle to 654.53 PSIg and allow uptake down to 0.60 PSIg. Uses 1.0968 L headspace and 22.00 C; ceiling 793.10 PSIg from observed cycles. Model estimate; verify pH before the final dose.",
           "analysis_uptake_correction": null,
           "assumptions": [
             "Finite Pitzer aqueous species determine nahcolite Q/K using the selected database phase constant at 25 C. Salt solid masses are separate solubility estimates, not a precipitation-equilibrium solve.",
             "Slurry supersaturation factor applied (1.00)."
           ],
           "carbonate_forecast": {
-            "current_ph": 15.20305142943225,
-            "cycle_size_source": "unavailable",
-            "equivalence_co2_g": 607.3766532489936,
-            "estimated_total_co2_g": null,
-            "guard_endpoint": null,
-            "guard_ph": 11.5,
-            "history_cycle_count": 9,
-            "history_runs_excluded": 1,
-            "history_source": "equilibrium model",
-            "max_bicarbonate_pct": 10.0,
-            "message": "Stop and verify pH at the guard threshold; do not use this decision-support forecast for automatic control.",
-            "min_carbonate_pct": 90.0,
-            "remaining_co2_g": null,
-            "speciation_message": "Target carbonate must be at least 90.00% and bicarbonate below 10.00%; model result is unavailable or outside the limits.",
-            "speciation_verified": false,
-            "status": "target_unreachable",
-            "target_bicarbonate_pct": null,
-            "target_carbonate_pct": null,
-            "target_endpoint": null,
-            "target_ph": 11.4
+            "anchor_cycle": 4,
+            "dose_basis": "analysis_remaining",
+            "full_cycles": 0,
+            "message": "Charge plan for the remaining 119.39 g CO2 to target pH 11.400 (same target-minus-uptake basis above): Charge the next cycle to 654.53 PSIg and allow uptake down to 0.60 PSIg. Uses 1.0968 L headspace and 22.00 C; ceiling 793.10 PSIg from observed cycles. Model estimate; verify pH before the final dose.",
+            "partial_charge_psig": 654.5252133741441,
+            "remaining_co2_g": 119.38793347206575,
+            "status": "anchored_continuation",
+            "target_ph": 11.4,
+            "trough_psig": 0.6
           },
           "equilibrium_ph": 15.20305142943225,
           "errors": [],
           "final_pH": 15.20305142943225,
           "final_ph": 15.20305142943225,
-          "final_solid_mass_g": 657.571678207921,
+          "final_solid_mass_g": 701.5205862495776,
           "headspace_co2_g": 0.0,
           "headspace_co2_mol": 0.0,
           "ml_correction_applied": false,
@@ -151523,8 +151519,8 @@
               "cumulative_co2_unconsumed_moles": 0.0,
               "cycle_id": 2,
               "delta_pressure_psi": 774.1,
-              "dissolved_mass_g": 567.5344101499835,
-              "effective_dissolved_mass_g": 567.5344101499835,
+              "dissolved_mass_g": 523.5855021083269,
+              "effective_dissolved_mass_g": 523.5855021083269,
               "equilibrium_ph": 15.77004056890897,
               "forecast_ph": 6.731935629085743,
               "fractions": {
@@ -151543,9 +151539,9 @@
               "ledger_na2co3_mol": 6.353809432318682,
               "ledger_nahco3_mol": 0.0,
               "ledger_naoh_remaining_mol": 14.894451290624279,
-              "na2co3_dissolved_g": 567.5335800416566,
-              "na2co3_dissolved_mol": 5.354656152741201,
-              "na2co3_solid_mol": 0.9991433981118947,
+              "na2co3_dissolved_g": 523.584672,
+              "na2co3_dissolved_mol": 4.9399999999999995,
+              "na2co3_solid_mol": 1.4137995508530965,
               "na2co3_total_mol": 6.353799550853096,
               "nahco3_dissolved_g": 0.0008301083268833018,
               "nahco3_dissolved_mol": 9.881465585838515e-06,
@@ -151566,8 +151562,8 @@
               "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
               "saturation_index": 5.2998160474743706e-05,
               "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-              "solid_mass_g": 105.89800979380198,
-              "solid_na2co3_g": 105.89800979380198,
+              "solid_mass_g": 149.84691783545867,
+              "solid_na2co3_g": 149.84691783545867,
               "solid_nahco3_g": 0.0,
               "solution_ph": 15.77004056890897,
               "speciation_ph": 15.77004056890897,
@@ -151596,7 +151592,7 @@
                     "HCO3-": 1.5552033297656666e-06
                   },
                   "ph": 15.77004056890897,
-                  "solid_na2co3_g": 105.89800979380198,
+                  "solid_na2co3_g": 149.84691783545867,
                   "solid_nahco3_g": 0.0,
                   "uptake_g": 279.62797621162906
                 }
@@ -151661,8 +151657,8 @@
               "cumulative_co2_unconsumed_moles": 0.0,
               "cycle_id": 3,
               "delta_pressure_psi": 757.2,
-              "dissolved_mass_g": 567.5352937231517,
-              "effective_dissolved_mass_g": 567.5352937231517,
+              "dissolved_mass_g": 523.586385681495,
+              "effective_dissolved_mass_g": 523.586385681495,
               "equilibrium_ph": 15.54211182379064,
               "forecast_ph": 6.576108332328715,
               "fractions": {
@@ -151681,9 +151677,9 @@
               "ledger_na2co3_mol": 9.128153482265656,
               "ledger_nahco3_mol": 0.0,
               "ledger_naoh_remaining_mol": 9.345763190730331,
-              "na2co3_dissolved_g": 567.5335800416566,
-              "na2co3_dissolved_mol": 5.354656152741201,
-              "na2co3_solid_mol": 3.7734769301570825,
+              "na2co3_dissolved_g": 523.584672,
+              "na2co3_dissolved_mol": 4.9399999999999995,
+              "na2co3_solid_mol": 4.188133082898284,
               "na2co3_total_mol": 9.128133082898284,
               "nahco3_dissolved_g": 0.0017136814950435644,
               "nahco3_dissolved_mol": 2.0399367371653706e-05,
@@ -151704,8 +151700,8 @@
               "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
               "saturation_index": 7.156518166056091e-05,
               "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-              "solid_mass_g": 399.94629165503295,
-              "solid_na2co3_g": 399.94629165503295,
+              "solid_mass_g": 443.89519969668964,
+              "solid_na2co3_g": 443.89519969668964,
               "solid_nahco3_g": 0.0,
               "solution_ph": 15.54211182379064,
               "speciation_ph": 15.54211182379064,
@@ -151734,7 +151730,7 @@
                     "HCO3-": 2.234774799885428e-06
                   },
                   "ph": 15.54211182379064,
-                  "solid_na2co3_g": 399.94629165503295,
+                  "solid_na2co3_g": 443.89519969668964,
                   "solid_nahco3_g": 0.0,
                   "uptake_g": 401.72547067777043
                 }
@@ -151799,8 +151795,8 @@
               "cumulative_co2_unconsumed_moles": 0.0,
               "cycle_id": 4,
               "delta_pressure_psi": 689.4,
-              "dissolved_mass_g": 567.537770851006,
-              "effective_dissolved_mass_g": 567.537770851006,
+              "dissolved_mass_g": 523.5888628093494,
+              "effective_dissolved_mass_g": 523.5888628093494,
               "equilibrium_ph": 15.20305142943225,
               "forecast_ph": 6.4748831371502025,
               "fractions": {
@@ -151819,9 +151815,9 @@
               "ledger_na2co3_mol": 11.55886797168793,
               "ledger_nahco3_mol": 0.0,
               "ledger_naoh_remaining_mol": 4.484334211885784,
-              "na2co3_dissolved_g": 567.5335800416566,
-              "na2co3_dissolved_mol": 5.354656152741201,
-              "na2co3_solid_mol": 6.2041619322788915,
+              "na2co3_dissolved_g": 523.584672,
+              "na2co3_dissolved_mol": 4.9399999999999995,
+              "na2co3_solid_mol": 6.618818085020093,
               "na2co3_total_mol": 11.558818085020093,
               "nahco3_dissolved_g": 0.004190809349489796,
               "nahco3_dissolved_mol": 4.988666782716829e-05,
@@ -151842,8 +151838,8 @@
               "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
               "saturation_index": 0.00013215528870142644,
               "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-              "solid_mass_g": 657.571678207921,
-              "solid_na2co3_g": 657.571678207921,
+              "solid_mass_g": 701.5205862495776,
+              "solid_na2co3_g": 701.5205862495776,
               "solid_nahco3_g": 0.0,
               "solution_ph": 15.20305142943225,
               "speciation_ph": 15.20305142943225,
@@ -151872,7 +151868,7 @@
                     "HCO3-": 4.315878332494129e-06
                   },
                   "ph": 15.20305142943225,
-                  "solid_na2co3_g": 657.571678207921,
+                  "solid_na2co3_g": 701.5205862495776,
                   "solid_nahco3_g": 0.0,
                   "uptake_g": 508.7
                 }
@@ -152245,7 +152241,7 @@
                 "sparse_reference",
                 "consistent",
                 "",
-                "105.90",
+                "149.85",
                 "0.00",
                 "No measured pH provided; relying on ledger ratios. | Residual NaOH detected; neutralize remaining caustic first."
               ],
@@ -152287,7 +152283,7 @@
                 "sparse_reference",
                 "consistent",
                 "",
-                "399.95",
+                "443.90",
                 "0.00",
                 "No measured pH provided; relying on ledger ratios. | Residual NaOH detected; neutralize remaining caustic first."
               ],
@@ -152329,7 +152325,7 @@
                 "sparse_reference",
                 "consistent",
                 "",
-                "657.57",
+                "701.52",
                 "0.00",
                 "No measured pH provided; relying on ledger ratios. | Residual NaOH detected; neutralize remaining caustic first."
               ]
@@ -152367,7 +152363,7 @@
                   "naoh_remaining_mol": 4.484334211885784
                 },
                 "pka2": 10.328827157284916,
-                "temperature_c": 42.73280763706009,
+                "temperature_c": 22.0,
                 "use_temp_adjusted_constants": false,
                 "volume_l": 2.5
               },
@@ -152506,7 +152502,7 @@
               "solution_volume_l": 2.5,
               "summary": "Initial NaOH charge: 1104.0 g (27.6021 mol)\nCO2 absorbed to date: 508.7 g (11.5589 mol)\nLedger -> Na2CO3 11.5589 mol, NaHCO3 0.0000 mol, dissolved CO2 0.0000 mol\nAdd 119.39 g CO2 (2.7128 mol) to approach pH 11.40 (predicted ~= 6.47).",
               "target_ph": 11.4,
-              "temperature_c": 42.73280763706009,
+              "temperature_c": 22.0,
               "use_temp_adjusted_constants": false,
               "warnings": [
                 "No measured pH provided; relying on ledger ratios.",
@@ -152685,8 +152681,8 @@
                 "cumulative_co2_unconsumed_moles": 0.0,
                 "cycle_id": 2,
                 "delta_pressure_psi": 774.1,
-                "dissolved_mass_g": 567.5344101499835,
-                "effective_dissolved_mass_g": 567.5344101499835,
+                "dissolved_mass_g": 523.5855021083269,
+                "effective_dissolved_mass_g": 523.5855021083269,
                 "equilibrium_ph": 15.77004056890897,
                 "error": false,
                 "final_pH": 15.77004056890897,
@@ -152708,9 +152704,9 @@
                 "ledger_na2co3_mol": 6.353809432318682,
                 "ledger_nahco3_mol": 0.0,
                 "ledger_naoh_remaining_mol": 14.894451290624279,
-                "na2co3_dissolved_g": 567.5335800416566,
-                "na2co3_dissolved_mol": 5.354656152741201,
-                "na2co3_solid_mol": 0.9991433981118947,
+                "na2co3_dissolved_g": 523.584672,
+                "na2co3_dissolved_mol": 4.9399999999999995,
+                "na2co3_solid_mol": 1.4137995508530965,
                 "na2co3_total_mol": 6.353799550853096,
                 "nahco3_dissolved_g": 0.0008301083268833018,
                 "nahco3_dissolved_mol": 9.881465585838515e-06,
@@ -152731,8 +152727,8 @@
                 "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
                 "saturation_index": 5.2998160474743706e-05,
                 "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-                "solid_mass_g": 105.89800979380198,
-                "solid_na2co3_g": 105.89800979380198,
+                "solid_mass_g": 149.84691783545867,
+                "solid_na2co3_g": 149.84691783545867,
                 "solid_nahco3_g": 0.0,
                 "solution_ph": 15.77004056890897,
                 "speciation_ph": 15.77004056890897,
@@ -152761,7 +152757,7 @@
                       "HCO3-": 1.5552033297656666e-06
                     },
                     "ph": 15.77004056890897,
-                    "solid_na2co3_g": 105.89800979380198,
+                    "solid_na2co3_g": 149.84691783545867,
                     "solid_nahco3_g": 0.0,
                     "uptake_g": 279.62797621162906
                   }
@@ -152814,8 +152810,8 @@
                 "cumulative_co2_unconsumed_moles": 0.0,
                 "cycle_id": 3,
                 "delta_pressure_psi": 757.2,
-                "dissolved_mass_g": 567.5352937231517,
-                "effective_dissolved_mass_g": 567.5352937231517,
+                "dissolved_mass_g": 523.586385681495,
+                "effective_dissolved_mass_g": 523.586385681495,
                 "equilibrium_ph": 15.54211182379064,
                 "error": false,
                 "final_pH": 15.54211182379064,
@@ -152837,9 +152833,9 @@
                 "ledger_na2co3_mol": 9.128153482265656,
                 "ledger_nahco3_mol": 0.0,
                 "ledger_naoh_remaining_mol": 9.345763190730331,
-                "na2co3_dissolved_g": 567.5335800416566,
-                "na2co3_dissolved_mol": 5.354656152741201,
-                "na2co3_solid_mol": 3.7734769301570825,
+                "na2co3_dissolved_g": 523.584672,
+                "na2co3_dissolved_mol": 4.9399999999999995,
+                "na2co3_solid_mol": 4.188133082898284,
                 "na2co3_total_mol": 9.128133082898284,
                 "nahco3_dissolved_g": 0.0017136814950435644,
                 "nahco3_dissolved_mol": 2.0399367371653706e-05,
@@ -152860,8 +152856,8 @@
                 "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
                 "saturation_index": 7.156518166056091e-05,
                 "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-                "solid_mass_g": 399.94629165503295,
-                "solid_na2co3_g": 399.94629165503295,
+                "solid_mass_g": 443.89519969668964,
+                "solid_na2co3_g": 443.89519969668964,
                 "solid_nahco3_g": 0.0,
                 "solution_ph": 15.54211182379064,
                 "speciation_ph": 15.54211182379064,
@@ -152890,7 +152886,7 @@
                       "HCO3-": 2.234774799885428e-06
                     },
                     "ph": 15.54211182379064,
-                    "solid_na2co3_g": 399.94629165503295,
+                    "solid_na2co3_g": 443.89519969668964,
                     "solid_nahco3_g": 0.0,
                     "uptake_g": 401.72547067777043
                   }
@@ -152943,8 +152939,8 @@
                 "cumulative_co2_unconsumed_moles": 0.0,
                 "cycle_id": 4,
                 "delta_pressure_psi": 689.4,
-                "dissolved_mass_g": 567.537770851006,
-                "effective_dissolved_mass_g": 567.537770851006,
+                "dissolved_mass_g": 523.5888628093494,
+                "effective_dissolved_mass_g": 523.5888628093494,
                 "equilibrium_ph": 15.20305142943225,
                 "error": false,
                 "final_pH": 15.20305142943225,
@@ -152966,9 +152962,9 @@
                 "ledger_na2co3_mol": 11.55886797168793,
                 "ledger_nahco3_mol": 0.0,
                 "ledger_naoh_remaining_mol": 4.484334211885784,
-                "na2co3_dissolved_g": 567.5335800416566,
-                "na2co3_dissolved_mol": 5.354656152741201,
-                "na2co3_solid_mol": 6.2041619322788915,
+                "na2co3_dissolved_g": 523.584672,
+                "na2co3_dissolved_mol": 4.9399999999999995,
+                "na2co3_solid_mol": 6.618818085020093,
                 "na2co3_total_mol": 11.558818085020093,
                 "nahco3_dissolved_g": 0.004190809349489796,
                 "nahco3_dissolved_mol": 4.988666782716829e-05,
@@ -152989,8 +152985,8 @@
                 "saturation_basis": "calculated finite Pitzer state; nahcolite Q/K (25 C database)",
                 "saturation_index": 0.00013215528870142644,
                 "solid_mass_basis": "carbonate/bicarbonate salts (solubility estimate)",
-                "solid_mass_g": 657.571678207921,
-                "solid_na2co3_g": 657.571678207921,
+                "solid_mass_g": 701.5205862495776,
+                "solid_na2co3_g": 701.5205862495776,
                 "solid_nahco3_g": 0.0,
                 "solution_ph": 15.20305142943225,
                 "speciation_ph": 15.20305142943225,
@@ -153019,7 +153015,7 @@
                       "HCO3-": 4.315878332494129e-06
                     },
                     "ph": 15.20305142943225,
-                    "solid_na2co3_g": 657.571678207921,
+                    "solid_na2co3_g": 701.5205862495776,
                     "solid_nahco3_g": 0.0,
                     "uptake_g": 508.7
                   }
@@ -153144,9 +153140,9 @@
           "total_unconsumed_mass_g": 0.0,
           "total_unconsumed_moles": 0.0
         },
-        "context_fingerprint": "{\"columns\":{\"dt\":\"Date & Time\",\"x\":\"__GL260_ELAPSED_DAYS_STITCHED__\",\"y1\":\"Reactor Pressure (PSI)\",\"y2\":\"Reactor Pressure (PSI) First Derivative Moving Average\",\"y3\":\"Manifold Pressure (PSI)\",\"z\":\"Internal Reactor Temperature\",\"z2\":\"External Reactor Temperature\"},\"dataset_path\":\"C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31626 Sodium Carbonate (\\u00b9\\u00b3C 99%)\\\\PR-31626 Sodium Carbonate (\\u00b9\\u00b3C 99%) Master Data Sheet.xlsx\",\"profile_name\":\"Sodium carbonate (\\u00b9\\u00b3C, 99%) PR-31626\",\"selected_sheet\":\"Batch 5 Day 0 (4 cycles)\",\"selected_sheets\":[\"Batch 5 Day 0 (4 cycles)\"]}",
+        "context_fingerprint": "{\"columns\":{\"dt\":\"Date & Time\",\"x\":\"__GL260_ELAPSED_DAYS_STITCHED__\",\"y1\":\"Reactor Pressure (PSI)\",\"y2\":\"Reactor Pressure (PSI) First Derivative Moving Average\",\"y3\":\"Manifold Pressure (PSI)\",\"z\":\"Internal Reactor Temperature\",\"z2\":\"External Reactor Temperature\"},\"dataset_path\":\"C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31626 Sodium Carbonate (\\u00b9\\u00b3C 99%)\\\\PR-31626 Sodium Carbonate (\\u00b9\\u00b3C 99%) Master Data Sheet.xlsx\",\"profile_name\":\"Sodium carbonate (\\u00b9\\u00b3C, 99%) PR-31626\",\"selected_sheet\":\"Day 0-1\",\"selected_sheets\":[\"Batch 5 Day 0 (4 cycles)\"]}",
         "cycle_signature": "{\"cycle_count\":4,\"rows\":[{\"co2_mass_g\":149.77959165977379,\"co2_moles\":3.4033468151143227,\"cycle_id\":1,\"duration_x\":null,\"x_label\":\"\"},{\"co2_mass_g\":129.84838455185528,\"co2_moles\":2.95046261720436,\"cycle_id\":2,\"duration_x\":null,\"x_label\":\"\"},{\"co2_mass_g\":122.09749446614133,\"co2_moles\":2.7743440499469734,\"cycle_id\":3,\"duration_x\":null,\"x_label\":\"\"},{\"co2_mass_g\":106.97452932222954,\"co2_moles\":2.4307144894222734,\"cycle_id\":4,\"duration_x\":null,\"x_label\":\"\"}]}",
-        "input_signature": "{\"analysis_total_vessel_volume_l\":3.59681199313,\"anchor_learning_enabled\":true,\"forced_ph_target\":null,\"measured_ph_anchors\":[],\"measured_ph_cycle_index\":null,\"measured_ph_value\":null,\"ph_model_key\":\"naoh_co2_pitzer_hmw\",\"reaction_co2_charged_g\":508.7,\"reaction_final_ph\":null,\"reaction_naoh_mass_g\":1104.0,\"reaction_naoh_mass_input_g\":1104.0,\"reaction_slurry_ph\":null,\"reaction_solution_volume_input_l\":2.5,\"reaction_solution_volume_l\":2.5,\"reaction_target_ph\":11.4,\"spec_model_key\":\"naoh_co2_pitzer_hmw\",\"temperature_c\":42.73280763706009,\"terminal_ph_range_high\":8.3,\"terminal_ph_range_low\":8.0,\"terminal_ph_weight\":1.0,\"use_same_model\":true,\"use_temperature_adjusted_constants\":true,\"workflow_key\":\"Analysis\"}"
+        "input_signature": "{\"analysis_total_vessel_volume_l\":3.59681199313,\"anchor_learning_enabled\":true,\"forced_ph_target\":null,\"measured_ph_anchors\":[],\"measured_ph_cycle_index\":null,\"measured_ph_value\":null,\"ph_model_key\":\"naoh_co2_pitzer_hmw\",\"reaction_co2_charged_g\":508.7,\"reaction_final_ph\":null,\"reaction_naoh_mass_g\":1104.0,\"reaction_naoh_mass_input_g\":1104.0,\"reaction_slurry_ph\":null,\"reaction_solution_volume_input_l\":2.5,\"reaction_solution_volume_l\":2.5,\"reaction_target_ph\":11.4,\"spec_model_key\":\"naoh_co2_pitzer_hmw\",\"temperature_c\":22.0,\"terminal_ph_range_high\":8.3,\"terminal_ph_range_low\":8.0,\"terminal_ph_weight\":1.0,\"use_same_model\":true,\"use_temperature_adjusted_constants\":true,\"workflow_key\":\"Analysis\"}"
       },
       "sol_analysis_ph_model_key": "debye_huckel_full",
       "sol_analysis_spec_model_key": "debye_huckel_full",
@@ -153190,14 +153186,14 @@
         "reaction_solution_volume_l": "2.5",
         "reaction_target_ph": "11.4",
         "sol_simulation_mode": "naoh_reaction",
-        "sol_temp_source_mode_analysis": "trace",
+        "sol_temp_source_mode_analysis": "manual",
         "sol_temp_source_mode_planning": "trace",
         "sol_temp_source_mode_reprocessing": "manual",
         "sol_temp_trace_key_analysis": "z",
         "sol_temp_trace_key_planning": "z",
         "sol_temp_trace_key_reprocessing": "z",
         "solution_volume_l": "2.5",
-        "temperature_c": "25",
+        "temperature_c": "22",
         "water_mass_g": "2200"
       },
       "solubility_model_key": "naoh_co2_pitzer_hmw"
@@ -153280,7 +153276,7 @@
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-11-06T08:34:36",
+      "updated_at": "2026-11-06T09:07:00",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%)/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%) Master Data Sheet.xlsx",
@@ -153392,9 +153388,9 @@
           "legend_anchor_y": null,
           "legend_loc": null,
           "margins": {
-            "bottom": 0.16789765009508287,
-            "left": 0.039569460765112946,
-            "right": 0.9547104550202374,
+            "bottom": 0.13786310001337077,
+            "left": 0.04442587968403186,
+            "right": 0.9711736192714455,
             "top": 0.88
           },
           "suptitle_xy": null,
@@ -154017,7 +154013,7 @@
       "combined_calculated_trace_extensions_enabled": false,
       "combined_center_plot_legend": false,
       "combined_cycle_legend_anchor": [
-        0.4088351294195511,
+        0.408835129419551,
         0.5541719338976154
       ],
       "combined_cycle_legend_anchor_mode": "loc_tuple",
@@ -154079,7 +154075,7 @@
       "combined_cycle_legend_enable_drag": true,
       "combined_cycle_legend_fontsize": 10.0,
       "combined_cycle_legend_loc": [
-        0.4088351294195511,
+        0.408835129419551,
         0.5541719338976154
       ],
       "combined_cycle_legend_loc_choice": "upper right",
@@ -154088,7 +154084,7 @@
       "combined_cycle_legend_persist_position": true,
       "combined_cycle_legend_positions": {
         "index:0": [
-          0.4088351294195511,
+          0.408835129419551,
           0.5541719338976154
         ],
         "key:y1::External Reactor Temperature 1": [
@@ -154882,11 +154878,11 @@
         "temperature_c": "25.0"
       }
     },
-    "selected_sheet": "Batch 5 Day 0 (4 cycles)",
+    "selected_sheet": "Day 0-1",
     "selected_sheets": [
       "Batch 5 Day 0 (4 cycles)"
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-11-06 08:49:01"
+  "updated_at": "2026-11-06 09:07:00"
 }
