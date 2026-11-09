@@ -1964,3 +1964,10 @@ An accepted calibration replaces **Plot Settings ? Gas Model (Van der Waals) ? G
 ### Cycle Speciation Timeline axis ranges
 
 When the planning cycle timeline is opened in a new tab, choose **Plot Settings** and use **Timeline Axis Ranges** to set minimum and maximum values for the shared cycle x-axis, species percentage, Equilibrium / Corrected / Reference pH, and cycle CO2 uptake (g). Leave either field blank to retain its automatic/default bound. Choose Apply to save the ranges and refresh the plot; the same ranges are used in previews and exports. Entries must be finite numbers, and an entered minimum must be smaller than an entered maximum. If one bound crosses the default opposite bound, enter both bounds to define the desired range.
+
+
+### Cycle Speciation Timeline new-tab layout and saving
+
+In the timeline tab, select **SVG** beside **Save As** to write an SVG; select additional formats to save PNG/PDF/SVG together under the same base filename. Timeline exports show progress while the figure is built and written, and report export preparation errors.
+
+Move legends and Plot Elements in **Plot Preview**, then close the preview to transfer edits to the timeline display and its generated tab. Closing preserves manual legend placement after element-driven refreshes. Use **Layout Wizard** to check and correct excess whitespace; generated timeline tabs, their previews, and rebuilt exports allow measured local bottom and side margin corrections without rewriting saved margins. The combined triple axis workflow is unchanged.

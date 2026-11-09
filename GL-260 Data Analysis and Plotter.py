@@ -101798,7 +101798,8 @@ def _layout_health_authoritative_timeline_bottom(
         Layout-health corrections run after profile application; without this
         guard they can overwrite the user-configured display/export margin and
         make the Matplotlib subplot tool report a different value than Plot
-        Settings.
+        Settings. Generated notebook timelines instead permit measured,
+        figure-local margin correction to remove surplus whitespace.
     Inputs:
         fig: Figure being inspected.
         mode: Layout mode string, expected to be `display` or `export`.
@@ -101821,13 +101822,14 @@ def _layout_health_authoritative_timeline_bottom(
         != "fig_cycle_timeline"
     ):
         return None
+    if bool(getattr(fig, "_gl260_cycle_timeline_generated_tab", False)):
+        return None
     if not bool(getattr(layout_mgr, "margins_authoritative", False)):
         return None
     baseline_bottom = _safe_float(getattr(layout_mgr, "_baseline_bottom", None))
     if baseline_bottom is None or not math.isfinite(float(baseline_bottom)):
         return None
     return max(0.0, min(1.0, float(baseline_bottom)))
-
 
 def _layout_health_primary_xlabel(fig: Figure, plot_id: Optional[str] = None) -> Any:
     """Resolve the primary x-label artist for layout-health checks.
@@ -103327,6 +103329,58 @@ def _layout_health_timeline_reclaim_bottom_whitespace_by_probe(
     return bool(accepted)
 
 
+def _layout_health_timeline_reclaim_horizontal_whitespace(
+    fig: Figure, canvas: Any, layout_mgr: Optional[Any]
+) -> Dict[str, Any]:
+    """Reclaim measured side whitespace on generated timeline figures only.
+
+    Uses rendered y-labels, ticks, spines and legends to widen both subplots
+    safely, with the same measurement helper used by Combined. Inputs are the
+    timeline figure, its renderer canvas and optional layout manager; returns
+    correction status and measured side whitespace in points. Changes margins
+    and manager baselines locally, draws at most twice per accepted pass, and
+    never writes settings. Invalid geometry is ignored by the calling health
+    pass; measurement or drawing failures propagate to its best-effort guard.
+    """
+    result: Dict[str, Any] = {"applied": False, "detected_issues": []}
+    if not bool(getattr(fig, "_gl260_cycle_timeline_generated_tab", False)):
+        return result
+    # Bound measurements so notebook resize/preview checks remain interactive.
+    for _pass in range(2):
+        canvas.draw()
+        renderer = canvas.get_renderer()
+        metrics = _layout_health_combined_axis_metrics(fig, renderer)
+        for index, legend in enumerate(_collect_gl260_legends(fig)):
+            if legend.get_visible():
+                metrics[f"legend_{index}"] = {
+                    "label_bbox": _layout_health_bbox_in_fig(fig, legend, renderer)
+                }
+        measured = _layout_health_combined_horizontal_whitespace(
+            fig, renderer, metrics, edge_clearance_pts=10.0
+        )
+        result.update(measured)
+        left = float(fig.subplotpars.left)
+        right = float(fig.subplotpars.right)
+        next_left = float(measured.get("proposed_left") or left)
+        next_right = float(measured.get("proposed_right") or right)
+        issues = result["detected_issues"]
+        if next_left < left - 0.001:
+            issues.append("timeline_left_whitespace_high")
+        if next_right > right + 0.001:
+            issues.append("timeline_right_whitespace_high")
+        if abs(next_left - left) < 0.001 and abs(next_right - right) < 0.001:
+            break
+        # Keep solver baselines synchronized so later redraws retain the width.
+        if layout_mgr is not None:
+            layout_mgr._baseline_left = next_left
+            layout_mgr._baseline_right = next_right
+        fig.subplots_adjust(left=next_left, right=next_right)
+        if layout_mgr is not None:
+            layout_mgr.solve(max_passes=1, allow_draw=False)
+        result["applied"] = True
+    result["detected_issues"] = list(dict.fromkeys(result["detected_issues"]))
+    return result
+
 def layout_health_autofix(
     fig: Figure,
     plot_id: Optional[str],
@@ -103355,7 +103409,8 @@ def layout_health_autofix(
         `PlotLayoutManager` or `subplots_adjust`. Combined-plot corrections,
         including primary-label left-margin clearance, bottom-margin changes for
         lower label-band overlap, and detached/secondary right-axis spacing, are
-        stored as figure-local suggestions, not persisted settings.
+        stored as figure-local suggestions, not persisted settings. Generated
+        timeline figures also reclaim measured horizontal whitespace locally.
     Exceptions:
         Uses best-effort guards around renderer and artist operations.
     """
@@ -105315,6 +105370,24 @@ def layout_health_autofix(
             # managed detached bar only after those final coordinates are known.
             reflow_temperature_colorbar(fig)
         except Exception:
+            pass
+
+    if timeline_mode and bool(getattr(fig, "_gl260_cycle_timeline_generated_tab", False)):
+        try:
+            horizontal = _layout_health_timeline_reclaim_horizontal_whitespace(
+                fig, canvas, layout_mgr
+            )
+            result["timeline_horizontal_whitespace"] = horizontal
+            if horizontal.get("applied", False):
+                result["applied"] = True
+            result["detected_issues"] = list(
+                dict.fromkeys(
+                    list(result.get("detected_issues", []))
+                    + list(horizontal.get("detected_issues", []))
+                )
+            )
+        except Exception:
+            # Side-margin correction must not block other timeline repairs.
             pass
 
     try:
@@ -132921,12 +132994,17 @@ class UnifiedApp(tk.Tk):
         mode_key = "export" if str(mode or "").strip().lower() == "export" else "display"
         resolved_size = fig_size
         if resolved_size is None:
-            resolved_size = (11.0, 8.5) if mode_key == "export" else self._compute_target_figsize_inches()
+            resolved_size = (
+                (11.0, 8.5)
+                if mode_key == "export"
+                else self._compute_target_figsize_inches()
+            )
         return self._build_cycle_timeline_export_figure(
             resolved_size,
             workflow_key=self._current_solubility_workflow(),
             preview_interactive_legend=False,
             layout_mode=mode_key,
+            generated_tab=True,
         )
 
     def _build_generated_plot_tab_figure(
@@ -141367,7 +141445,7 @@ class UnifiedApp(tk.Tk):
             Side Effects:
                 Opens a save dialog, rebuilds export figures, applies layout
                 profile/legend sizing, applies combined SVG reduction settings
-                for SVG-only output, shows combined-export progress feedback,
+                for SVG-only output, shows combined/timeline export progress,
                 writes files, and may display errors.
             Exceptions:
                 Export failures are captured and reported without crashing UI.
@@ -141410,15 +141488,25 @@ class UnifiedApp(tk.Tk):
                 return
 
             export_splash_context = (
-                "combined_plot_export" if plot_key == "fig_combined" else ""
+                "combined_plot_export"
+                if plot_key == "fig_combined"
+                else (
+                    "cycle_timeline_tab_export" if plot_key == "fig_cycle_timeline_tab" else ""
+                )
             )
             if export_splash_context:
                 self._show_operation_splash(
-                    "Export Combined Triple-Axis Plot",
+                    "Export Cycle Speciation Timeline"
+                    if plot_key == "fig_cycle_timeline_tab"
+                    else "Export Combined Triple-Axis Plot",
                     context=export_splash_context,
                 )
                 self._update_operation_splash(
-                    message="Preparing combined plot export...",
+                    message=(
+                        "Preparing timeline plot export..."
+                        if plot_key == "fig_cycle_timeline_tab"
+                        else "Preparing combined plot export..."
+                    ),
                     progress=10.0,
                     stage_key="queued",
                     detail="Resolving export size, layout, and selected file formats.",
@@ -141493,6 +141581,13 @@ class UnifiedApp(tk.Tk):
                     if not self._assert_combined_export_size(export_fig):
                         return
                 elif isinstance(plot_profile, Mapping):
+                    if plot_key == "fig_cycle_timeline_tab":
+                        self._update_operation_splash(
+                            message="Rendering timeline for export...",
+                            progress=35.0,
+                            stage_key="render",
+                            detail="Building the timeline with current plot elements and layout.",
+                        )
                     (
                         export_fig,
                         close_export_fig,
@@ -141527,9 +141622,7 @@ class UnifiedApp(tk.Tk):
                     close_export_fig = True
                 if plot_id and not is_advanced_tab and not skip_generic_export_postprocess:
                     try:
-                        _apply_layout_profile_to_figure(
-                            export_fig, plot_id, "export"
-                        )
+                        _apply_layout_profile_to_figure(export_fig, plot_id, "export")
                     except Exception:
                         # Best-effort guard; ignore failures to avoid interrupting the workflow.
                         pass
@@ -141618,11 +141711,11 @@ class UnifiedApp(tk.Tk):
                         if fmt.lower() in {"png", "pdf"}:
                             save_kwargs["dpi"] = export_dpi
                         if fmt.lower() == "svg" and plot_key == "fig_combined":
-                            export_fig, svg_dpi = (
-                                self._prepare_combined_svg_export_figure(export_fig)
+                            export_fig, svg_dpi = self._prepare_combined_svg_export_figure(
+                                export_fig
                             )
-                            normalized_svg_settings = (
-                                _normalize_combined_svg_export_settings(settings)
+                            normalized_svg_settings = _normalize_combined_svg_export_settings(
+                                settings
                             )
                             if (
                                 normalized_svg_settings.get(
@@ -141660,10 +141753,22 @@ class UnifiedApp(tk.Tk):
                         for _, exc in errors:
                             print(f"Save Error: {exc}")
 
+            except Exception as exc:
+                if plot_key != "fig_cycle_timeline_tab":
+                    raise
+                # Figure construction precedes the per-format writer; report its
+                # failures too instead of leaving a silent Tk callback exception.
+                messagebox.showerror(
+                    "Save Error", f"Cycle timeline export could not be completed: {exc}"
+                )
             finally:
                 if export_splash_context:
                     self._update_operation_splash(
-                        message="Combined plot export complete.",
+                        message=(
+                            "Timeline plot export finished."
+                            if plot_key == "fig_cycle_timeline_tab"
+                            else "Combined plot export complete."
+                        ),
                         progress=100.0,
                         stage_key="ready",
                         detail="Export workflow finished.",
@@ -212695,7 +212800,9 @@ class UnifiedApp(tk.Tk):
             None.
         Side Effects:
             Destroys preview figure/widgets, clears preview state, and applies
-            pending plot-element edits plus timeline legend placement to display.
+            pending plot-element edits plus timeline legend placement to display
+            and generated tabs. Manual legend locations are applied last without
+            automatic layout repair so closing preserves preview placement.
         Exceptions:
             Best-effort guards suppress cleanup and sync exceptions.
         """
@@ -212717,9 +212824,7 @@ class UnifiedApp(tk.Tk):
         preview_elements_changed = bool(
             getattr(self, "_cycle_timeline_preview_elements_changed", False)
         )
-        self._teardown_cycle_timeline_preview_annotation_controller(
-            clear_dirty_flag=False
-        )
+        self._teardown_cycle_timeline_preview_annotation_controller(clear_dirty_flag=False)
         preview_fig = getattr(self, "_cycle_timeline_preview_fig", None)
         captured_preview_locs: Dict[str, Optional[Any]] = {"top": None, "bottom": None}
         if preview_fig is not None:
@@ -212738,60 +212843,6 @@ class UnifiedApp(tk.Tk):
             except Exception:
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 captured_preview_locs = {"top": None, "bottom": None}
-            if any(value is not None for value in captured_preview_locs.values()):
-                try:
-                    apply_multi = getattr(
-                        self, "_apply_cycle_timeline_legend_locs_to_display", None
-                    )
-                    if callable(apply_multi):
-                        apply_multi(captured_preview_locs)
-                    else:
-                        self._apply_cycle_timeline_legend_loc_to_display(
-                            captured_preview_locs.get("top")
-                        )
-                except Exception:
-                    # Best-effort guard; ignore failures to avoid interrupting the workflow.
-                    pass
-                try:
-                    display_fig = getattr(self, "_sol_cycle_spec_fig", None)
-                    layout_verify_fn = getattr(
-                        self, "_run_cycle_timeline_layout_manager_verification", None
-                    )
-                    if callable(layout_verify_fn) and display_fig is not None:
-                        layout_verify_fn(
-                            display_fig,
-                            mode="display",
-                            prefs=self._get_cycle_plot_prefs(),
-                            show_splash=False,
-                        )
-                except Exception:
-                    # Best-effort guard; ignore failures to avoid interrupting the workflow.
-                    pass
-                try:
-                    display_fig = getattr(self, "_sol_cycle_spec_fig", None)
-                    capture_multi = getattr(
-                        self, "_capture_cycle_timeline_legend_locs_from_fig", None
-                    )
-                    if callable(capture_multi):
-                        capture_multi(display_fig, source="sync")
-                    else:
-                        self._capture_cycle_timeline_legend_loc_from_fig(
-                            display_fig,
-                            source="sync",
-                        )
-                except Exception:
-                    # Best-effort guard; ignore failures to avoid interrupting the workflow.
-                    pass
-                try:
-                    self._sync_cycle_timeline_generated_tab_from_persisted_state(
-                        "fig_cycle_timeline",
-                        reason="cycle_timeline_preview_legend_close",
-                        sync_elements=False,
-                        sync_legends=True,
-                    )
-                except Exception:
-                    # Best-effort guard; ignore failures to avoid interrupting the workflow.
-                    pass
             try:
                 self._teardown_cycle_timeline_preview_legend_tracking()
             except Exception:
@@ -212834,8 +212885,7 @@ class UnifiedApp(tk.Tk):
         if preview_elements_changed and preview_plot_id:
             try:
                 force_rebuild = (
-                    self._plot_elements_trace_behavior_signature(preview_plot_id)
-                    != ()
+                    self._plot_elements_trace_behavior_signature(preview_plot_id) != ()
                 )
                 self._sync_cycle_timeline_visible_surfaces_from_persisted_state(
                     preview_plot_id,
@@ -212847,9 +212897,33 @@ class UnifiedApp(tk.Tk):
             except Exception:
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
-        self._teardown_cycle_timeline_preview_annotation_controller(
-            clear_dirty_flag=True
-        )
+        # Apply manual legend placement after element-driven tab rebuilds. Closing
+        # preview transfers user edits; another layout solve would overwrite them.
+        if any(value is not None for value in captured_preview_locs.values()):
+            try:
+                apply_multi = getattr(
+                    self, "_apply_cycle_timeline_legend_locs_to_display", None
+                )
+                if callable(apply_multi):
+                    apply_multi(captured_preview_locs)
+                else:
+                    self._apply_cycle_timeline_legend_loc_to_display(
+                        captured_preview_locs.get("top")
+                    )
+            except Exception:
+                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                pass
+            try:
+                self._sync_cycle_timeline_generated_tab_from_persisted_state(
+                    "fig_cycle_timeline",
+                    reason="cycle_timeline_preview_legend_close",
+                    sync_elements=False,
+                    sync_legends=True,
+                )
+            except Exception:
+                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                pass
+        self._teardown_cycle_timeline_preview_annotation_controller(clear_dirty_flag=True)
         self._cycle_timeline_preview_closing = False
 
     def _open_cycle_timeline_plot_in_new_tab(self) -> None:
@@ -212971,7 +213045,8 @@ class UnifiedApp(tk.Tk):
             None.
         Side Effects:
             Creates/reuses preview window, builds preview figure, installs preview
-            plot-elements controller, and updates loading overlay states.
+            plot-elements controller, and updates loading overlay states. An open
+            generated tab enables figure-local whitespace correction in preview.
         Exceptions:
             Failures are surfaced to users and preview overlay is cleared.
         """
@@ -213071,10 +213146,15 @@ class UnifiedApp(tk.Tk):
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
+        try:
+            _tab_frame, tab_canvas = self._find_plot_tab_canvas("fig_cycle_timeline_tab")
+        except Exception:
+            tab_canvas = None
         fig = self._build_cycle_timeline_export_figure(
             (11.0, 8.5),
             workflow_key=self._current_solubility_workflow(),
             preview_interactive_legend=True,
+            generated_tab=tab_canvas is not None,
         )
         if fig is None:
             self._set_cycle_timeline_preview_loading_state(
@@ -213813,7 +213893,8 @@ class UnifiedApp(tk.Tk):
             skip_generic_postprocess)` where `skip_generic_postprocess` marks
             figure sources that already own/export-finalize their layout.
         Side Effects:
-            May build a new export figure for generated tabs.
+            May build and verify a new export figure for generated tabs;
+            timeline margins may be corrected locally without changing settings.
         Exceptions:
             Best-effort guards return `None` figure when build paths fail.
         """
@@ -213829,14 +213910,25 @@ class UnifiedApp(tk.Tk):
                 self, "_resolve_cycle_timeline_export_plot_figure", None
             )
             if callable(resolve_export_fig):
-                fig, close_after_save = resolve_export_fig(
-                    workflow_key=workflow_key
-                )
+                fig, close_after_save = resolve_export_fig(workflow_key=workflow_key)
             else:
                 fig = self._build_cycle_timeline_export_figure(
                     fig_size, workflow_key=workflow_key
                 )
                 close_after_save = True
+            if fig is not None and close_after_save:
+                # New-tab export owns its layout and can reclaim blank margins.
+                fig._gl260_cycle_timeline_generated_tab = True
+                verify_layout = getattr(
+                    self, "_run_cycle_timeline_layout_manager_verification", None
+                )
+                if callable(verify_layout):
+                    verify_layout(
+                        fig,
+                        mode="export",
+                        prefs=self._get_cycle_plot_prefs(),
+                        show_splash=False,
+                    )
             return fig, bool(close_after_save), True
         fig = self._build_generated_plot_tab_figure(
             target_plot_key,
@@ -224890,6 +224982,7 @@ class UnifiedApp(tk.Tk):
         workflow_key: Optional[str] = None,
         preview_interactive_legend: bool = False,
         layout_mode: str = "export",
+        generated_tab: bool = False,
     ) -> Optional[Figure]:
         """Build cycle timeline export figure.
         Purpose: Assemble the export-grade timeline figure for plots and reports.
@@ -224900,6 +224993,8 @@ class UnifiedApp(tk.Tk):
             preview_interactive_legend (bool): Enable draggable timeline legend when
                 building the interactive Plot Preview figure.
             layout_mode (str): Layout/profile mode token (`display` or `export`).
+            generated_tab (bool): Permit measured figure-local margin corrections
+                for notebook timelines while preserving embedded/report margins.
         Outputs:
             Optional[Figure]: Matplotlib figure, or None if no timeline data exists.
         Side Effects:
@@ -225033,6 +225128,8 @@ class UnifiedApp(tk.Tk):
                 "pco2_axis_spine_offset": float(prefs.get("pco2_axis_spine_offset", 1.12)),
             }
         fig = Figure(figsize=page_size)
+        # Generated tabs can reclaim margins without rewriting saved profiles.
+        fig._gl260_cycle_timeline_generated_tab = bool(generated_tab)
         try:
             # Export/preview parity checks need a deterministic workflow marker so
             # export can safely reuse open preview figures only for matching runs.
