@@ -103340,13 +103340,14 @@ def _layout_health_timeline_reclaim_bottom_whitespace_by_probe(
 def _layout_health_timeline_reclaim_horizontal_whitespace(
     fig: Figure, canvas: Any, layout_mgr: Optional[Any]
 ) -> Dict[str, Any]:
-    """Reclaim measured side whitespace on generated timeline figures only.
+    """Correct side whitespace and clipped labels on generated timelines only.
 
-    Uses rendered y-labels, ticks, spines and legends to widen both subplots
-    safely, with the same measurement helper used by Combined. Inputs are the
+    Uses rendered y-labels, ticks, spines and legends to size both subplot
+    margins safely, with the same measurement helper used by Combined. Inputs are the
     timeline figure, its renderer canvas and optional layout manager; returns
-    correction status and measured side whitespace in points. Changes margins
-    and manager baselines locally, draws at most twice per accepted pass, and
+    correction status and measured side whitespace in points. Adds margin when
+    either subplot label lacks edge clearance, including after canvas resize.
+    Changes margins and manager baselines locally, draws at most twice per pass, and
     never writes settings. Invalid geometry is ignored by the calling health
     pass; measurement or drawing failures propagate to its best-effort guard.
     """
@@ -103371,7 +103372,32 @@ def _layout_health_timeline_reclaim_horizontal_whitespace(
         right = float(fig.subplotpars.right)
         next_left = float(measured.get("proposed_left") or left)
         next_right = float(measured.get("proposed_right") or right)
+        # The shared whitespace helper only expands axes and clamps negative
+        # whitespace to zero. Retain signed label/tick extents so clipped text
+        # on either subplot can also move the corresponding margin inward.
+        side_bounds = [
+            payload[key]
+            for payload in metrics.values()
+            for key in ("label_bbox", "ticks_bbox")
+            if payload.get(key) is not None
+        ]
+        fig_w_pts = max(float(fig.get_size_inches()[0]) * 72.0, 1.0)
+        clearance = 10.0 / fig_w_pts
+        left_deficit = max(
+            0.0, clearance - min((box.x0 for box in side_bounds), default=clearance)
+        )
+        right_deficit = max(
+            0.0,
+            max((box.x1 for box in side_bounds), default=1.0 - clearance)
+            - (1.0 - clearance),
+        )
+        next_left = min(right - 0.12, next_left + left_deficit)
+        next_right = max(next_left + 0.12, next_right - right_deficit)
         issues = result["detected_issues"]
+        if left_deficit > 0.001:
+            issues.append("timeline_left_label_edge_clearance_low")
+        if right_deficit > 0.001:
+            issues.append("timeline_right_label_edge_clearance_low")
         if next_left < left - 0.001:
             issues.append("timeline_left_whitespace_high")
         if next_right > right + 0.001:
@@ -103388,7 +103414,6 @@ def _layout_health_timeline_reclaim_horizontal_whitespace(
         result["applied"] = True
     result["detected_issues"] = list(dict.fromkeys(result["detected_issues"]))
     return result
-
 def layout_health_autofix(
     fig: Figure,
     plot_id: Optional[str],
@@ -210309,7 +210334,8 @@ class UnifiedApp(tk.Tk):
         Inputs:
             fig: Timeline figure to inspect.
         Outputs:
-            Dict[str, Any]: Overlap areas, gaps, bottom whitespace, and conflict booleans.
+            Dict[str, Any]: Overlap areas, gaps, bottom whitespace, conflict booleans,
+            and generated-tab axis-label edge-clearance status.
         Side Effects:
             May read timeline layout-manager settings and trigger one canvas draw
             to compute text/legend bounding boxes.
@@ -210346,6 +210372,7 @@ class UnifiedApp(tk.Tk):
             "bottom_band_whitespace_excess_pts": None,
             "bottom_band_whitespace_max_pts": float(max_whitespace_setting),
             "bottom_band_whitespace_high": False,
+            "axis_label_edge_clearance_low": False,
             "has_conflict": False,
             "has_legend": False,
             "has_xlabel": False,
@@ -210368,6 +210395,17 @@ class UnifiedApp(tk.Tk):
             legends = _layout_health_timeline_legends(fig)
         except Exception:
             legends = {"top": None, "bottom": None}
+        if bool(getattr(fig, "_gl260_cycle_timeline_generated_tab", False)):
+            # Check edge clearance before the optional legend: hidden legends
+            # must not let a cached signature suppress label-clipping repair.
+            fig_w_pts = max(float(fig.get_size_inches()[0]) * 72.0, 1.0)
+            axis_metrics = _layout_health_combined_axis_metrics(fig, renderer)
+            metrics["axis_label_edge_clearance_low"] = any(
+                box.x0 * fig_w_pts < 9.5 or (1.0 - box.x1) * fig_w_pts < 9.5
+                for payload in axis_metrics.values()
+                for key in ("label_bbox", "ticks_bbox")
+                if (box := payload.get(key)) is not None
+            )
         legend = legends.get("bottom") if isinstance(legends, Mapping) else None
         if legend is None:
             return metrics
@@ -210607,7 +210645,8 @@ class UnifiedApp(tk.Tk):
             Re-solve timeline layout and run bounded conflict auto-fix checks.
         Why:
             Timeline display and preview should validate spacing conflicts before
-            reveal when layout-driving settings change.
+            reveal when layout-driving settings change. Rendered label-edge
+            deficits also prevent a cached signature from skipping verification.
         Inputs:
             fig: Timeline figure to verify.
             mode: Layout mode (`display` or `export`).
@@ -210670,7 +210709,14 @@ class UnifiedApp(tk.Tk):
             quick_probe_whitespace_high = bool(
                 quick_probe_metrics.get("bottom_band_whitespace_high", False)
             )
-            if not quick_probe_has_conflict and not quick_probe_whitespace_high:
+            quick_probe_edge_clearance_low = bool(
+                quick_probe_metrics.get("axis_label_edge_clearance_low", False)
+            )
+            if (
+                not quick_probe_has_conflict
+                and not quick_probe_whitespace_high
+                and not quick_probe_edge_clearance_low
+            ):
                 self._dbg(
                     "plotting.render",
                     "cycle_timeline_verify_short_circuit mode=%s signature_changed=%s quick_conflict=%s quick_whitespace_high=%s",

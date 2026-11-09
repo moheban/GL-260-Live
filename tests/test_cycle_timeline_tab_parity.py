@@ -330,3 +330,126 @@ def test_inside_or_hidden_legend_does_not_reserve_bottom_band(app, location):
                 )
     finally:
         app.plt.close(fig)
+
+
+@pytest.mark.parametrize("mode", ["display", "export"])
+def test_timeline_layout_repairs_clipped_ylabels_and_resize(app, mode):
+    """Reserve edge clearance for both timeline y-labels and retain it on solve.
+
+    Inputs are the application fixture and layout mode. Returns None; renders
+    temporary figures, changes canvas width and label padding, and checks actual
+    bounds. Failures propagate and the figure is always closed; no settings change.
+    """
+    fig = app.Figure(figsize=(17, 8.5))
+    app.FigureCanvasAgg(fig)
+    top = fig.add_subplot(211)
+    bottom = fig.add_subplot(212)
+    third = bottom.twinx()
+    for axis, role in zip(
+        (top, bottom, third), ("primary", "right", "third"), strict=True
+    ):
+        axis._gl260_axis_role = role
+    top.set_ylabel("Sodium species (%)", fontsize=11, labelpad=10)
+    bottom.set_ylabel(
+        "Equilibrium / corrected / reference pH", fontsize=15, labelpad=36
+    )
+    bottom.set_xlabel("Cycle")
+    third.set_ylabel("Cycle CO$_2$ uptake (g)", fontsize=11, labelpad=12)
+    legend = bottom.legend([app.Line2D([], [])], ["Equilibrium pH"], loc="upper right")
+    legend._cycle_timeline_legend_role = "bottom"
+    legend.set_draggable(True)
+    fig._gl260_plot_id = "fig_cycle_timeline"
+    fig._gl260_cycle_timeline_generated_tab = True
+    manager = app.PlotLayoutManager(
+        fig,
+        mode=mode,
+        baseline_margins={"left": 0.02, "right": 0.98, "top": 0.9, "bottom": 0.12},
+        margins_authoritative=True,
+    )
+    manager.register_axes(top, bottom, third)
+    manager.register_artist("plot_legend_bottom", legend)
+    fig._gl260_layout_manager = manager
+    try:
+        manager.solve(max_passes=1, allow_draw=False)
+        fig.canvas.draw()
+        assert bottom.yaxis.label.get_window_extent(fig.canvas.get_renderer()).x0 < 0
+        for width in (17, 9.5):
+            fig.set_size_inches(width, 8.5)
+            # Alternate the limiting left label after resize so either subplot
+            # must determine the common left margin rather than only the first.
+            if width == 9.5:
+                top.yaxis.labelpad = 48
+            result = app.layout_health_autofix(
+                fig, "fig_cycle_timeline", mode, {"layout_health_max_passes": 3}
+            )
+            assert result["timeline_horizontal_whitespace"]["applied"]
+            assert (
+                "timeline_left_label_edge_clearance_low"
+                in result["timeline_horizontal_whitespace"]["detected_issues"]
+            )
+            manager.solve(max_passes=1, allow_draw=False)
+            fig.canvas.draw()
+            renderer = fig.canvas.get_renderer()
+            for axis in (top, bottom, third):
+                bounds = axis.yaxis.label.get_window_extent(renderer)
+                assert bounds.x0 / fig.dpi * 72 >= 9.5
+                assert (fig.bbox.width - bounds.x1) / fig.dpi * 72 >= 9.5
+            assert manager._baseline_left == pytest.approx(fig.subplotpars.left)
+            assert manager._baseline_right == pytest.approx(fig.subplotpars.right)
+            assert legend._loc == 1
+            assert legend.get_draggable()
+    finally:
+        app.plt.close(fig)
+
+
+def test_timeline_cached_verification_checks_label_edges_without_legend(app):
+    """Verify clipped labels despite an unchanged signature and hidden legends.
+
+    Takes the app fixture and returns None. Uses production probe/verification
+    methods on a local host, mutates only an Agg figure, and closes it even when
+    renderer or assertion failures propagate. No settings are persisted.
+    """
+    fig = app.Figure(figsize=(9.5, 6))
+    app.FigureCanvasAgg(fig)
+    axis = fig.add_subplot(111)
+    axis._gl260_axis_role = "primary"
+    axis.set_ylabel("Sodium species (%)", fontsize=14, labelpad=30)
+    fig._gl260_plot_id = "fig_cycle_timeline"
+    fig._gl260_cycle_timeline_generated_tab = True
+    manager = app.PlotLayoutManager(
+        fig,
+        mode="display",
+        baseline_margins={"left": 0.02, "right": 0.9, "top": 0.9, "bottom": 0.12},
+        margins_authoritative=True,
+    )
+    manager.register_axes(axis)
+    fig._gl260_layout_manager = manager
+    host = SimpleNamespace(
+        _get_cycle_plot_prefs=lambda: {},
+        _cycle_timeline_layout_manager_policy=lambda prefs: {},
+        _cycle_timeline_layout_signature=lambda *args, **kwargs: "unchanged",
+        _cycle_timeline_display_layout_signature="unchanged",
+        _dbg=lambda *args: None,
+    )
+    host._cycle_timeline_overlap_metrics = (
+        app.UnifiedApp._cycle_timeline_overlap_metrics.__get__(host)
+    )
+    host._dbg_cycle_timeline_overlap_checkpoint = (
+        lambda fig, **kwargs: host._cycle_timeline_overlap_metrics(fig)
+    )
+    try:
+        manager.solve(max_passes=1, allow_draw=False)
+        probe = host._cycle_timeline_overlap_metrics(fig)
+        assert not probe["has_conflict"]
+        assert not probe["bottom_band_whitespace_high"]
+        assert probe["axis_label_edge_clearance_low"]
+        result = app.UnifiedApp._run_cycle_timeline_layout_manager_verification(
+            host, fig, mode="display"
+        )
+        assert not result["signature_changed"]
+        assert result["health_result"]["timeline_horizontal_whitespace"]["applied"]
+        fig.canvas.draw()
+        bounds = axis.yaxis.label.get_window_extent(fig.canvas.get_renderer())
+        assert bounds.x0 / fig.dpi * 72 >= 9.5
+    finally:
+        app.plt.close(fig)

@@ -45,3 +45,25 @@ The final integration correction remeasures the native x-label/tick band after c
 Final clean result: **8 passed in 110.31 seconds** with `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` and `python -m pytest -x -q --tb=short tests/test_cycle_timeline_tab_parity.py` using standard installed Python 3.14. Covered actual SVG-only and PNG/PDF/SVG writes, preview-close transfer with/without element rebuilds, outside-legend reclaim, and repeated solves for upper-right, lower-left and hidden bottom legends. Broader suites were not run because these checks directly cover the affected rendering/lifecycle paths. Temporary snippet cleanup and absence verification completed.
 
 Suggested commit: `Corrected timeline whitespace and preserved inside legend placement.`
+
+
+## Timeline axis-label edge clearance (2026-11-09)
+
+The timeline side-whitespace correction reused a helper that only widens axes and clamps negative edge whitespace to zero. It could not restore space when a label was already too close to the frame or clipped, including after canvas resize. It now measures signed y-label and tick extents from both subplots, adds margin to restore the existing 10-point edge clearance, and synchronizes layout-manager baselines so subsequent solves retain the correction. Bounded passes, bottom-whitespace behavior, saved settings, and draggable legend locations are preserved.
+
+The unchanged-signature verification shortcut now checks generated-tab label-edge deficits. The probe measures these before its optional bottom-legend early return, allowing hidden legends to receive clipping repair. Edge deficits do not enter legend-overlap fallback logic.
+
+Modified scope: `_layout_health_timeline_reclaim_horizontal_whitespace`; the edge-probe block, initial metric field and docstring in `_cycle_timeline_overlap_metrics`; the cached-verification conditional and docstring in `_run_cycle_timeline_layout_manager_verification`; three new renderer cases in `tests/test_cycle_timeline_tab_parity.py` (display/export resize cases and unchanged-signature verification without a legend). Scoped Python syntax and all modified/new function docstrings passed. Exact static commands, all passing:
+
+- `ruff check --target-version py312 --ignore F821 .tmp_patch_validation`
+- `ruff format --target-version py312 --check .tmp_patch_validation`
+- `ruff check --target-version py312 --select E9,F401,F811 .tmp_patch_validation`
+- `ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"`
+
+The first two focused renderer cases passed before adding the cached-signature probe: `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, `python -m pytest -x -q --tb=short tests/test_cycle_timeline_tab_parity.py -k clipped_ylabels` (2 passed). These deliberately begin with clipped labels, resize the canvas, alternate which left label limits the margin, check both sides after another manager solve, and preserve legend location and dragging. The final complete targeted timeline suite includes the eight existing export/preview/whitespace cases and all three new edge-clearance cases.
+
+UI-only change: Rust expansion/parity checks are exempt. No version or Git actions were taken. Live Tk behavior and the exact user dataset remain unverified.
+
+Final clean result: **11 passed in 122.60 seconds** with `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` and `python -m pytest -x -q --tb=short tests/test_cycle_timeline_tab_parity.py` (standard installed Python 3.14). All final label-edge, resize, cached-verification, existing legend, bottom-whitespace, preview-transfer and actual file-export checks passed. Broader unrelated suites were omitted. Temporary snippets were deleted and absence verified.
+
+Suggested commit: `Restored timeline axis-label edge clearance and checked cached layouts.`
