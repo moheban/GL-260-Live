@@ -260,3 +260,73 @@ def test_generated_tab_can_reclaim_profile_margin(app):
     assert top.get_position().y1 - bottom.get_position().y0 >= height_before - 1e-4
     assert fig.subplotpars.bottom == pytest.approx(manager._baseline_bottom)
     app.plt.close(fig)
+
+
+@pytest.mark.parametrize("location", ["upper right", "lower left", None])
+def test_inside_or_hidden_legend_does_not_reserve_bottom_band(app, location):
+    """Reclaim new-tab whitespace while preserving internal legend settings.
+
+    Takes the application fixture and an inside location or None for no legend.
+    Returns None; creates only transient Agg figures and raises on layout drift.
+    Repeated solves verify that draggable legends do not accumulate whitespace.
+    """
+    fig = app.Figure(figsize=(17, 8.5))
+    app.FigureCanvasAgg(fig)
+    top = fig.add_subplot(211)
+    bottom = fig.add_subplot(212)
+    third = bottom.twinx()
+    for axis, role in zip(
+        (top, bottom, third), ("primary", "right", "third"), strict=True
+    ):
+        axis._gl260_axis_role = role
+    bottom.plot([1, 6], [16, 11], label="Equilibrium pH")
+    bottom.set_xlabel("Cycle")
+    legend = bottom.legend(loc=location) if location else None
+    if legend is not None:
+        legend._cycle_timeline_legend_role = "bottom"
+        legend.set_draggable(True)
+    fig._gl260_plot_id = "fig_cycle_timeline"
+    fig._gl260_cycle_timeline_generated_tab = True
+    manager = app.PlotLayoutManager(
+        fig,
+        mode="display",
+        baseline_margins={"left": 0.08, "right": 0.92, "top": 0.90, "bottom": 0.44},
+        margins_authoritative=True,
+    )
+    manager.register_axes(top, bottom, third)
+    manager.register_artist("xlabel", bottom.xaxis.get_label())
+    if legend is not None:
+        manager.register_artist("plot_legend_bottom", legend)
+    fig._gl260_layout_manager = manager
+    manager.solve(max_passes=1, allow_draw=False)
+    original_loc = legend._loc if legend is not None else None
+    policy = {
+        "layout_health_autofix_enabled": True,
+        "layout_health_max_passes": 4,
+        "layout_health_max_timeline_bottom_whitespace_pts": 24,
+    }
+    try:
+        for _ in range(2):
+            result = app.layout_health_autofix(
+                fig, "fig_cycle_timeline", "display", policy
+            )
+            fig.canvas.draw()
+            renderer = fig.canvas.get_renderer()
+            label_box = app._layout_health_bbox_in_fig(
+                fig, bottom.xaxis.get_label(), renderer
+            )
+            assert 0 <= label_box.y0 * 8.5 * 72 <= 25, (
+                result,
+                fig.subplotpars.bottom,
+                manager._baseline_bottom,
+            )
+            assert fig.subplotpars.bottom < 0.15
+            assert manager._baseline_bottom == pytest.approx(fig.subplotpars.bottom)
+            if legend is not None:
+                assert legend._loc == original_loc
+                assert legend.get_draggable()
+                assert not getattr(
+                    legend, "_cycle_timeline_bottom_wide_under_xaxis", False
+                )
+    finally:
+        app.plt.close(fig)

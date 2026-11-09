@@ -21,3 +21,27 @@ Scope: authoritative-bottom helper, timeline horizontal-whitespace helper, timel
 Temporary validation snippets and exploratory probe files were removed. The snippet paths above record completed checks and are intentionally absent. Broader suites were omitted because targeted checks directly covered the changed lifecycle, geometry and writer paths. UI/rendering scope exempted Rust expansion and backend parity validation. No version or Git actions were taken.
 
 Suggested commit: `Aligned timeline preview placement, whitespace correction, and export feedback.`
+
+
+## Inside-legend whitespace correction (2026-11-09)
+
+The lower-band health pass treated an inside timeline legend as an outside legend. Its reclaim path could rewrite the configured legend to a wide below-axis anchor. The owning layout manager also included the inside legend in figure-level x-label spacing. Timeline native axis labels now keep automatic axis placement; inside legends are excluded from figure-level lower-band spacing. Missing bottom legends no longer substitute the species legend. Generated tabs reclaim measured x-label/tick whitespace without changing saved profiles or inside legend locations/draggable state. Explicit wide/centered below-axis legend modes retain their reservation policy.
+
+Validation scope: modified blocks in `layout_health_autofix` (role selection, inside-legend exclusion, reclaim eligibility and extent), `PlotLayoutManager.solve` (timeline label/legend routing), their docstrings, and the new parametrized renderer check `test_inside_or_hidden_legend_does_not_reserve_bottom_band`. Syntax was checked with `ast.parse` on extracted patched blocks; owning/new function docstrings were checked. Static commands:
+
+- `ruff check --target-version py312 --ignore F821 .tmp_patch_validation`
+- `ruff format --target-version py312 --check .tmp_patch_validation`
+- `ruff check --target-version py312 --select E9,F401,F811 .tmp_patch_validation`
+- `ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"`
+
+All static checks passed. The initial focused renderer run exposed the manager's additional label feedback; the production manager was corrected before repeating validation. This is UI-only work; Rust expansion/parity checks are exempt. No version or Git actions were taken. Live Tk interaction and the exact user dataset remain unverified.
+
+The native x-label gap repair also now uses `Axis.labelpad` in points. Its previous fractional Y-position adjustment was reset on draw because native axis label Y uses display coordinates, causing repeated margin growth. This additional modified block was included in the same scoped syntax/lint/format/import checks.
+
+The general figure audit incorrectly reported x-label/tick conflicts for empty x-labels on the upper/twinned axes. Those false reports repeatedly padded the actual bottom label. The owning audit now requires visible x-label text before reporting a collision. Its conditional block and docstring were included in scoped validation. The final full timeline run before this last audit correction passed both real file-output cases, both preview-close cases, and the outside-legend reclaim case; final inside/hidden checks were rerun after correcting the audit.
+
+The final integration correction remeasures the native x-label/tick band after collision repairs, then subtracts excess from the current measured subplot margin. Using pre-repair bounds with an already-modified baseline could over-reclaim space and clip the x-label. New remeasurement/baseline blocks passed scoped syntax/lint/format/import checks and whole-entry F821. All three inside/hidden cases passed repeated-solve checks against the final implementation in a retained renderer session before the final clean suite run.
+
+Final clean result: **8 passed in 110.31 seconds** with `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` and `python -m pytest -x -q --tb=short tests/test_cycle_timeline_tab_parity.py` using standard installed Python 3.14. Covered actual SVG-only and PNG/PDF/SVG writes, preview-close transfer with/without element rebuilds, outside-legend reclaim, and repeated solves for upper-right, lower-left and hidden bottom legends. Broader suites were not run because these checks directly cover the affected rendering/lifecycle paths. Temporary snippet cleanup and absence verification completed.
+
+Suggested commit: `Corrected timeline whitespace and preserved inside legend placement.`

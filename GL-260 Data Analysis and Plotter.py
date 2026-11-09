@@ -102731,6 +102731,7 @@ def _layout_health_general_figure_audit(
     Purpose:
         Inspect visible axes, labels, tick labels, legends, and text artists for
         overlaps, clipping, and excessive spacing that specialized checks miss.
+        Empty or hidden x-labels are excluded from label/tick conflict reports.
     Why:
         The Layout Health Wizard must be systematic across main plots, generated
         tabs, previews, and Advanced Speciation timelines instead of relying on a
@@ -102812,7 +102813,14 @@ def _layout_health_general_figure_audit(
             for tick_label in overlapping_xticklabels:
                 if tick_label not in known_labels:
                     known_labels.append(tick_label)
-        if xlabel_bbox is not None and xticks_bbox is not None:
+        # Empty labels on the species subplot and twinned uptake axis have
+        # zero-size extents but cannot collide with ticks. Auditing them would
+        # repeatedly move the real bottom label and inflate its reserved band.
+        if (
+            _layout_health_artist_has_visible_text(xlabel_artist)
+            and xlabel_bbox is not None
+            and xticks_bbox is not None
+        ):
             gap_pts = float((xticks_bbox.y0 - xlabel_bbox.y1) * fig_h_pts)
             if audit["xlabel"] is None and _layout_health_artist_has_visible_text(
                 xlabel_artist
@@ -103411,6 +103419,8 @@ def layout_health_autofix(
         lower label-band overlap, and detached/secondary right-axis spacing, are
         stored as figure-local suggestions, not persisted settings. Generated
         timeline figures also reclaim measured horizontal whitespace locally.
+        Axis-local timeline legends retain their configured location and drag
+        state; only x-labels and ticks determine their lower whitespace band.
     Exceptions:
         Uses best-effort guards around renderer and artist operations.
     """
@@ -103640,7 +103650,8 @@ def layout_health_autofix(
         timeline_bottom_legend = (
             timeline_legends.get("bottom") if timeline_mode else None
         )
-        if timeline_mode and timeline_bottom_legend is not None:
+        if timeline_mode:
+            # The species legend cannot own the lower subplot's label band.
             legend = timeline_bottom_legend
             legend_bbox = _layout_health_bbox_in_fig(fig, legend, renderer)
         timeline_top_legend_bbox = (
@@ -103660,6 +103671,27 @@ def layout_health_autofix(
         timeline_bottom_axis = (
             _layout_health_axis_for_role(fig, "right") if timeline_mode else None
         )
+        # An axis-local legend owns no lower label band. Keep its configured
+        # location and draggable state independent of subplot margin correction.
+        if (
+            timeline_bottom_axis is not None
+            and legend_bbox is not None
+            and not bool(
+                getattr(
+                    timeline_bottom_legend, "_cycle_timeline_bottom_wide_under_xaxis", False
+                )
+            )
+            and not bool(
+                getattr(
+                    timeline_bottom_legend, "_cycle_timeline_bottom_center_below_xlabel", False
+                )
+            )
+        ):
+            bottom_axis_pos = timeline_bottom_axis.get_position()
+            if legend_bbox.y0 >= bottom_axis_pos.y0 and legend_bbox.y1 <= bottom_axis_pos.y1:
+                timeline_bottom_legend = None
+                legend = None
+                legend_bbox = None
         timeline_bottom_ticks_bbox = None
         if (
             timeline_mode
@@ -104664,10 +104696,16 @@ def layout_health_autofix(
                     required_shift = float(min_gap_pts) / fig_h_pts
             required_shift = max(0.002, min(0.05, required_shift))
             try:
-                x_pos, y_pos = xlabel_artist.get_position()
-                xlabel_artist.set_position(
-                    (float(x_pos), float(y_pos) - required_shift)
-                )
+                if (
+                    timeline_bottom_axis is not None
+                    and xlabel_artist is timeline_bottom_axis.xaxis.get_label()
+                ):
+                    # Native x-label Y is managed in display pixels by the Axis;
+                    # use point-based labelpad so the next draw retains the gap.
+                    timeline_bottom_axis.xaxis.labelpad += required_shift * fig_h_pts
+                else:
+                    x_pos, y_pos = xlabel_artist.get_position()
+                    xlabel_artist.set_position((float(x_pos), float(y_pos) - required_shift))
                 adjusted = True
             except Exception:
                 pass
@@ -105238,9 +105276,10 @@ def layout_health_autofix(
                 gap_ready_for_reclaim = gap_pts is not None and math.isfinite(
                     float(gap_pts)
                 )
-                geometry_ready_for_reclaim = legend_bbox is not None and (
-                    (timeline_mode and not timeline_probe_reclaim_applied)
-                    or (gap_ready_for_reclaim and primary_xticks_bbox is not None)
+                geometry_ready_for_reclaim = (timeline_mode and not timeline_probe_reclaim_applied) or (
+                    legend_bbox is not None
+                    and gap_ready_for_reclaim
+                    and primary_xticks_bbox is not None
                 )
                 if geometry_ready_for_reclaim and not authoritative_combined_bottom:
                     # Keep subplot expansion bounded to preserve label/legend safety
@@ -105249,7 +105288,29 @@ def layout_health_autofix(
                         0.0,
                         float(bottom_whitespace_pts) - float(max_bottom_whitespace_pts),
                     )
-                    shrink_bottom_frac = min(0.08, whitespace_excess_pts / fig_h_pts)
+                    if timeline_mode and legend_bbox is None:
+                        # Earlier collision repairs can change both label padding
+                        # and the axes margin. Re-measure that geometry before
+                        # reclaiming space rather than subtracting stale excess.
+                        canvas.draw()
+                        reclaim_renderer = canvas.get_renderer()
+                        reclaim_bounds = [
+                            _layout_health_bbox_in_fig(fig, xlabel, reclaim_renderer),
+                            _layout_health_primary_xticklabels_bbox(fig, plot_id, reclaim_renderer),
+                        ]
+                        reclaim_floors = [float(box.y0) for box in reclaim_bounds if box is not None]
+                        whitespace_excess_pts = (
+                            max(
+                                0.0,
+                                min(reclaim_floors) * fig_h_pts - max_bottom_whitespace_pts,
+                            )
+                            if reclaim_floors
+                            else 0.0
+                        )
+                    # Without an outside timeline legend, the measured x-label
+                    # and ticks alone bound expansion; reclaim their full excess.
+                    reclaim_limit = 1.0 if timeline_mode and legend_bbox is None else 0.08
+                    shrink_bottom_frac = min(reclaim_limit, whitespace_excess_pts / fig_h_pts)
                     if gap_ready_for_reclaim and not timeline_mode:
                         # Gap metrics are optional for timeline whitespace-only
                         # reclaim, but when available they bound the move.
@@ -105287,6 +105348,8 @@ def layout_health_autofix(
                                 baseline_bottom = float(fig.subplotpars.bottom)
                             except Exception:
                                 baseline_bottom = 0.0
+                        if timeline_mode and legend_bbox is None:
+                            baseline_bottom = float(fig.subplotpars.bottom)
                         target_bottom = max(
                             0.02, float(baseline_bottom) - shrink_bottom_frac
                         )
@@ -105891,7 +105954,9 @@ class PlotLayoutManager:
         Side Effects:
             Updates subplot margins and artist anchor/position metadata.
         Exceptions:
-            Uses best-effort guards around draw/bbox operations.
+            Uses best-effort guards around draw/bbox operations. Timeline native
+            axis labels retain their automatic positioning, and inside legends
+            do not reserve a figure-level lower band.
         """
         if not self._axes:
             return
@@ -106003,6 +106068,28 @@ class PlotLayoutManager:
             # x-label belongs to the lower pH/uptake axis.
             xlabel_axis = self._axes[1]
 
+        if getattr(self.fig, "_gl260_plot_id", None) == "fig_cycle_timeline":
+            # Timeline axis labels already follow their own axes. The generic
+            # figure-label solver must not position them relative to an inside
+            # legend or reserve a figure-level legend band for that legend.
+            timeline_axis = _layout_health_axis_for_role(self.fig, "right")
+            if timeline_axis is not None:
+                if xlabel is timeline_axis.xaxis.get_label():
+                    xlabel = None
+                timeline_bbox = self._bbox_in_fig(legend, self._get_renderer(allow_draw))
+                axis_pos = timeline_axis.get_position()
+                if (
+                    timeline_bbox is not None
+                    and timeline_bbox.y0 >= axis_pos.y0
+                    and timeline_bbox.y1 <= axis_pos.y1
+                    and not bool(
+                        getattr(legend, "_cycle_timeline_bottom_wide_under_xaxis", False)
+                    )
+                    and not bool(
+                        getattr(legend, "_cycle_timeline_bottom_center_below_xlabel", False)
+                    )
+                ):
+                    legend = None
         # Iterate over the configured range to apply the per-item logic.
         for _ in range(max_passes):
             self.fig.subplots_adjust(left=left, right=right, bottom=bottom, top=top)
