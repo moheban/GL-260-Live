@@ -5,6 +5,8 @@ import os
 import shutil
 import sys
 import textwrap
+import threading
+import tkinter as tk
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -25,6 +27,64 @@ def load_function(name, namespace, *, method=False):
     code = "from __future__ import annotations\n" + textwrap.dedent(source[start:end])
     exec(compile(code, "<startup-production>", "exec"), namespace)
     return namespace[name]
+
+
+def test_loading_paint_bounds_window_events():
+    """Check a perpetual window queue cannot strand the paint caller.
+
+    Takes no inputs; runs the production helper with widget stubs and asserts
+    its event cap, timer exclusion and guard cleanup, including Tk failure.
+    Mutates only stubs; returns None and raises assertions on regressions.
+    """
+    paint = load_function(
+        "_paint_loading_feedback", {"tk": tk, "threading": threading}, method=True
+    )
+    app = SimpleNamespace()
+    widget = Mock()
+    widget.tk.dooneevent.return_value = 1
+    paint(app, widget)
+    assert widget.tk.dooneevent.call_count == 32
+    flags = widget.tk.dooneevent.call_args.args[0]
+    assert flags == tk._tkinter.WINDOW_EVENTS | tk._tkinter.DONT_WAIT
+    widget.update.assert_not_called()
+    assert app._loading_feedback_paint_active is False
+    widget.tk.dooneevent.side_effect = tk.TclError("destroyed")
+    paint(app, widget)
+    assert app._loading_feedback_paint_active is False
+
+
+def test_loading_paint_preserves_real_tk_timer_queue():
+    """Prove painting returns before recurring timers using a hidden Tk root.
+
+    Takes no inputs; queues a finite self-renewing timer and paints through the
+    production helper. Asserts timers stay queued until the main event pump.
+    Creates/destroys a hidden root; returns None, propagating Tk/assertion errors.
+    """
+    paint = load_function(
+        "_paint_loading_feedback", {"tk": tk, "threading": threading}, method=True
+    )
+    root = tk.Tk()
+    root.withdraw()
+    ticks = []
+
+    def tick():
+        """Append a tick and renew up to 100 timers to expose nested dispatch.
+
+        Takes no inputs and returns None; mutates ticks and schedules Tk work.
+        Scheduling errors propagate to Tk's callback error handler.
+        """
+        ticks.append(1)
+        if len(ticks) < 100:
+            root.after(0, tick)
+
+    try:
+        root.after(0, tick)
+        paint(SimpleNamespace(), root)
+        assert not ticks, "Painting must not dispatch restore/workflow timers."
+        root.update()
+        assert len(ticks) == 100
+    finally:
+        root.destroy()
 
 
 @pytest.mark.parametrize("target", [None, "x86_64-pc-windows-gnu"])

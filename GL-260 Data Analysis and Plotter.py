@@ -130270,17 +130270,18 @@ class UnifiedApp(tk.Tk):
             Present the latest splash or overlay state before a following phase
             can occupy the Tk event loop.
         Why:
-            `update_idletasks()` settles geometry but does not necessarily
-            process the expose event that paints a newly shown progress update.
-            A guard prevents the nested callbacks processed by `update()` from
-            recursively entering another full paint cycle.
+            `update_idletasks()` settles geometry but may leave expose events
+            pending. A full `update()` also dispatches recurring workflow timers
+            and can keep restoration trapped in a nested event loop indefinitely.
+            A bounded window-event pass paints without running those timers.
         Inputs:
             widget: Existing Tk widget that owns the loading feedback surface.
         Outputs:
             None.
         Side Effects:
-            Flushes idle/layout work and processes one Tk event cycle on the
-            main thread. Records a transient re-entrancy guard on the app.
+            Flushes idle/layout work and processes at most 32 window events on
+            the main thread. Records a transient re-entrancy guard on the app;
+            timer, input and worker callbacks remain owned by the main loop.
         Exceptions:
             Missing, destroyed, non-main-thread, or Tk update failures are
             ignored so status feedback never interrupts the owning workflow.
@@ -130297,7 +130298,12 @@ class UnifiedApp(tk.Tk):
         self._loading_feedback_paint_active = True
         try:
             widget.update_idletasks()
-            widget.update()
+            # Only expose/configure events belong to this paint. Dispatching
+            # timers here can prevent the restore caller from ever resuming.
+            event_flags = tk._tkinter.WINDOW_EVENTS | tk._tkinter.DONT_WAIT
+            for _ in range(32):
+                if not widget.tk.dooneevent(event_flags):
+                    break
         except Exception:
             # Best-effort guard; progress repaint must not break the workflow.
             pass
