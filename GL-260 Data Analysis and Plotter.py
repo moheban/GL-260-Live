@@ -1,4 +1,4 @@
-﻿# GL-260 Data Analysis and Plotter
+# GL-260 Data Analysis and Plotter
 # Version: v4.19.0
 # Date: 2026-08-27
 
@@ -168732,7 +168732,7 @@ class UnifiedApp(tk.Tk):
             None.
         Side Effects:
             Updates plot artists, summary text, per-trace marker persistence, and
-            debug logs.
+            debug logs. Stages the transfer payload without running Planning or Analysis.
         Exceptions:
             Best-effort guards suppress UI update failures.
         """
@@ -168881,7 +168881,7 @@ class UnifiedApp(tk.Tk):
             }
         self._cycle_last_transfer_payload = payload
         self._real_cycle_analysis_payload = payload
-        UnifiedApp._queue_live_planning_update(self, payload)
+        # Stage edited cycles locally; only the explicit Send action starts the engine.
 
         self._cycle_ax.clear()
 
@@ -169119,6 +169119,7 @@ class UnifiedApp(tk.Tk):
             None.
         Side Effects:
             Rebuilds cycle artists, updates summary text, and refreshes cycle tabs.
+            Stages the transfer payload without running Planning or Analysis.
         Exceptions:
             Guarded checks return early when required data is unavailable.
         """
@@ -169310,7 +169311,7 @@ class UnifiedApp(tk.Tk):
             "cycle_payload_origin": "real_identified_cycle_analysis",
         }
         self._real_cycle_analysis_payload = self._cycle_last_transfer_payload
-        UnifiedApp._queue_live_planning_update(self, self._real_cycle_analysis_payload)
+        # Keep manual edits staged until the operator sends the completed marker set.
         # Push the summary through the shared callback
 
         cb = globals().get("update_cycle_summary_callback")
@@ -198581,8 +198582,14 @@ class UnifiedApp(tk.Tk):
         return entries, running_total
 
     def _send_cycles_to_speciation_engine(self) -> None:
-        """Perform send cycles to speciation engine.
-        Used to keep the workflow logic localized and testable."""
+        """Send all staged cycles and explicitly start the engine workflows.
+
+        No parameters or return value. Imports the latest Cycle Analysis payload
+        into Analysis, selects Analysis and runs it, then queues a Planning
+        refresh if an accepted plan exists. Invalid or missing cycles leave the
+        workflows unchanged through the import helper's notification handling.
+        This explicit boundary lets operators finish all marker edits first.
+        """
         payload = getattr(self, "_cycle_last_transfer_payload", None)
         success = self._apply_cycle_payload_to_solubility(
             payload=payload,
@@ -198594,6 +198601,7 @@ class UnifiedApp(tk.Tk):
             return
         self._select_sol_workflow_tab("Analysis")
         self._run_analysis_scenario(skip_apply=True, action="run_analysis")
+        UnifiedApp._queue_live_planning_update(self, payload)
 
     def _send_cycles_to_reaction_tracker(self) -> None:
         """Perform send cycles to reaction tracker.
