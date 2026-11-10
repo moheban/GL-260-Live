@@ -196308,7 +196308,7 @@ class UnifiedApp(tk.Tk):
         self._sol_workflow_tile_layouts.append(self._planning_progress_layout)
         _ui_button(
             charge_box,
-            text="Enter guard pH / verified CO2 consumption",
+            text="Enter cycle pH / verified CO2 consumption",
             command=self._prompt_planning_guard_measurement,
         ).grid(row=2, column=0, sticky="w", padx=10, pady=6)
         helper_end_row += 1
@@ -201011,10 +201011,12 @@ class UnifiedApp(tk.Tk):
         self._refresh_sol_workflow_layout()
 
     def _prompt_planning_guard_measurement(self) -> None:
-        """Collect a guard measurement and update the remaining charge guidance.
+        """Collect a measurement after any completed cycle and update guidance.
 
         No inputs/return. Offers solution pH or verified net CO2 mass for all
-        completed cycles. Uses existing continuation and headspace solvers with
+        completed cycles, always through the latest imported completed cycle.
+        Available manually at any cycle, with an automatic guard reminder.
+        Uses existing continuation and headspace solvers with
         native/fallback routing. Cancellation preserves state; invalid values show
         an error. Mass calibration updates only this run's measured payload.
         """
@@ -201024,21 +201026,23 @@ class UnifiedApp(tk.Tk):
         solver = getattr(self, "_live_planning_solver_inputs", None)
         if not rows or solver is None:
             messagebox.showinfo(
-                "Guard checkpoint",
+                "Cycle measurement",
                 "Load real Cycle Analysis cycles and run Planning first.",
             )
             return
         choice = messagebox.askyesnocancel(
-            "Guard checkpoint",
-            "Pause dosing and verify the run.\n\nYes: enter equilibrated solution pH.\n"
-            "No: enter verified net CO2 consumption over all completed cycles.\nCancel: keep current guidance.",
+            f"Measurement after cycle {len(rows)}",
+            f"Enter a measurement after the latest completed cycle ({len(rows)}).\n\n"
+            "Yes: enter equilibrated solution pH.\n"
+            "No: enter verified net CO2 consumption over all completed cycles.\n"
+            "Cancel: keep current guidance.",
         )
         if choice is None:
             return
         try:
             if choice:
                 value = simpledialog.askfloat(
-                    "Guard solution pH",
+                    "Cycle solution pH",
                     f"Equilibrated solution pH after cycle {len(rows)}:",
                     minvalue=0.0001,
                     maxvalue=13.9999,
@@ -201129,7 +201133,8 @@ class UnifiedApp(tk.Tk):
             else:
                 mass = simpledialog.askfloat(
                     "Verified CO2 consumption",
-                    f"Net reactor CO2 uptake over all {len(rows)} completed cycles (g), excluding leaks/vented gas:",
+                    f"Net reactor CO2 uptake over all {len(rows)} completed cycles (g), "
+                    "excluding leaks/vented gas:",
                     minvalue=0.000001,
                 )
                 if mass is None:
@@ -201147,7 +201152,7 @@ class UnifiedApp(tk.Tk):
                 self._planning_guard_continuation = None
                 UnifiedApp._queue_live_planning_update(self, calibrated)
         except (ValueError, TypeError, KeyError) as exc:
-            messagebox.showerror("Guard measurement", str(exc))
+            messagebox.showerror("Cycle measurement", str(exc))
 
     def _render_planning_charge_plan(self, forecast: Any) -> None:
         """Display the completed forecast's cycle charges and guard checkpoint.
