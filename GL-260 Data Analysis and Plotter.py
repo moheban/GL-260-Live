@@ -118676,7 +118676,8 @@ class UnifiedApp(tk.Tk):
             None.
         Side Effects:
             Iterates notebook tab selection, performs idle layout updates, restores
-            Data tab selection, and marks startup warmup completion state.
+            Data tab selection, and marks startup warmup completion state. Budget
+            yields schedule another pass only while unvisited tabs remain.
         Exceptions:
             Missing notebook/widgets short-circuit safely; per-tab failures are ignored.
         """
@@ -118706,7 +118707,9 @@ class UnifiedApp(tk.Tk):
             current_tab = None
 
         # Use visible-tab order so warmup matches current notebook visibility settings.
-        if allow_when_disabled and list(getattr(self, "_startup_pending_warmup_tabs", []) or []):
+        if allow_when_disabled and list(
+            getattr(self, "_startup_pending_warmup_tabs", []) or []
+        ):
             warm_tabs = list(getattr(self, "_startup_pending_warmup_tabs", []) or [])
         else:
             warm_tabs = self._startup_visible_tab_widgets()
@@ -118761,7 +118764,13 @@ class UnifiedApp(tk.Tk):
             except Exception:
                 # Best-effort guard; keep warmup progressing on raise failures.
                 pass
-            if allow_when_disabled and (time.monotonic() - loop_started) >= budget_seconds:
+            # Finish an exhausted queue immediately: yielding after the final tab
+            # would let the next pass repopulate it and repeat warmup indefinitely.
+            if (
+                allow_when_disabled
+                and self._startup_pending_warmup_tabs
+                and (time.monotonic() - loop_started) >= budget_seconds
+            ):
                 try:
                     self._startup_background_warmup_after_id = self.after(
                         60,

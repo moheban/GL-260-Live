@@ -110,3 +110,50 @@ def test_other_install_commands_keep_release_optimization(filename):
                 commands.append(literals)
     assert commands
     assert all("--release" in command for command in commands)
+
+
+@pytest.mark.parametrize("tab_count", [1, 3])
+def test_startup_warmup_finishes_after_slow_final_tab(tab_count):
+    """Prove budget yields consume tabs once and complete even after a slow tab.
+
+    Takes a visible-tab count; executes the production method with a clock that
+    exceeds each chunk budget. Asserts completion, Data selection and no queued
+    continuation. Mutates only UI stubs; assertion failures expose regressions.
+    """
+    ticks = iter(range(100))
+    warmup = load_function(
+        "_run_startup_tab_warmup_under_splash",
+        {
+            "settings": {},
+            "time": SimpleNamespace(monotonic=lambda: next(ticks)),
+            "STARTUP_BACKGROUND_WARMUP_BUDGET_DEFAULT_MS": 150,
+        },
+        method=True,
+    )
+    tabs = [Mock() for _ in range(tab_count)]
+    callbacks = []
+    app = SimpleNamespace(
+        nb=Mock(),
+        tab_data=tabs[0],
+        _startup_tab_warmup_done=False,
+        _startup_visible_tab_widgets=Mock(return_value=tabs),
+        _raise_startup_loading_overlay=Mock(),
+        _startup_background_warmup_budget_ms=lambda: 150,
+        update_idletasks=Mock(),
+        after=lambda delay, callback: callbacks.append(callback),
+    )
+    app._run_startup_tab_warmup_under_splash = lambda **kwargs: warmup(app, **kwargs)
+    warmup(app, allow_when_disabled=True)
+    # Bound the drain so the original infinite rescheduling fails deterministically.
+    for _ in range(tab_count):
+        if not callbacks:
+            break
+        callbacks.pop(0)()
+    assert app._startup_tab_warmup_done
+    assert not callbacks
+    assert not app._startup_pending_warmup_tabs
+    app._startup_visible_tab_widgets.assert_called_once()
+    assert [call.args[0] for call in app.nb.select.call_args_list if call.args] == [
+        *tabs,
+        tabs[0],
+    ]
