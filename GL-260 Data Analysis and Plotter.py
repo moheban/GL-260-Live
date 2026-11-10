@@ -118113,6 +118113,8 @@ class UnifiedApp(tk.Tk):
         Why:
             Splash polling and background warmup can call readiness checks
             frequently; throttling heavy checks prevents avoidable UI stalls.
+            Visibility is part of the cache identity so preference changes cannot
+            reuse readiness results for a different set of expected tabs.
         Inputs:
             required_keys: Optional startup tab keys to validate.
             include_heavy_checks: True when heavy Solubility checks are required.
@@ -118127,8 +118129,10 @@ class UnifiedApp(tk.Tk):
         required_tab_keys = tuple(required_keys or STARTUP_REQUIRED_TAB_KEYS)
         if not required_tab_keys:
             required_tab_keys = STARTUP_INTERACTIVE_TAB_KEYS
-        cache_key = tuple(required_tab_keys) + (
-            ("heavy",) if include_heavy_checks else ("light",)
+        cache_key = (
+            tuple(required_tab_keys)
+            + (("heavy",) if include_heavy_checks else ("light",))
+            + tuple(self._tab_is_visible(key) for key in required_tab_keys)
         )
         now = float(time.monotonic())
         cache_map = getattr(self, "_startup_readiness_signature_cache", {})
@@ -118149,8 +118153,8 @@ class UnifiedApp(tk.Tk):
             required_keys=required_tab_keys,
             include_heavy_checks=include_heavy_checks,
         )
-        readiness_reason = "" if ready else str(
-            getattr(self, "_startup_tab_readiness_reason", "") or ""
+        readiness_reason = (
+            "" if ready else str(getattr(self, "_startup_tab_readiness_reason", "") or "")
         )
         self._startup_readiness_signature_cache[cache_key] = (
             bool(ready),
@@ -118194,10 +118198,11 @@ class UnifiedApp(tk.Tk):
             Validate startup tab readiness for either interactive-first or full
             startup modes without relying on tab-cycling side effects.
         Why:
-            Interactive-first startup should unblock users on Data/Columns/Plot
-            while heavy tabs can finish warming in the background.
+            Startup must validate every requested visible tab without waiting for
+            optional tabs deliberately detached by the user's preferences.
         Inputs:
-            required_keys: Optional tab-key subset to validate.
+            required_keys: Optional tab-key subset to validate; intentionally
+                hidden tabs are excluded using the notebook visibility policy.
             include_heavy_checks: When True, include heavy Solubility timeline
                 widget readiness checks.
         Outputs:
@@ -118210,6 +118215,12 @@ class UnifiedApp(tk.Tk):
         required_tab_keys = tuple(required_keys or STARTUP_REQUIRED_TAB_KEYS)
         if not required_tab_keys:
             required_tab_keys = STARTUP_INTERACTIVE_TAB_KEYS
+
+        # Use the same policy as notebook attachment; a deliberately hidden tab
+        # cannot become ready through repeated warmup selections.
+        required_tab_keys = tuple(
+            key for key in required_tab_keys if self._tab_is_visible(key)
+        )
 
         if not bool(getattr(self, "_startup_ui_built", False)):
             return self._set_startup_tab_readiness_failure("main interface not ready")
@@ -118266,9 +118277,7 @@ class UnifiedApp(tk.Tk):
             and str(cycle_tab) in notebook_tabs
         ):
             if not bool(getattr(self, "_cycle_ui_built", False)):
-                return self._set_startup_tab_readiness_failure(
-                    "cycle tab build pending"
-                )
+                return self._set_startup_tab_readiness_failure("cycle tab build pending")
             cycle_canvas = getattr(self, "_cycle_canvas", None)
             if cycle_canvas is None:
                 return self._set_startup_tab_readiness_failure(

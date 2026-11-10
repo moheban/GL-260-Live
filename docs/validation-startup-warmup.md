@@ -30,3 +30,29 @@ This is UI scheduling work; Rust-core expansion and build checks are exempt.
 Versions and Git state were not changed.
 
 Suggested commit message: Fixed startup tab warmup looping after budget exhaustion.
+
+## Hidden optional tabs: follow-up correction
+
+The reported screenshots identified a separate blocker: Reaction Dashboard was
+intentionally disabled in preferences (`show_reaction_dashboard_tab: false`), but
+the startup gate unconditionally required its notebook attachment. Warmup could
+therefore finish and immediately be rejected by readiness, restarting on the next
+poll. Readiness now uses the existing `_tab_is_visible` policy shared with
+notebook reconstruction. The cache identity includes visibility so preference
+changes cannot reuse a readiness result for a different expected set of tabs.
+No preferences are rewritten and enabled-but-missing tabs still fail closed.
+
+The new parametrized test executes production readiness, visibility, cache and
+startup poll methods with UI stubs for both Reaction Dashboard and Advanced
+Speciation. It checks hidden-tab success, enabled-but-detached failure, cache
+invalidation in both directions, attachment recovery, final Data-tab handoff and
+splash removal scheduling. The same pytest command above passed all 10 tests.
+
+Scoped syntax/docstring, lint, format and import checks used the commands above
+with snippets containing only `_startup_visible_tabs_ready_for_interaction`,
+`_startup_visible_tabs_ready_for_interaction_cached` and the new test
+`test_startup_readiness_respects_hidden_optional_tab`. Whole-entry F821 passed.
+Temporary snippets were removed. Full live Tk startup remains unverified;
+Rust is exempt because this change only affects UI readiness policy.
+
+Suggested commit message: Fixed startup readiness blocking on hidden optional tabs.

@@ -157,3 +157,82 @@ def test_startup_warmup_finishes_after_slow_final_tab(tab_count):
         *tabs,
         tabs[0],
     ]
+
+
+@pytest.mark.parametrize("optional", ["reaction_dashboard", "solubility_new"])
+def test_startup_readiness_respects_hidden_optional_tab(optional):
+    """Check hidden-tab readiness and cache invalidation through real methods.
+
+    Takes an optional tab key; changes its visibility and attachment in UI stubs.
+    Asserts hidden tabs permit readiness, visible missing tabs block, and newly
+    attached tabs recover after a forced probe. Returns None; assertions propagate.
+    """
+    namespace = {
+        "time": SimpleNamespace(monotonic=lambda: 1.0),
+        "Mapping": dict,
+        "STARTUP_REQUIRED_TAB_KEYS": ("data", optional),
+        "STARTUP_INTERACTIVE_TAB_KEYS": ("data",),
+        "STARTUP_HEAVY_CHECK_THROTTLE_MS": 280,
+    }
+    methods = {}
+    for name in (
+        "_startup_visible_tabs_ready_for_interaction",
+        "_startup_visible_tabs_ready_for_interaction_cached",
+        "_set_startup_tab_readiness_failure",
+        "_tab_is_visible",
+    ):
+        methods[name] = load_function(name, namespace, method=True)
+    data = Mock()
+    data.__str__ = Mock(return_value="data")
+    extra = Mock()
+    extra.__str__ = Mock(return_value=optional)
+    app = SimpleNamespace(
+        _startup_ui_built=True,
+        _reaction_dashboard_tab_visible=False,
+        _solubility_new_tab_visible=False,
+        _startup_readiness_signature_cache={},
+        nb=Mock(),
+        _tab_frame_for_key=lambda key: data if key == "data" else extra,
+        _tab_label_for_key=lambda key: key,
+        update_idletasks=Mock(),
+    )
+    for name, method in methods.items():
+        setattr(app, name, method.__get__(app))
+    app.nb.tabs.return_value = ("data",)
+    ready = app._startup_visible_tabs_ready_for_interaction_cached
+    assert ready(include_heavy_checks=False)
+    assert ready(include_heavy_checks=True)
+    setattr(app, f"_{optional}_tab_visible", True)
+    assert not ready(include_heavy_checks=True)
+    assert app._startup_tab_readiness_reason == f"{optional} tab not attached"
+    setattr(app, f"_{optional}_tab_visible", False)
+    assert ready(include_heavy_checks=True)
+    setattr(app, f"_{optional}_tab_visible", True)
+    app.nb.tabs.return_value = ("data", optional)
+    # Heavy widget validation is independent of the optional attachment policy.
+    assert ready(include_heavy_checks=False, force_heavy_check=True)
+    setattr(app, f"_{optional}_tab_visible", False)
+    poll = load_function("_poll_startup_loading_completion", namespace, method=True)
+    app._startup_loading_overlay = Mock()
+    app._startup_restore_state = "success"
+    app._startup_restore_post_refresh_done = True
+    app._startup_rust_preflight_completed = True
+    app._startup_interactive_first_enabled = lambda: True
+    app._startup_tab_warmup_done = False
+    app._run_startup_tab_warmup_under_splash = lambda **kwargs: setattr(
+        app, "_startup_tab_warmup_done", True
+    )
+    for name in (
+        "_cleanup_stale_startup_loading_overlays",
+        "_raise_startup_loading_overlay",
+        "_update_startup_loading_splash_progress",
+        "_finalize_startup_to_data_tab",
+        "_clear_startup_loading_splash",
+    ):
+        setattr(app, name, Mock())
+    namespace["settings"] = {}
+    poll(app)
+    app._finalize_startup_to_data_tab.assert_called_once()
+    app._startup_loading_overlay.after.assert_called_once_with(
+        60, app._clear_startup_loading_splash
+    )
