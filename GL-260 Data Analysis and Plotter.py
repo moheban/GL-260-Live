@@ -150952,7 +150952,61 @@ class UnifiedApp(tk.Tk):
         for workflow in ("Planning", "Analysis", "Reprocessing"):
             keys = self._workflow_model_setting_keys(workflow)
             captured.update(zip(keys, (spec, ph, linked), strict=True))
+        captured["planning_workspace"] = UnifiedApp._collect_planning_workspace(self)
         return captured
+
+    def _collect_planning_workspace(self) -> dict[str, Any]:
+        """Capture the accepted Planning output without rerunning chemistry.
+
+        No inputs; returns JSON-safe payload/result and live continuation state.
+        Reads runtime caches only and performs no I/O. Missing startup caches
+        produce empty entries; unsupported values use the settings sanitizer.
+        """
+        return UnifiedApp._sanitize_value_for_settings(
+            self,
+            {
+                "payload": getattr(self, "_sol_cycle_payloads", {}).get("Planning"),
+                "results": getattr(self, "_sol_cycle_results_map", {}).get("Planning"),
+                "form": getattr(self, "_live_planning_form", None),
+                "continuation": getattr(self, "_planning_guard_continuation", None),
+                "forecast": (
+                    getattr(self, "_sol_cycle_payloads", {}).get("Planning") or {}
+                ).get("carbonate_forecast"),
+            },
+        )
+
+    def _persist_planning_workspace(self) -> None:
+        """Save accepted Planning state to its active batch after completion.
+
+        No inputs or return value. Writes only batch inputs and Planning state,
+        preserving saved workbook metadata and other batches. Restore transitions
+        and unsaved profiles are no-ops; persistence errors are logged so a
+        successful calculation remains usable if disk storage fails.
+        """
+        if (
+            getattr(self, "_batch_transition", False)
+            or getattr(self, "_profile_restore_pending", None)
+            or getattr(self, "_analysis_profile_restore_target_name", "")
+        ):
+            return
+        try:
+            _name, path = self._resolve_current_workspace_profile(
+                normalize=True, persist=False
+            )
+            if path is None or not path.exists():
+                return
+            document, error = self._read_profile_document_silent(path)
+            if error or not isinstance(document, dict):
+                return
+            document = self._batch_document(document)
+            payload = document["batches"][document["active_batch"]]["payload"]
+            payload["batch_analysis_state"] = UnifiedApp._batch_collect_analysis_state(self)
+            document["payload"] = payload
+            document["updated_at"] = self._profile_timestamp()
+            if not self._write_profile_document(path, document, show_errors=False):
+                logging.getLogger(__name__).warning("Could not save batch Planning state")
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Could not save batch Planning: %s", exc)
 
     def _batch_apply_analysis_state(self, state: dict[str, Any]) -> None:
         """Restore batch inputs and replay memory through registered bindings.
@@ -150980,6 +151034,8 @@ class UnifiedApp(tk.Tk):
             ):
                 settings_ref.pop(key)
         for key, value in state.items():
+            if key == "planning_workspace":
+                continue
             if key == "solubility_inputs":
                 container = settings_ref.setdefault(key, {})
                 container.clear()
@@ -151028,6 +151084,26 @@ class UnifiedApp(tk.Tk):
         if callable(restore_rows):
             restore_rows()
         self._sol_last_form_data = None
+        # Workspace reset precedes this restore, so legacy batches stay empty.
+        planning = state.get("planning_workspace")
+        if isinstance(planning, dict) and isinstance(planning.get("results"), dict):
+            self._sol_cycle_payloads["Planning"] = copy.deepcopy(planning.get("payload"))
+            self._sol_cycle_results_map["Planning"] = copy.deepcopy(planning["results"])
+            self._live_planning_form = copy.deepcopy(planning.get("form"))
+            # Reconstruct the typed input object; JSON cannot preserve dataclasses.
+            if self._live_planning_form:
+                self._live_planning_solver_inputs = self._prepare_solver_inputs(
+                    self._live_planning_form
+                )
+            self._planning_guard_continuation = copy.deepcopy(planning.get("continuation"))
+            self._planning_latest_forecast = copy.deepcopy(planning.get("forecast"))
+            workflow = self._current_solubility_workflow()
+            if workflow == "Planning":
+                self._sol_cycle_payload = self._sol_cycle_payloads["Planning"]
+                self._sol_cycle_results = self._sol_cycle_results_map["Planning"]
+                self._update_cycle_solubility_widgets(
+                    self._sol_cycle_results, workflow_key="Planning"
+                )
 
     def _remember_batch_model_selection(self, form_data: Mapping[str, Any]) -> None:
         """Persist the accepted run's model choice in the active profile/batch.
@@ -181444,6 +181520,10 @@ class UnifiedApp(tk.Tk):
         """
         self._cycle_state_for(workflow_key)
         self._sol_cycle_payloads[workflow_key] = payload
+        if workflow_key == "Planning" and isinstance(
+            self._sol_cycle_results_map.get("Planning"), Mapping
+        ):
+            UnifiedApp._persist_planning_workspace(self)
         if self._current_solubility_workflow() == workflow_key:
             self._sol_cycle_payload = payload
         if workflow_key == "Analysis":

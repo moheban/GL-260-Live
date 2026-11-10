@@ -1983,3 +1983,8 @@ After any completed cycle, use **Enter cycle pH / verified CO2 consumption** in 
 Endpoint-pH fields share one value across workflows and the Reaction Dashboard. Measured pH inputs, initial guesses and speciation-plot pH remain distinct because they describe different quantities. Literal `{Batch}` in plot/title templates expands to the active batch name when rendered or exported; templates remain editable.
 
 Workflow tiles reflow using their actual minimum widths. Wide controls remain reachable through horizontal scrolling on narrower windows; the notebook height follows the reflowed content. Inputs excluded by the selected model, inactive carbonate controls, manual temperature when a mapped trace is selected, and overridden pressure controls are disabled while retaining their values.
+
+
+### Planning results in Batch sub-profiles
+
+A completed Planning scenario is saved automatically to the active Batch in an existing saved profile. Saving the profile also includes the accepted Planning output and live continuation state. Reopening that Batch restores its saved Planning timeline and charge-plan output without rerunning the scenario. Each Batch retains its own plan. Profiles saved before this support was added need one successful Planning run to populate the saved output. Changing assumptions requires a new Planning run to update the accepted plan.

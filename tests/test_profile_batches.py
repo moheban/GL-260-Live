@@ -334,3 +334,51 @@ def test_batch_controls_build_with_real_tk(batch_app, app):
         assert tuple(root._batch_combo["values"]) == ("Batch 1",)
     finally:
         root.destroy()
+
+
+def test_planning_output_persists_and_restores(batch_app, app):
+    """Round-trip accepted Planning output through disk and production restore.
+
+    Uses isolated fixtures; verifies batch ownership, cached output rendering,
+    and typed solver reconstruction without invoking chemistry. Temporary JSON
+    writes are confined to the fixture directory; assertions propagate failures.
+    """
+    h = batch_app
+    h._batch_save()
+    document = json.loads(h.path.read_text(encoding="utf-8"))
+    document["batches"]["Other"] = {"payload": {"untouched": True}}
+    h.path.write_text(json.dumps(document), encoding="utf-8")
+    h._settings_dict = lambda: {}
+    h._sanitize_value_for_settings = (
+        app.UnifiedApp._sanitize_value_for_settings.__get__(h)
+    )
+    h._resolve_workflow_model_keys = lambda workflow: ("ideal", "ideal", True)
+    h._workflow_model_setting_keys = lambda workflow: (
+        f"sol_{workflow.lower()}_spec_model_key",
+        f"sol_{workflow.lower()}_ph_model_key",
+        f"sol_{workflow.lower()}_use_same_model",
+    )
+    h._sol_cycle_payloads = {"Planning": {"carbonate_forecast": {"status": "ready"}}}
+    h._sol_cycle_results_map = {"Planning": {"rows": [[1, 2.5]]}}
+    h._live_planning_form = {"workflow_key": "Planning", "water_mass_g": 2500}
+    app.UnifiedApp._persist_planning_workspace(h)
+    document = json.loads(h.path.read_text(encoding="utf-8"))
+    assert document["batches"]["Other"]["payload"] == {"untouched": True}
+    state = document["batches"]["Batch 1"]["payload"]["batch_analysis_state"]
+    assert state["planning_workspace"]["results"] == {"rows": [[1, 2.5]]}
+    h._sol_cycle_payloads = {}
+    h._sol_cycle_results_map = {}
+    h._current_solubility_workflow = lambda: "Planning"
+    typed_solver = object()
+    h._prepare_solver_inputs = lambda form: typed_solver
+    rendered = []
+    h._update_cycle_solubility_widgets = lambda result, **kw: rendered.append(result)
+    app.UnifiedApp._batch_apply_analysis_state(h, state)
+    assert h._sol_cycle_results == {"rows": [[1, 2.5]]}
+    assert h._live_planning_solver_inputs is typed_solver
+    assert h._planning_latest_forecast == {"status": "ready"}
+    assert rendered == [h._sol_cycle_results]
+    h._batch_transition = True
+    before = h.path.read_bytes()
+    app.UnifiedApp._persist_planning_workspace(h)
+    assert h.path.read_bytes() == before
