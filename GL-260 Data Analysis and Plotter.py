@@ -154001,11 +154001,12 @@ class UnifiedApp(tk.Tk):
         if pending is not None:
             self.after_cancel(pending)
         self._live_planning_after = None
-        layout = getattr(self, "_planning_progress_layout", None)
-        if layout:
-            for child in layout["host"].winfo_children():
-                child.destroy()
-            layout["cards"].clear()
+        for name in ("_planning_progress_layout", "_analysis_progress_layout"):
+            layout = getattr(self, name, None)
+            if layout:
+                for child in layout["host"].winfo_children():
+                    child.destroy()
+                layout["cards"].clear()
         runner = getattr(self, "_task_runner", None)
         if runner is not None:
             # Queued callbacks from the outgoing run cannot repopulate clean state.
@@ -196714,7 +196715,8 @@ class UnifiedApp(tk.Tk):
             "With Carbonate Mode on, this list sets each cycle's maximum pressure. "
             "Run Planning to apply changes; the result below confirms pressures used. "
             "Blank uses constant pressure. Clear manual CO2 dosing to use the list. "
-            "Listed charges draw down to 0 PSIg; pressure drop per cycle is ignored.",
+            "Listed charges use the latest measured trough, or 0 PSIg for a fresh run; "
+            "pressure drop per cycle is ignored.",
             style="Sol.Help.TLabel",
             wraplength=700,
             justify="left",
@@ -196868,6 +196870,31 @@ class UnifiedApp(tk.Tk):
         analysis_tab.grid_columnconfigure(0, weight=1)
         workflow_nb.add(analysis_tab, text="Analysis")
         workflow_tabs["Analysis"] = analysis_tab
+        analysis_charge_box = ttk.LabelFrame(
+            analysis_tab, text="Shared dose and cycle progress"
+        )
+        analysis_charge_box.grid(row=0, column=0, columnspan=2, sticky="ew", padx=8, pady=6)
+        analysis_charge_box.grid_columnconfigure(0, weight=1)
+        ttk.Label(
+            analysis_charge_box,
+            textvariable=self._planning_charge_plan_var,
+            justify="left",
+            wraplength=850,
+        ).grid(row=0, column=0, sticky="ew", padx=10, pady=8)
+        analysis_progress = ttk.Frame(analysis_charge_box)
+        analysis_progress.grid(row=1, column=0, sticky="ew", padx=6, pady=6)
+        self._analysis_progress_layout = {
+            "workflow_key": "Analysis",
+            "host": analysis_progress,
+            "cards": [],
+            "wrap_widgets": [],
+        }
+        self._sol_workflow_tile_layouts.append(self._analysis_progress_layout)
+        _ui_button(
+            analysis_charge_box,
+            text="Enter cycle pH / verified CO2 consumption",
+            command=self._prompt_planning_guard_measurement,
+        ).grid(row=2, column=0, sticky="w", padx=10, pady=6)
         analysis_input_layout = _new_workflow_tile_layout(
             "Analysis",
             analysis_tab,
@@ -201139,6 +201166,9 @@ class UnifiedApp(tk.Tk):
         self._apply_analysis_forensic_summary(
             forensic_summary if isinstance(forensic_summary, Mapping) else {}
         )
+        UnifiedApp._publish_analysis_charge_progress(
+            self, result_map.get("analysis_charge_recommendation")
+        )
         dashboard_payload = result_map.get("analysis_dashboard")
         return dict(dashboard_payload) if isinstance(dashboard_payload, Mapping) else None
 
@@ -201219,17 +201249,12 @@ class UnifiedApp(tk.Tk):
         """Render completed green checks and remaining pressure recommendations.
 
         Inputs are the completed forecast and measured rows; returns None.
-        Replaces progress widgets using responsive tile geometry. Recommendations
+        Replaces both tabs' progress widgets using responsive tile geometry.
+        Recorded/verified and planned doses share the same row source.
+        Recommendations
         from a measured-pH continuation supersede model-only future charges.
         Missing UI is a safe no-op; no chemistry or settings are changed.
         """
-        layout = getattr(self, "_planning_progress_layout", None)
-        if not layout:
-            return
-        host = layout["host"]
-        for child in host.winfo_children():
-            child.destroy()
-        layout["cards"].clear()
         plan = forecast.get("operator_dosing_plan") or {}
         charges = list(plan.get("full_cycle_schedule") or [])
         if (_safe_float(plan.get("max_final_partial_co2_g")) or 0) > 1e-9:
@@ -201238,6 +201263,7 @@ class UnifiedApp(tk.Tk):
                     cycle_id=int(plan.get("full_cycles_before_guard") or 0) + 1,
                     charge_pressure_psig=plan.get("final_partial_charge_pressure_psig"),
                     trough_pressure_psig=plan.get("final_partial_trough_pressure_psig"),
+                    co2_g=plan.get("max_final_partial_co2_g"),
                 )
             )
         continuation = getattr(self, "_planning_guard_continuation", None)
@@ -201249,6 +201275,7 @@ class UnifiedApp(tk.Tk):
                         cycle_id=len(measured) + index + 1,
                         charge_pressure_psig=continuation["full_charge_psig"],
                         trough_pressure_psig=continuation["trough_psig"],
+                        co2_g=continuation["full_cycle_co2_g"],
                     )
                 )
             if continuation.get("partial_charge_psig") is not None:
@@ -201257,6 +201284,7 @@ class UnifiedApp(tk.Tk):
                         cycle_id=len(measured) + len(charges) + 1,
                         charge_pressure_psig=continuation["partial_charge_psig"],
                         trough_pressure_psig=continuation["trough_psig"],
+                        co2_g=continuation["partial_cycle_co2_g"],
                     )
                 )
         rows = [
@@ -201265,10 +201293,129 @@ class UnifiedApp(tk.Tk):
                 charge_pressure_psig=row.get("peak_pressure_psi"),
                 trough_pressure_psig=row.get("trough_pressure_psi"),
                 completed=True,
+                co2_g=(
+                    _safe_float(row.get("selected_mass_g"))
+                    if row.get("selected_moles") is None
+                    else float(row["selected_moles"])
+                    * _co2_gas_molar_mass(
+                        getattr(self, "_real_cycle_analysis_payload", None) or {}
+                    )
+                ),
             )
             for index, row in enumerate(measured)
         ]
         rows.extend(row for row in charges if int(row.get("cycle_id") or 0) > len(measured))
+        for name in ("_planning_progress_layout", "_analysis_progress_layout"):
+            layout = getattr(self, name, None)
+            if layout:
+                UnifiedApp._render_shared_progress_rows(self, layout, rows)
+        self._refresh_sol_workflow_layout()
+
+    def _publish_analysis_charge_progress(self, recommendation) -> None:
+        """Publish accepted Analysis dosing to both tabs without repeating chemistry.
+
+        Input is the worker's continuation mapping (PSIg and grams), or None.
+        Returns None. Updates the shared forecast, continuation and progress
+        widgets using current measured rows. Invalid/unavailable results are a
+        safe no-op; widget errors propagate. Does not alter historical cycles.
+        """
+        payload = getattr(self, "_real_cycle_analysis_payload", None) or {}
+        measured = payload.get("cycle_transfer") or []
+        if (
+            not measured
+            or not isinstance(recommendation, Mapping)
+            or recommendation.get("remaining_co2_g") is None
+        ):
+            return
+        continuation = dict(recommendation)
+        self._planning_guard_continuation = continuation
+        forecast = copy.deepcopy(getattr(self, "_planning_latest_forecast", None) or {})
+        schedule = [
+            dict(
+                cycle_id=index + 1,
+                charge_pressure_psig=row["peak_pressure_psi"],
+                trough_pressure_psig=row["trough_pressure_psi"],
+                completed=True,
+            )
+            for index, row in enumerate(measured)
+        ]
+        for index in range(continuation["full_cycles"]):
+            schedule.append(
+                dict(
+                    cycle_id=len(measured) + index + 1,
+                    charge_pressure_psig=continuation["full_charge_psig"],
+                    trough_pressure_psig=continuation["trough_psig"],
+                    co2_g=continuation["full_cycle_co2_g"],
+                )
+            )
+        forecast["operator_dosing_plan"] = dict(
+            full_cycle_schedule=schedule,
+            full_cycles_before_guard=len(schedule),
+            max_final_partial_co2_g=continuation["partial_cycle_co2_g"],
+            final_partial_charge_pressure_psig=continuation["partial_charge_psig"],
+            final_partial_trough_pressure_psig=continuation["trough_psig"],
+        )
+        consumed_g = math.fsum(
+            float(row.get("selected_moles") or 0) for row in measured
+        ) * _co2_gas_molar_mass(payload)
+        full_dose = continuation["full_cycle_co2_g"]
+        fraction = continuation["partial_cycle_co2_g"] / full_dose if full_dose else 0.0
+        total_g = consumed_g + continuation["remaining_co2_g"]
+        forecast.update(
+            estimated_total_co2_g=total_g,
+            remaining_co2_g=continuation["remaining_co2_g"],
+            estimated_cycles=len(schedule) + fraction,
+            dose_basis=continuation.get("dose_basis"),
+        )
+        forecast["target_endpoint"] = dict(co2_g=total_g, cycle=len(schedule) + fraction)
+        self._planning_latest_forecast = forecast
+        for name in ("_sol_cycle_payloads", "_sol_cycle_results_map"):
+            planning = (getattr(self, name, None) or {}).get("Planning")
+            if isinstance(planning, dict):
+                planning["carbonate_forecast"] = copy.deepcopy(forecast)
+        variable = getattr(self, "_planning_charge_plan_var", None)
+        if variable is not None:
+            variable.set(continuation["message"])
+        UnifiedApp._render_planning_progress_cards(self, forecast, measured)
+
+    def _render_shared_progress_rows(self, layout, rows) -> None:
+        """Replace one tab's widgets from the shared cycle/dose rows.
+
+        Inputs are a tile layout mapping and measured/projected row mappings
+        with gauge pressures and optional CO2 grams. Returns None. Mutates only
+        widgets and the layout card list; no chemistry or persistence. Tk errors
+        propagate to the caller instead of silently leaving stale cards.
+        """
+        host = layout["host"]
+        for child in host.winfo_children():
+            child.destroy()
+        layout["cards"].clear()
+        summary = ttk.LabelFrame(host, text="Dose progress")
+        recorded = math.fsum(
+            float(row.get("co2_g") or 0) for row in rows if row.get("completed")
+        )
+        planned = math.fsum(
+            float(row.get("co2_g") or 0) for row in rows if not row.get("completed")
+        )
+        ttk.Label(summary, text=f"Recorded CO2: {recorded:.3f} g").grid(
+            row=0, column=0, padx=10, pady=4
+        )
+        ttk.Label(summary, text=f"Remaining planned CO2: {planned:.3f} g").grid(
+            row=1, column=0, padx=10, pady=4
+        )
+        calibration = (getattr(self, "_real_cycle_analysis_payload", None) or {}).get(
+            "replay_mass_calibration"
+        ) or {}
+        verified = _safe_float(calibration.get("measured_mass_g"))
+        if verified is not None:
+            ttk.Label(
+                summary,
+                text=(
+                    f"Verified CO2: {verified:.3f} g over "
+                    f"{calibration.get('cycle_count')} cycles"
+                ),
+            ).grid(row=2, column=0, padx=10, pady=4)
+        layout["cards"].append(summary)
         for row in rows:
             card = ttk.LabelFrame(host, text=f"Cycle {row['cycle_id']}")
             done = row.get("completed", False)
@@ -201291,8 +201438,12 @@ class UnifiedApp(tk.Tk):
                 if low is not None
                 else "Draw down: unavailable",
             ).grid(row=2, column=0, padx=10, pady=4)
+            dose = _safe_float(row.get("co2_g"))
+            if dose is not None:
+                ttk.Label(
+                    card, text=f"{'Recorded' if done else 'Planned'} CO2: {dose:.3f} g"
+                ).grid(row=3, column=0, padx=10, pady=4)
             layout["cards"].append(card)
-        self._refresh_sol_workflow_layout()
 
     def _prompt_planning_guard_measurement(self) -> None:
         """Collect a measurement after any completed cycle and update guidance.
@@ -201350,6 +201501,25 @@ class UnifiedApp(tk.Tk):
                     payload, form, dict(cycle_index=len(rows), measured_ph=value)
                 )
                 self._planning_guard_continuation = continuation
+                # Persist the observation in Analysis's owning anchor editor so
+                # its next solve consumes the same measurement as Planning.
+                editor_rows = getattr(self, "_analysis_anchor_editor_row_widgets", [])
+                existing = next(
+                    (
+                        row
+                        for row in editor_rows
+                        if str(row["cycle_var"].get()).strip() == str(len(rows))
+                    ),
+                    None,
+                )
+                if existing is not None:
+                    existing["ph_var"].set(str(value))
+                elif getattr(self, "_analysis_anchor_editor_rows_host", None) is not None:
+                    self._analysis_anchor_editor_add_row(
+                        cycle_value=str(len(rows)),
+                        measured_ph_value=str(value),
+                        source="cycle_measurement",
+                    )
                 forecast = copy.deepcopy(
                     getattr(self, "_planning_latest_forecast", None) or {}
                 )
@@ -201435,14 +201605,20 @@ class UnifiedApp(tk.Tk):
 
                 self._planning_guard_continuation = None
                 UnifiedApp._queue_live_planning_update(self, calibrated)
+            rerun_analysis = getattr(self, "_run_cycle_solubility_simulation", None)
+            if callable(rerun_analysis):
+                # Both entry points update the owning Analysis solve, not just
+                # its labels; the accepted result republishes shared guidance.
+                rerun_analysis(payload=self._real_cycle_analysis_payload, workflow_key="Analysis")
         except (ValueError, TypeError, KeyError) as exc:
             messagebox.showerror("Cycle measurement", str(exc))
 
     def _render_planning_charge_plan(self, forecast: Any) -> None:
         """Display the completed forecast's cycle charges and guard checkpoint.
 
-        Takes a forecast mapping or None and returns None. Updates only the plan
-        StringVar, keeping the worker's pressure/mass calculations authoritative.
+        Takes a forecast mapping or None and returns None. Updates shared plan
+        text, forecast state and both tabs' progress widgets, retaining accepted
+        Analysis/measurement continuations as the authoritative worker result.
         Missing results show a waiting state; absent pressure values are explicit.
         No chemistry is recomputed and no measurement precision is inferred.
         """
@@ -201511,8 +201687,14 @@ class UnifiedApp(tk.Tk):
             f"Progress: {len(measured)} measured cycles completed; remaining charges shown below.",
         )
         self._planning_latest_forecast = copy.deepcopy(forecast)
-        variable.set("\n".join(lines))
-        UnifiedApp._render_planning_progress_cards(self, forecast, measured)
+        continuation = getattr(self, "_planning_guard_continuation", None)
+        if continuation and measured:
+            # A later Planning paint must retain the accepted measured/Analysis
+            # recommendation rather than restore its older model-only text.
+            UnifiedApp._publish_analysis_charge_progress(self, continuation)
+        else:
+            variable.set("\n".join(lines))
+            UnifiedApp._render_planning_progress_cards(self, forecast, measured)
         if guard_cycle is not None and len(measured) >= math.ceil(guard_cycle):
             signature = (len(measured), str(measured[-1])) if measured else None
             if signature != getattr(self, "_planning_guard_prompt_signature", None):
@@ -219647,8 +219829,9 @@ class UnifiedApp(tk.Tk):
             Planning, plots, exports, and Analysis reference overlays must share
             one chemistry-owned cycle sequence and dose provenance. Carbonate
             targets are solved within the final charge before updating the ledger.
-            Listed pressures consume the full gauge charge to 0 PSIg independently
-            of the fixed high-pressure and pressure-drop controls. Compatible
+            Listed pressures draw down to the latest measured trough when completed
+            cycles exist, otherwise to 0 PSIg, independently of fixed controls.
+            Accepted measured uptake remains authoritative for completed cycles. Compatible
             measured cycle temperatures inform gas inventory independently of
             pH calibration, preserving observed reaction heating.
         Inputs:
@@ -219820,6 +220003,12 @@ class UnifiedApp(tk.Tk):
             planning_context["headspace_volume_l"] = measured_headspace
             form_data["planning_headspace_volume_l"] = measured_headspace
         completed_cycles = form_data.get("planning_completed_cycles") or []
+        # A live run retains its measured residual gas inventory. Fresh scenarios
+        # keep the documented zero-gauge trough for user-supplied pressure lists.
+        future_trough_psig = (
+            float(completed_cycles[-1]["trough_pressure_psi"]) if completed_cycles else 0.0
+        )
+        subatmospheric = {"allow_subatmospheric": True} if future_trough_psig < 0 else {}
         form_data["ph_response_points"] = list(planning_context["ph_response_points"])
         learned_temperatures = []
         temperature_basis = "configured Planning temperature"
@@ -219870,9 +220059,10 @@ class UnifiedApp(tk.Tk):
             # the shared inventory for endpoint inversion without fixed-dose inputs.
             pressure_inventory = _carbonate_pressure_drop_inventory_core(
                 high_psig=pressure_schedule[0],
-                delta_psig=pressure_schedule[0],
+                delta_psig=pressure_schedule[0] - future_trough_psig,
                 headspace_volume_l=float(headspace_volume_l),
                 temperature_c=float(temp_c if temp_c is not None else 25.0),
+                **subatmospheric,
             )
             moles_per_cycle = float(pressure_inventory["dose_mol"])
             moles_basis = str(pressure_inventory["calculation_source"])
@@ -220000,12 +220190,13 @@ class UnifiedApp(tk.Tk):
                     )
                     break
                 cycle_high_psig = pressure_schedule[idx - 1]
-                cycle_delta_psi = cycle_high_psig
+                cycle_delta_psi = cycle_high_psig - future_trough_psig
                 cycle_inventory = _carbonate_pressure_drop_inventory_core(
                     high_psig=cycle_high_psig,
                     delta_psig=cycle_delta_psi,
                     headspace_volume_l=float(headspace_volume_l),
                     temperature_c=cycle_temp_c,
+                    **subatmospheric,
                 )
             if (
                 learned_temperatures
@@ -220042,6 +220233,15 @@ class UnifiedApp(tk.Tk):
                 )
                 full_cycle_moles = float(cycle_inventory["dose_mol"])
                 cycle_dose = full_cycle_moles
+                observed_moles = _safe_float(measured.get("selected_moles"))
+                if observed_moles is not None:
+                    if not math.isfinite(observed_moles) or observed_moles < 0:
+                        raise ValueError(
+                            "Planning: measured CO2 uptake must be nonnegative and finite."
+                        )
+                    # Verified uptake can differ from the pressure estimate (for
+                    # example after mass calibration); do not replace observations.
+                    cycle_dose = observed_moles
             if carbonate_target is not None and idx > len(completed_cycles):
                 # Bracket only the crossing cycle. Reuse its trial state below,
                 # so full charges are not simulated twice during generation.
@@ -220084,6 +220284,7 @@ class UnifiedApp(tk.Tk):
                             maximum_charge_psig=float(cycle_high_psig),
                             headspace_volume_l=float(headspace_volume_l),
                             temperature_c=cycle_temp_c,
+                            **subatmospheric,
                         )
                         cycle_delta_psi = endpoint_charge["charge_delta_psi"]
                         # Feed the actual high-to-trough gas inventory into both
@@ -220093,6 +220294,7 @@ class UnifiedApp(tk.Tk):
                             delta_psig=cycle_delta_psi,
                             headspace_volume_l=float(headspace_volume_l),
                             temperature_c=cycle_temp_c,
+                            **subatmospheric,
                         )
                         delivered = float(cycle_inventory["dose_mol"])
                         if not math.isclose(

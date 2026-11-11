@@ -2001,3 +2001,19 @@ model as its calculated pH and the selected gas molar mass, including 13CO2.
 The dosing preview follows the same model. Restart and resend cycles after this
 fix to refresh previously cached results.
 
+
+
+### Shared Analysis and Planning charge progress
+
+For an ongoing run, Planning retains the imported cycles' accepted CO2 uptake
+and uses the latest measured trough for listed future charges. Fresh scenarios
+without completed cycles retain the 0 PSIg trough. The final charge is solved
+from the required gas inventory; a negative measured trough is supported by the
+same native/Python pressure solvers used in Analysis.
+
+Both tabs display the shared charge plan and cycle tiles, including completed
+cycles, recorded CO2 amounts and planned doses. An accepted Analysis charge
+recommendation refreshes both displays. The cycle pH / verified consumption
+action is available in either tab and uses the same measurement workflow.
+Existing saved results must be recalculated after restarting to replace old
+pressure assumptions. Pressure display digits do not imply measurement accuracy.
