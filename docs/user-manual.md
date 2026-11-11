@@ -1988,3 +1988,5 @@ Workflow tiles reflow using their actual minimum widths. Wide controls remain re
 ### Planning results in Batch sub-profiles
 
 A completed Planning scenario is saved automatically to the active Batch in an existing saved profile. Saving the profile also includes the accepted Planning output and live continuation state. Reopening that Batch restores its saved Planning timeline and charge-plan output without rerunning the scenario. Each Batch retains its own plan. Profiles saved before this support was added need one successful Planning run to populate the saved output. Changing assumptions requires a new Planning run to update the accepted plan.
+
+After reopening a saved plan, **Enter cycle pH / verified CO2 consumption** remains available once measured cycles are loaded. The measurement updates guidance using the saved scenario's chemistry inputs, including its temperature and solution volume.

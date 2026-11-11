@@ -150967,19 +150967,66 @@ class UnifiedApp(tk.Tk):
         No inputs; returns JSON-safe payload/result and live continuation state.
         Reads runtime caches only and performs no I/O. Missing startup caches
         produce empty entries; unsupported values use the settings sanitizer.
+        Stores typed solver parameters as fields so reopening preserves their
+        values instead of feeding a dataclass repr string to later calculations.
         """
+        form = getattr(self, "_live_planning_form", None)
+        if isinstance(form, Mapping):
+            # Copy only the form container; the sanitizer owns recursive copying.
+            form = dict(form)
+            if isinstance(form.get("params"), SolubilityInputs):
+                form["params"] = asdict(form["params"])
         return UnifiedApp._sanitize_value_for_settings(
             self,
             {
                 "payload": getattr(self, "_sol_cycle_payloads", {}).get("Planning"),
                 "results": getattr(self, "_sol_cycle_results_map", {}).get("Planning"),
-                "form": getattr(self, "_live_planning_form", None),
+                "form": form,
                 "continuation": getattr(self, "_planning_guard_continuation", None),
                 "forecast": (
                     getattr(self, "_sol_cycle_payloads", {}).get("Planning") or {}
                 ).get("carbonate_forecast"),
             },
         )
+
+    def _restore_planning_form(self, form: Mapping[str, Any]) -> dict[str, Any]:
+        """Reconstruct a saved Planning form with typed equilibrium parameters.
+
+        Accepts a JSON form mapping; returns an independent runtime form with
+        SolubilityInputs in `params`. Recovers legacy dataclass repr strings
+        using only literal keyword values, never executing profile contents.
+        Performs no I/O or chemistry. Raises ValueError for invalid parameters
+        so an unusable saved form cannot reach asynchronous solver workers.
+        """
+        restored = copy.deepcopy(dict(form))
+        params = restored.get("params")
+        if isinstance(params, SolubilityInputs):
+            return restored
+        try:
+            if isinstance(params, str):
+                # Older saves used str(dataclass). Accept exactly its constructor
+                # shape and literal fields; reject calls, unpacking and expressions.
+                expression = ast.parse(params, mode="eval").body
+                if (
+                    not isinstance(expression, ast.Call)
+                    or not isinstance(expression.func, ast.Name)
+                    or expression.func.id != "SolubilityInputs"
+                    or expression.args
+                    or any(keyword.arg is None for keyword in expression.keywords)
+                ):
+                    raise ValueError("Invalid legacy Planning parameters.")
+                fields = {}
+                for keyword in expression.keywords:
+                    if keyword.arg in fields:
+                        raise ValueError("Duplicate Planning parameter.")
+                    fields[keyword.arg] = ast.literal_eval(keyword.value)
+                params = fields
+            if not isinstance(params, Mapping):
+                raise ValueError("Missing Planning parameter fields.")
+            restored["params"] = SolubilityInputs(**dict(params))
+        except (SyntaxError, TypeError, ValueError) as exc:
+            raise ValueError("Saved Planning parameters could not be restored.") from exc
+        return restored
 
     def _persist_planning_workspace(self) -> None:
         """Save accepted Planning state to its active batch after completion.
@@ -151023,6 +151070,8 @@ class UnifiedApp(tk.Tk):
         canonical saved model takes precedence over stale workflow defaults. Invalid
         control values raise to the restore caller instead of mixing batch inputs.
         Missing legacy replay memory clears any outgoing batch's comparison state.
+        Restores saved Planning parameter fields or legacy reprs as typed inputs;
+        invalid saved parameters raise ValueError before solver work is scheduled.
         """
         settings_ref = self._settings_dict()
         # Legacy batches have no comparison state; never inherit another run.
@@ -151095,7 +151144,10 @@ class UnifiedApp(tk.Tk):
         if isinstance(planning, dict) and isinstance(planning.get("results"), dict):
             self._sol_cycle_payloads["Planning"] = copy.deepcopy(planning.get("payload"))
             self._sol_cycle_results_map["Planning"] = copy.deepcopy(planning["results"])
-            self._live_planning_form = copy.deepcopy(planning.get("form"))
+            form = planning.get("form")
+            self._live_planning_form = (
+                UnifiedApp._restore_planning_form(self, form) if form else None
+            )
             # Reconstruct the typed input object; JSON cannot preserve dataclasses.
             if self._live_planning_form:
                 self._live_planning_solver_inputs = self._prepare_solver_inputs(

@@ -360,22 +360,31 @@ def test_planning_output_persists_and_restores(batch_app, app):
     )
     h._sol_cycle_payloads = {"Planning": {"carbonate_forecast": {"status": "ready"}}}
     h._sol_cycle_results_map = {"Planning": {"rows": [[1, 2.5]]}}
-    h._live_planning_form = {"workflow_key": "Planning", "water_mass_g": 2500}
+    params = app.SolubilityInputs(
+        mass_na_hco3_g=0.0, water_mass_g=2500.0, temperature_c=42.0
+    )
+    h._live_planning_form = {
+        "workflow_key": "Planning",
+        "water_mass_g": 2500,
+        "params": params,
+    }
     app.UnifiedApp._persist_planning_workspace(h)
     document = json.loads(h.path.read_text(encoding="utf-8"))
     assert document["batches"]["Other"]["payload"] == {"untouched": True}
     state = document["batches"]["Batch 1"]["payload"]["batch_analysis_state"]
     assert state["planning_workspace"]["results"] == {"rows": [[1, 2.5]]}
+    assert state["planning_workspace"]["form"]["params"]["temperature_c"] == 42.0
+    assert h._live_planning_form["params"] is params
     h._sol_cycle_payloads = {}
     h._sol_cycle_results_map = {}
     h._current_solubility_workflow = lambda: "Planning"
-    typed_solver = object()
-    h._prepare_solver_inputs = lambda form: typed_solver
+    h._prepare_solver_inputs = app.UnifiedApp._prepare_solver_inputs.__get__(h)
     rendered = []
     h._update_cycle_solubility_widgets = lambda result, **kw: rendered.append(result)
     app.UnifiedApp._batch_apply_analysis_state(h, state)
     assert h._sol_cycle_results == {"rows": [[1, 2.5]]}
-    assert h._live_planning_solver_inputs is typed_solver
+    assert isinstance(h._live_planning_solver_inputs, app.SolubilitySolverInputs)
+    assert h._live_planning_solver_inputs.params == params
     assert h._planning_latest_forecast == {"status": "ready"}
     assert rendered == [h._sol_cycle_results]
     h._batch_transition = True
