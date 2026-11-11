@@ -1,4 +1,4 @@
-# GL-260 Data Analysis and Plotter
+﻿# GL-260 Data Analysis and Plotter
 # Version: v4.19.0
 # Date: 2026-08-27
 
@@ -26288,6 +26288,11 @@ def solubility_simulate_cycle_timeline(
             else []
         ),
     }
+    model_target = (
+        _model_co2_target_guidance(ph_model, planning_context, context_target_ph, gas_mw)
+        if naoh_pitzer_analysis and context_target_ph is not None
+        else None
+    )
 
     def _derive_cycle_moles_from_pressure(
         delta_psi_value: Optional[float],
@@ -26983,8 +26988,16 @@ def solubility_simulate_cycle_timeline(
             if guidance:
                 target_ph_value = guidance.get("target_ph")
                 co2_remaining_value = guidance.get("recommended_co2_g")
+                if model_target is not None:
+                    # The displayed Pitzer pH and remaining dose share one inverse;
+                    # a generic bicarbonate ratio must not overrule this target.
+                    co2_remaining_value = max(
+                        model_target["target_total_co2_g"] - cumulative_added_mass, 0.0
+                    )
                 guidance_ledger = guidance.get("ledger") or {}
                 forecast_ph_value = guidance.get("predicted_ph_after")
+                if model_target is not None:
+                    forecast_ph_value = model_target["predicted_ph_after"]
                 entry_warnings.extend(guidance.get("warnings") or [])
                 guidance_prediction = {
                     "cycle_id": cycle_id,
@@ -26994,12 +27007,8 @@ def solubility_simulate_cycle_timeline(
                     "ledger": guidance_ledger,
                 }
                 if ledger_state is None:
-                    solid_na2co3_g = (
-                        guidance_ledger.get("na2co3_mol", 0.0) * SOL_MW_NA2CO3
-                    )
-                    solid_nahco3_g = (
-                        guidance_ledger.get("nahco3_mol", 0.0) * SOL_MW_NAHCO3
-                    )
+                    solid_na2co3_g = guidance_ledger.get("na2co3_mol", 0.0) * SOL_MW_NA2CO3
+                    solid_nahco3_g = guidance_ledger.get("nahco3_mol", 0.0) * SOL_MW_NAHCO3
         used_ledger_params = cycle_params is not base_cycle_params
         if reprocessing_mode and reproc_helpers:
             baseline_carbon_m = reproc_helpers.get("baseline_carbon_m", 0.0)
@@ -85951,6 +85960,53 @@ def _log_cycle_timeline_math(
         )
 
 
+def _model_co2_target_guidance(model, context, target_ph, gas_molar_mass):
+    """Invert the selected finite-inventory pH model to a verified CO2 target.
+
+    Accepts a model, recipe mapping (grams/liters/Celsius), dimensionless target
+    pH and gas molar mass in g/mol. Returns target total grams, moles and pH.
+    Uses the model's existing native solver and Python resilience fallback; no
+    settings or UI state is mutated. Raises ValueError for invalid inputs,
+    unavailable predictions, an unbracketed target or an unresolved crossing.
+    """
+    sodium = float(context["naoh_mass_g"]) / SOL_MW_NAOH
+    target = float(target_ph)
+    gas_mw = _co2_gas_molar_mass({"gas_molar_mass": gas_molar_mass})
+    if not math.isfinite(sodium) or sodium <= 0 or not 0 < target < 14.5:
+        raise ValueError("A positive NaOH inventory and valid target pH are required.")
+
+    def predict(dose):
+        """Return model pH at dose in moles; raise on failure without mutation."""
+        value, _species = model.predict_planning_ph(
+            planning_context=dict(context), cumulative_co2_moles=dose, cycle_index=0
+        )
+        value = _safe_float(value)
+        if value is None or not math.isfinite(value):
+            raise ValueError("Selected pH model could not evaluate the dose target.")
+        return value
+
+    # Bracket from the initial charge through excess carbon, then verify against
+    # the actual forward solver rather than a bicarbonate ratio approximation.
+    low, high = 0.0, sodium * 2.0
+    if not predict(low) >= target >= predict(high):
+        raise ValueError("Target pH is outside the selected model's dose range.")
+    for _iteration in range(48):
+        dose = (low + high) / 2.0
+        value = predict(dose)
+        if abs(value - target) <= 1e-6:
+            return {
+                "target_total_co2_g": dose * gas_mw,
+                "target_total_co2_mol": dose,
+                "predicted_ph_after": value,
+                "target_ph": target,
+                "dose_model_key": model.key,
+            }
+        if value > target:
+            low = dose
+        else:
+            high = dose
+    raise ValueError("Selected pH model did not resolve a continuous dose target.")
+
 def analyze_bicarbonate_reaction(
     *,
     naoh_mass_g: Optional[float],
@@ -85963,9 +86019,19 @@ def analyze_bicarbonate_reaction(
     use_temp_adjusted_constants: bool,
     ionic_strength_cap: Optional[float] = None,
     math_logger: Optional[SolubilityMathLogger] = None,
+    dose_model: Optional[SpeciationModel] = None,
+    dose_context: Optional[Dict[str, Any]] = None,
+    gas_molar_mass: float = SOL_MW_CO2,
 ) -> Optional[Dict[str, Any]]:
-    """Analyze bicarbonate reaction.
-    Used to produce bicarbonate reaction diagnostics or summaries."""
+    """Build bicarbonate diagnostics and additional CO2 dosing guidance.
+
+    Inputs are NaOH/CO2 grams, solution liters, measured/target pH, temperature
+    Celsius and equilibrium options. Optional dose_model/context select the
+    finite-inventory dose inverse and isotope molar mass (g/mol). Returns a
+    guidance mapping or None for missing inventory. Logs math when requested;
+    model inversion errors propagate rather than supplying a conflicting dose.
+    Legacy callers retain the existing bicarbonate ledger solver.
+    """
 
     if (
         naoh_mass_g is None
@@ -85976,7 +86042,7 @@ def analyze_bicarbonate_reaction(
         return None
 
     naoh_mol = naoh_mass_g / SOL_MW_NAOH
-    co2_mol = co2_charged_g / SOL_MW_CO2
+    co2_mol = co2_charged_g / gas_molar_mass
     if naoh_mol <= 0:
         return None
 
@@ -86032,7 +86098,7 @@ def analyze_bicarbonate_reaction(
 
     rust_core = _rust_analyze_bicarbonate_core(
         naoh_mass_g=naoh_mass_g,
-        co2_charged_g=co2_charged_g,
+        co2_charged_g=co2_mol * SOL_MW_CO2,
         solution_volume_l=solution_volume_l,
         measured_ph=measured_ph,
         slurry_ph=slurry_ph,
@@ -86042,6 +86108,7 @@ def analyze_bicarbonate_reaction(
         ionic_strength_cap=ionic_strength_cap,
         constants=eq_constants,
     )
+
     if rust_core is not None:
         # Rust path supplies the heavy Newton/ledger loop results.
         naoh_mol = _safe_rust_float(rust_core.get("naoh_mol"), naoh_mol)
@@ -86170,10 +86237,49 @@ def analyze_bicarbonate_reaction(
         "buffer_carbon_mol": buffer_carbon,
     }
 
+    resolved_dose_context = dict(
+        dose_context or {},
+        naoh_mass_g=naoh_mass_g,
+        solution_volume_l=solution_volume_l,
+        temperature_c=temperature_c,
+    )
+    if isinstance(dose_model, NaohCo2PitzerHmwModel):
+        target_guidance = _model_co2_target_guidance(
+            dose_model,
+            resolved_dose_context,
+            desired_ph,
+            gas_molar_mass,
+        )
+        total_extra_g = max(target_guidance["target_total_co2_g"] - co2_charged_g, 0.0)
+        total_extra_mol = total_extra_g / gas_molar_mass
+        predicted_ph, _species = dose_model.predict_planning_ph(
+            planning_context=dict(resolved_dose_context),
+            cumulative_co2_moles=(co2_charged_g + total_extra_g) / gas_molar_mass,
+            cycle_index=0,
+        )
+        slider_max_g = max(total_extra_g * 1.6, 2.0)
+        # Replace the generic curve too: all dosing surfaces must use the same
+        # model as the target, including the zero-addition/current state.
+        simulation_curve = []
+        for idx in range(13):
+            delta_g = slider_max_g * idx / 12.0
+            value, _species = dose_model.predict_planning_ph(
+                planning_context=dict(resolved_dose_context),
+                cumulative_co2_moles=(co2_charged_g + delta_g) / gas_molar_mass,
+                cycle_index=0,
+            )
+            simulation_curve.append(
+                dict(delta_g=delta_g, total_co2_g=co2_charged_g + delta_g, ph=value)
+            )
+
     warnings: List[str] = []
     notes: List[str] = []
     if measurement_value is None:
-        warnings.append("No measured pH provided; relying on ledger ratios.")
+        warnings.append(
+            "No measured pH provided; relying on the selected finite Pitzer model."
+            if isinstance(dose_model, NaohCo2PitzerHmwModel)
+            else "No measured pH provided; relying on ledger ratios."
+        )
     elif measurement_value <= desired_ph + 0.02:
         warnings.append(
             f"{measurement_label or 'Measurement'} ({measurement_value:.2f}) is already near the target pH."
@@ -86204,7 +86310,7 @@ def analyze_bicarbonate_reaction(
 
     math_lines = [
         f"n(NaOH) = {naoh_mass_g:.2f} g / {SOL_MW_NAOH:.3f} g/mol = {naoh_mol:.4f} mol",
-        f"n(CO2) fed = {co2_charged_g:.2f} g / {SOL_MW_CO2:.4f} g/mol = {co2_mol:.4f} mol",
+        f"n(CO2) fed = {co2_charged_g:.2f} g / {gas_molar_mass:.4f} g/mol = {co2_mol:.4f} mol",
         f"Stage 1 (2 NaOH + CO2 -> Na2CO3): {stage1_co2:.4f} mol Na2CO3 generated",
         f"Stage 2 (Na2CO3 + CO2 -> 2 NaHCO3): {stage2_co2:.4f} mol converted",
         f"Residuals -> NaOH {naoh_after_stage1:.4e} mol, Na2CO3 {na2co3_remaining:.4f} mol, NaHCO3 {nahco3_produced:.4f} mol",
@@ -86212,6 +86318,17 @@ def analyze_bicarbonate_reaction(
         f"CO2 for ratio shift = {co2_for_ratio:.4f} mol; for NaOH neutralization = {co2_for_naoh:.4f} mol",
         f"Total CO2 recommendation = {total_extra_mol:.4f} mol ({total_extra_g:.2f} g)",
     ]
+
+    if isinstance(dose_model, NaohCo2PitzerHmwModel):
+        math_lines = [
+            f"Selected dose/pH model: {dose_model.key}",
+            f"CO2 molar mass: {gas_molar_mass:.4f} g/mol",
+            f"Verified target pH {desired_ph:.6f}: "
+            f"{target_guidance['target_total_co2_mol']:.6f} mol "
+            f"({target_guidance['target_total_co2_g']:.2f} g total)",
+            f"Additional CO2 = max(target total - charged, 0) = {total_extra_g:.2f} g",
+        ]
+        notes.append("Dose target and simulation use the selected finite Pitzer pH model.")
 
     summary_lines = [
         f"Initial NaOH charge: {naoh_mass_g:.1f} g ({naoh_mol:.4f} mol)",
@@ -86228,7 +86345,7 @@ def analyze_bicarbonate_reaction(
             f"(predicted ~= {predicted_ph:.2f})."
         )
 
-    if math_logger:
+    if math_logger and not isinstance(dose_model, NaohCo2PitzerHmwModel):
         _log_co2_dosing_math(
             math_logger,
             naoh_mass_g=naoh_mass_g,
@@ -86256,6 +86373,7 @@ def analyze_bicarbonate_reaction(
             total_extra_mol=total_extra_mol,
             total_extra_g=total_extra_g,
         )
+    if math_logger:
         math_logger.extend_lines("CO2 Dosing", math_lines)
 
     return {
@@ -86287,6 +86405,13 @@ def analyze_bicarbonate_reaction(
             "carbonate_conversion_mol": co2_for_ratio,
         },
         "evaluation": {
+            "dose_model_key": (
+                dose_model.key
+                if isinstance(dose_model, NaohCo2PitzerHmwModel)
+                else None
+            ),
+            "dose_context": resolved_dose_context,
+            "gas_molar_mass": gas_molar_mass,
             "ledger": ledger,
             "pka2": pka2_value,
             "base_co2_g": co2_charged_g,
@@ -86302,6 +86427,7 @@ def analyze_bicarbonate_reaction(
         "ionic_strength_cap": ionic_strength_cap,
         "use_temp_adjusted_constants": use_temp_adjusted_constants,
     }
+
 
 
 def analyze_contaminated_bicarb_diagnostic(
@@ -185611,6 +185737,18 @@ class UnifiedApp(tk.Tk):
         guidance_payload = resolved_form_data.get("_analysis_reaction_guidance")
         if not isinstance(guidance_payload, Mapping):
             guidance_payload = getattr(self, "_sol_reaction_guidance", None)
+        if isinstance(ph_model, NaohCo2PitzerHmwModel):
+            # Recompute from this run's recipe, never the asynchronously shared
+            # legacy guidance cache or another workflow's previous result.
+            dose_target = _model_co2_target_guidance(
+                ph_model, planning_context, reaction_target_ph, gas_mw
+            )
+            guidance_payload = dict(guidance_payload or {})
+            guidance_payload["recommended_co2_g"] = max(
+                dose_target["target_total_co2_g"] - float(primary_total_uptake_g or 0.0),
+                0.0,
+            )
+
         guidance_additional_g = _safe_float(
             guidance_payload.get("recommended_co2_g")
             if isinstance(guidance_payload, Mapping)
@@ -199392,6 +199530,7 @@ class UnifiedApp(tk.Tk):
                 solution_volume_entry = None
         reaction_context = {
             "naoh_mass_g": naoh_mass_entry,
+            "gas_molar_mass": _co2_gas_molar_mass(payload),
             "solution_volume_l": solution_volume_entry,
             "target_ph": (
                 form_data.get("carbonate_target_ph")
@@ -199400,8 +199539,7 @@ class UnifiedApp(tk.Tk):
                 else form_data.get("reaction_target_ph")
             ),
             "carbonate_mode_enabled": bool(
-                workflow == "Planning"
-                and form_data.get("carbonate_mode_enabled", False)
+                workflow == "Planning" and form_data.get("carbonate_mode_enabled", False)
             ),
             "carbonate_target_ph": form_data.get("carbonate_target_ph"),
             "measured_ph": resolved_measurements.get("measured_ph"),
@@ -208320,6 +208458,10 @@ class UnifiedApp(tk.Tk):
         if tree is None:
             _finish()
             return
+        # Every refresh owns its queued chunks. A later refresh invalidates
+        # callbacks already queued by this one before clearing the same widget.
+        render_token = object()
+        tree._gl260_timeline_render_token = render_token
         column_order = tuple(str(col) for col in (columns or ()))
         normalized_rows = [dict(row) for row in rows or () if isinstance(row, Mapping)]
         try:
@@ -208335,7 +208477,15 @@ class UnifiedApp(tk.Tk):
         state = {"offset": 0}
 
         def _insert_chunk() -> None:
-            """Insert the next tree row chunk and reschedule while work remains."""
+            """Insert owned rows, reschedule pending work, or discard superseded work.
+
+            Takes no inputs and returns None. Mutates the target tree and queues
+            Tk callbacks. Widget errors and superseded callbacks complete the
+            render without appending stale rows; the staged owner routes completion.
+            """
+            if tree._gl260_timeline_render_token is not render_token:
+                _finish()
+                return
             try:
                 if not tree.winfo_exists():
                     _finish()
@@ -208406,6 +208556,8 @@ class UnifiedApp(tk.Tk):
         if callout is None:
             _finish()
             return
+        render_token = object()
+        callout._gl260_timeline_render_token = render_token
         try:
             if not callout.winfo_exists():
                 _finish()
@@ -208450,7 +208602,15 @@ class UnifiedApp(tk.Tk):
             _finish()
 
         def _insert_chunk() -> None:
-            """Insert one callout text chunk and reschedule while pending."""
+            """Insert owned callout text and queue further chunks; return None.
+
+            Uses captured lines and widget without external inputs. Superseded
+            renders finish without writing; widget/scheduling errors use the
+            same completion handler to preserve workflow error handling.
+            """
+            if callout._gl260_timeline_render_token is not render_token:
+                _finish()
+                return
             try:
                 if not callout.winfo_exists():
                     _finish()
@@ -208505,6 +208665,8 @@ class UnifiedApp(tk.Tk):
             Any staged callback failures still attempt to invoke `on_complete`.
         """
         payload_map = dict(payload or {})
+        render_token = object()
+        self._cycle_timeline_staged_render_token = render_token
         workflow = workflow_key or str(payload_map.get("workflow") or "")
         if not workflow:
             workflow = self._current_solubility_workflow()
@@ -208566,13 +208728,19 @@ class UnifiedApp(tk.Tk):
         )
 
         def _finish() -> None:
-            """Finalize staged payload apply and invoke completion callback."""
-            self._refresh_cycle_comparison_explorer()
-            try:
-                self._refresh_sol_workflow_layout()
-            except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
-                pass
+            """Complete this render and refresh layout only while it owns the view.
+
+            No inputs or return value. Invokes the external completion callback
+            even after supersession so loading state can settle. UI/callback
+            exceptions are contained as in the surrounding render workflow.
+            """
+            if self._cycle_timeline_staged_render_token is render_token:
+                self._refresh_cycle_comparison_explorer()
+                try:
+                    self._refresh_sol_workflow_layout()
+                except Exception:
+                    # Layout errors must not prevent workflow completion.
+                    pass
             if callable(on_complete):
                 try:
                     on_complete()
@@ -208580,17 +208748,29 @@ class UnifiedApp(tk.Tk):
                     # Best-effort guard; ignore failures to avoid interrupting the workflow.
                     pass
 
+        def _start_callouts() -> None:
+            """Start owned callouts or complete a superseded staged render.
+
+            Takes no arguments and returns None. Queues callout work only for
+            the latest payload, while retaining completion notifications needed
+            to release loading state and pending workflow actions.
+            """
+            if self._cycle_timeline_staged_render_token is not render_token:
+                _finish()
+                return
+            self._apply_cycle_callout_lines_in_chunks(
+                lines=payload_map.get("callout_lines") or [],
+                chunk_size=120,
+                on_complete=_finish,
+            )
+
         self._apply_cycle_timeline_tree_rows_in_chunks(
             getattr(self, "_sol_cycle_tree", None)
             or getattr(self, "_sol_cycle_timeline_tree", None),
             tree_rows if show_tree else [],
             columns,
             chunk_size=200,
-            on_complete=lambda: self._apply_cycle_callout_lines_in_chunks(
-                lines=payload_map.get("callout_lines") or [],
-                chunk_size=120,
-                on_complete=_finish,
-            ),
+            on_complete=_start_callouts,
         )
 
     def _update_cycle_spec_view(
@@ -217350,8 +217530,12 @@ class UnifiedApp(tk.Tk):
         canvas.draw_idle()
 
     def _on_sol_sim_slider(self, value: str) -> None:
-        """Handle sol sim slider.
-        Used as an event callback for sol sim slider."""
+        """Preview added CO2 grams using the guidance payload's owning model.
+
+        Accepts a Tk slider string and returns None. Updates preview pH, label
+        and plot; invalid strings use zero grams. Missing widgets are ignored.
+        Model failures produce unavailable pH rather than conflicting guidance.
+        """
         payload = getattr(self, "_sol_reaction_eval_payload", None)
         slider_label = getattr(self, "_sol_sim_slider_label", None)
         if payload is None or slider_label is None:
@@ -217370,12 +217554,24 @@ class UnifiedApp(tk.Tk):
             solution_volume_l=payload.get("volume_l"),
             temperature_c=payload.get("temperature_c"),
             ionic_strength_cap=payload.get("ionic_strength_cap"),
-            use_temp_adjusted_constants=bool(
-                payload.get("use_temp_adjusted_constants")
-            ),
+            use_temp_adjusted_constants=bool(payload.get("use_temp_adjusted_constants")),
             initial_ph_guess=payload.get("initial_ph_guess"),
             constants=payload.get("constants"),
         )
+        if payload.get("dose_model_key"):
+            # A preview of the selected model's dose must retain that same pH
+            # model and isotope basis instead of returning to the generic ledger.
+            try:
+                model = get_speciation_model(payload["dose_model_key"])
+                value_ph, _species = model.predict_planning_ph(
+                    planning_context=dict(payload["dose_context"]),
+                    cumulative_co2_moles=(base_co2 + delta_g)
+                    / _co2_gas_molar_mass(payload),
+                    cycle_index=0,
+                )
+                state = {"ph": float(value_ph)}
+            except (ValueError, TypeError, KeyError):
+                state = {"ph": float("nan")}
         if math.isfinite(state.get("ph", float("nan"))):
             payload["initial_ph_guess"] = state["ph"]
         ph = state.get("ph", float("nan"))
@@ -222056,6 +222252,13 @@ class UnifiedApp(tk.Tk):
                     use_temp_adjusted_constants=params.use_temperature_adjusted_constants,
                     ionic_strength_cap=params.ionic_strength_cap,
                     math_logger=math_logger,
+                    dose_model=get_speciation_model(
+                        self._resolve_workflow_model_keys(solver_inputs.workflow_key)[1]
+                    )
+                    if solver_inputs.workflow_key == "Analysis"
+                    else None,
+                    dose_context={"water_mass_g": params.water_mass_g},
+                    gas_molar_mass=_co2_gas_molar_mass(self.settings),
                 )
         if reproc_guidance:
             reaction_guidance = reaction_guidance or {}
