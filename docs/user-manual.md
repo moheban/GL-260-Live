@@ -1975,6 +1975,8 @@ In the timeline tab, select **SVG** beside **Save As** to write an SVG; select a
 
 Move legends and Plot Elements in **Plot Preview**, then close the preview to transfer edits to the timeline display and its generated tab. Closing preserves manual legend placement after element-driven refreshes. Use **Layout Wizard** to check and correct excess whitespace; generated timeline tabs, their previews, and rebuilt exports allow measured local bottom and side margin corrections without rewriting saved margins. The combined triple axis workflow is unchanged.
 
+With the current Cycle Timeline Plot Preview open, timeline PNG/PDF/SVG export uses that preview's axes, Plot Elements, and legend positions without rerunning margin compaction or automatic legend anchoring. Rebuilt exports still receive normal layout preparation when no matching current preview is available.
+
 ### Fresh runs and live charge-plan progress
 
 A new profile starts a fresh run: chemistry inputs, measured observations, cycle markers, processing drafts, run results and learned calibration are reset. A new batch keeps reusable recipe quantities and model choices but starts without the outgoing run's observations, results or reference learning. Saved batches retain their own calibration and analysis state.

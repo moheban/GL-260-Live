@@ -215729,7 +215729,7 @@ class UnifiedApp(tk.Tk):
         Side Effects:
             Captures display legend overrides, resolves preview/rebuild export
             source, opens a save dialog, shows determinate export progress,
-            compacts export-only bottom whitespace, writes one file, and closes
+            compacts rebuilt-figure bottom whitespace, writes one file, and closes
             only transient rebuilt figures.
         Exceptions:
             Export errors are surfaced via message boxes and do not raise.
@@ -215751,7 +215751,9 @@ class UnifiedApp(tk.Tk):
             # Best-effort guard; legend capture failures should not block export.
             pass
         close_after_save = True
-        resolve_export_fig = getattr(self, "_resolve_cycle_timeline_export_plot_figure", None)
+        resolve_export_fig = getattr(
+            self, "_resolve_cycle_timeline_export_plot_figure", None
+        )
         if callable(resolve_export_fig):
             fig, close_after_save = resolve_export_fig(workflow_key=workflow_key)
         else:
@@ -215812,7 +215814,9 @@ class UnifiedApp(tk.Tk):
             prepare_export_figure = getattr(
                 self, "_prepare_cycle_timeline_export_figure_for_save", None
             )
-            if callable(prepare_export_figure):
+            # The live preview already owns its layout, including manual edits.
+            # Only rebuilt figures need export-only anchoring and compaction.
+            if close_after_save and callable(prepare_export_figure):
                 self._update_operation_splash(
                     message="Finalizing timeline export layout...",
                     progress=60.0,
@@ -215876,6 +215880,7 @@ class UnifiedApp(tk.Tk):
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
+
 
     def _export_cycle_timeline_table(self) -> None:
         """Export the cycle timeline table in PDF/PNG/LaTeX formats.
@@ -226749,7 +226754,9 @@ class UnifiedApp(tk.Tk):
         Outputs:
             Optional[Figure]: The finalized figure reference, or None when unavailable.
         Side Effects:
-            Attaches an Agg canvas when needed, applies timeline legend sizing,
+            Returns the live preview unchanged to preserve its edited geometry.
+            For rebuilt figures, attaches an Agg canvas when needed, applies
+            timeline legend sizing,
             applies deterministic bottom-wide legend anchoring, performs one
             final export draw, compacts surplus bottom whitespace, and logs
             overlap diagnostics.
@@ -226758,6 +226765,10 @@ class UnifiedApp(tk.Tk):
         """
         if fig is None:
             return None
+        # Shared callers must not reflow a live preview or replace its Tk canvas;
+        # its axes, annotations, and legends are the authoritative export layout.
+        if fig is getattr(self, "_cycle_timeline_preview_fig", None):
+            return fig
         try:
             fig._gl260_plot_id = "fig_cycle_timeline"  # type: ignore[attr-defined]
         except Exception:
