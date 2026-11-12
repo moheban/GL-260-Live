@@ -2053,3 +2053,8 @@ legend-to-label gap and maximum bottom whitespace.
 The preview Layout Wizard follows the current preview figure after Autofix or
 Apply to Settings rebuilds it. Subsequent actions inspect and redraw that visible
 figure; preview legend callbacks remain independent of generated-tab callbacks.
+
+
+Cycle Timeline PNG, PDF, and SVG exports preserve the complete fixed bottom
+legend when saving an open preview or rebuilding without a preview. Export
+resolution changes preserve the preview layout and page dimensions.

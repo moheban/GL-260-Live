@@ -208095,7 +208095,9 @@ class UnifiedApp(tk.Tk):
         Side Effects:
             Reserves required bottom space, compacts surplus space on generated
             figures, synchronizes the manager baseline, and updates the legend
-            anchor in host-axis coordinates. Saved profile settings are unchanged.
+            anchor in host-axis coordinates. Installs Agg only when the current
+            canvas cannot supply a renderer; preserves live Tk canvases and saved
+            profile settings.
         Exceptions:
             Measurement failures are ignored safely.
         """
@@ -208108,7 +208110,10 @@ class UnifiedApp(tk.Tk):
         fig._gl260_positioning_fixed_legend = True
         try:
             canvas = getattr(fig, "canvas", None)
-            if canvas is None:
+            if canvas is None or not callable(getattr(canvas, "get_renderer", None)):
+                # A freshly rebuilt Figure has a non-rendering FigureCanvasBase,
+                # not None. Install Agg before measuring so headless exports get
+                # the same legend placement as the subsequently attached Tk view.
                 try:
                     canvas = FigureCanvasAgg(fig)
                     fig.set_canvas(canvas)
