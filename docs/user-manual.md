@@ -2042,3 +2042,14 @@ whitespace. A hidden or detached expected legend is restored. Fixed legends use
 their own placement path rather than the ordinary in-subplot fallback or wide
 legend anchor probing. Profile margins remain saved settings; required safety
 space is measured locally for the active figure.
+
+
+Fixed bottom timeline legends remain centered on the destination plot when
+synchronizing between the display and preview, even when their canvas sizes
+are different. Preview lower whitespace is compacted locally without changing
+saved profile margins. The fixed legend respects the Layout Wizard's selected
+legend-to-label gap and maximum bottom whitespace.
+
+The preview Layout Wizard follows the current preview figure after Autofix or
+Apply to Settings rebuilds it. Subsequent actions inspect and redraw that visible
+figure; preview legend callbacks remain independent of generated-tab callbacks.

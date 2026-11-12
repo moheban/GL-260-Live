@@ -103657,6 +103657,84 @@ def _layout_health_timeline_reclaim_horizontal_whitespace(
         result["applied"] = True
     result["detected_issues"] = list(dict.fromkeys(result["detected_issues"]))
     return result
+def _layout_health_finalize_fixed_timeline_legend(
+    fig: Figure, result: Dict[str, Any]
+) -> None:
+    """Place and remeasure a fixed legend after all health margin corrections.
+
+    Takes a timeline Figure and its mutable health result. Returns None; updates
+    the fixed legend, local bottom margin, final spacing issues and measured
+    metrics. This final boundary prevents last-pass margin or width changes from
+    invalidating earlier centering and whitespace measurements. Missing fixed
+    legends or unavailable geometry are left to the existing presence audit;
+    renderer/placement errors propagate to the caller's best-effort guard.
+    """
+    legend = _layout_health_timeline_legends(fig).get("bottom")
+    if legend is None or not bool(
+        getattr(legend, "_cycle_timeline_bottom_center_below_xlabel", False)
+    ):
+        return
+    before = (fig.subplotpars.bottom, legend.get_bbox_to_anchor().bounds, legend._loc)
+    UnifiedApp._position_cycle_timeline_centered_bottom_legend(
+        None, fig=fig, host_axis=legend.axes, legend=legend
+    )
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    bbox = _layout_health_bbox_in_fig(fig, legend, renderer)
+    xlabel = _layout_health_bbox_in_fig(
+        fig, _layout_health_primary_xlabel(fig, "fig_cycle_timeline"), renderer
+    )
+    if bbox is None or xlabel is None:
+        return
+    after = (fig.subplotpars.bottom, legend.get_bbox_to_anchor().bounds, legend._loc)
+    if before != after:
+        result["applied"] = True
+    policy = getattr(fig, "_gl260_fixed_legend_layout_policy", {})
+    height_pts = max(float(fig.get_size_inches()[1]) * 72, 1.0)
+    min_gap = float(policy.get("min_gap_pts", 8.0))
+    max_gap = float(policy.get("max_gap_pts", 28.0))
+    max_whitespace = float(policy.get("max_bottom_whitespace_pts", 28.0))
+    gap = float(xlabel.y0 - bbox.y1) * height_pts
+    issues = []
+    if bbox.x0 < -0.001 or bbox.x1 > 1.001 or bbox.y0 < -0.001 or bbox.y1 > 1.001:
+        issues.append("legend_off_canvas")
+    if _layout_health_bbox_overlap_area(bbox, xlabel) > 1e-8:
+        issues.append("legend_xlabel_overlap")
+    if gap < min_gap - 0.25:
+        issues.append("legend_xlabel_gap_low")
+    if gap > max_gap + 0.25:
+        issues.append("legend_xlabel_gap_high")
+    ticks = _layout_health_primary_xticklabels_bbox(fig, "fig_cycle_timeline", renderer)
+    if ticks is not None:
+        if _layout_health_bbox_overlap_area(bbox, ticks) > 1e-8:
+            issues.append("legend_xticklabels_overlap")
+        if (ticks.y0 - bbox.y1) * height_pts < min_gap - 0.25:
+            issues.append("legend_xticklabels_gap_low")
+    if bbox.y0 * height_pts > max_whitespace + 0.25:
+        issues.append("timeline_bottom_whitespace_high")
+    fixed_issue_names = {
+        "legend_off_canvas",
+        "legend_xlabel_overlap",
+        "legend_xlabel_gap_low",
+        "legend_xlabel_gap_high",
+        "legend_xticklabels_overlap",
+        "legend_xticklabels_gap_low",
+        "timeline_bottom_whitespace_high",
+    }
+    # Replace only metrics owned by this final measurement; preserve unrelated
+    # title, axis-label, tick, and plot-area findings from the main audit.
+    result["issues"] = [
+        issue for issue in result.get("issues", []) if issue not in fixed_issue_names
+    ] + issues
+    result["detected_issues"] = list(
+        dict.fromkeys(list(result.get("detected_issues", [])) + issues)
+    )
+    result["fixed_bottom_legend"] = {
+        "gap_pts": gap,
+        "bottom_whitespace_pts": float(bbox.y0) * height_pts,
+    }
+
+
 def layout_health_autofix(
     fig: Figure,
     plot_id: Optional[str],
@@ -103870,6 +103948,14 @@ def layout_health_autofix(
         mode_norm,
         layout_mgr,
     )
+    if plot_id_norm == "fig_cycle_timeline":
+        # Fixed placement must honor the same thresholds that health is checking;
+        # otherwise wizard gap edits are immediately reset to built-in defaults.
+        fig._gl260_fixed_legend_layout_policy = {
+            "min_gap_pts": min_gap_pts,
+            "max_gap_pts": max_gap_pts,
+            "max_bottom_whitespace_pts": max_bottom_whitespace_pts,
+        }
     for pass_idx in range(max_passes):
         result["passes"] = int(pass_idx + 1)
         if plot_id_norm == "fig_cycle_timeline" and bool(
@@ -105785,6 +105871,12 @@ def layout_health_autofix(
             # Side-margin correction must not block other timeline repairs.
             pass
 
+    if timeline_mode:
+        try:
+            _layout_health_finalize_fixed_timeline_legend(fig, result)
+        except Exception:
+            # Preserve other audit findings if final fixed geometry is unavailable.
+            pass
     try:
         result["elapsed_ms"] = (time.perf_counter() - autofix_started) * 1000.0
     except Exception:
@@ -127278,6 +127370,38 @@ class UnifiedApp(tk.Tk):
             )
         return base_policy
 
+    def _retarget_layout_health_wizard_previews(
+        self, targets: Sequence[Mapping[str, Any]]
+    ) -> bool:
+        """Rebind timeline preview wizard targets after a preview rebuild.
+
+        Takes wizard target mappings and returns True if a figure/canvas changed.
+        Mutates dictionary targets in place so every subsequent action checks and
+        redraws the visible preview rather than its destroyed predecessor. Other
+        sources are untouched. Missing or closed preview references are ignored;
+        no figures are rebuilt and no settings are written here.
+        """
+        fig = getattr(self, "_cycle_timeline_preview_fig", None)
+        if not isinstance(fig, Figure):
+            return False
+        canvas = getattr(self, "_cycle_timeline_preview_canvas", None) or fig.canvas
+        if getattr(canvas, "figure", None) is not fig:
+            return False
+        changed = False
+        for target in targets:
+            if (
+                not isinstance(target, dict)
+                or target.get("source") != "cycle_timeline_preview"
+            ):
+                continue
+            changed = (
+                changed
+                or target.get("fig") is not fig
+                or target.get("canvas") is not canvas
+            )
+            target.update(fig=fig, canvas=canvas, mode="export")
+        return changed
+
     def _run_layout_health_wizard_check(
         self,
         targets: Sequence[Mapping[str, Any]],
@@ -127304,6 +127428,7 @@ class UnifiedApp(tk.Tk):
         Exceptions:
             Per-target failures are captured into summary lines.
         """
+        UnifiedApp._retarget_layout_health_wizard_previews(self, targets)
         lines: List[str] = []
         applied_count = 0
         has_combined_target = False
@@ -127488,9 +127613,14 @@ class UnifiedApp(tk.Tk):
             )
             target_canvas = target.get("canvas") or getattr(fig_obj, "canvas", None)
             if timeline_target:
-                register_tracking = getattr(
-                    self, "_register_cycle_timeline_generated_tab_legend_tracking", None
+                # Preview redraws retain preview callbacks; registering them as
+                # generated tabs would steal the detached tab's tracking slot.
+                tracking_method = (
+                    "_register_cycle_timeline_preview_legend_tracking"
+                    if target.get("source") == "cycle_timeline_preview"
+                    else "_register_cycle_timeline_generated_tab_legend_tracking"
                 )
+                register_tracking = getattr(self, tracking_method, None)
                 if callable(register_tracking):
                     try:
                         register_tracking(fig_obj, canvas=target_canvas)
@@ -129052,6 +129182,12 @@ class UnifiedApp(tk.Tk):
                 include_tweaks=bool(make_tweaks_var.get())
             )
             _persist_policy_values(policy_values)
+            if UnifiedApp._retarget_layout_health_wizard_previews(self, targets):
+                # Applying timeline policy can replace the preview while the
+                # wizard stays open. Measure and redraw the replacement once.
+                lines, applied_count, has_combined = self._run_layout_health_wizard_check(
+                    targets, policy_values
+                )
             _set_details(lines)
             status_var.set(
                 f"Autofix checked {len(targets)} figure(s); "
@@ -129059,11 +129195,7 @@ class UnifiedApp(tk.Tk):
                 + (
                     " Combined Plot Settings updated."
                     if applied_combined
-                    else (
-                        " No combined settings changes were needed."
-                        if has_combined
-                        else ""
-                    )
+                    else (" No combined settings changes were needed." if has_combined else "")
                 )
                 + (" Cycle Timeline settings updated." if applied_timeline else "")
             )
@@ -145356,7 +145488,8 @@ class UnifiedApp(tk.Tk):
         Source and target are matching display/preview/export Figures. Returns
         None; mutates target legends only. Axes-relative lower-left positions
         preserve manual placement across DPI and margin changes. Missing legends
-        are ignored; Matplotlib geometry errors propagate to the caller.
+        are ignored; Matplotlib geometry errors propagate to the caller. Fixed
+        timeline legends instead retain centered placement at the target size.
         """
         if source is target or source is None or target is None:
             return
@@ -145371,6 +145504,14 @@ class UnifiedApp(tk.Tk):
             ) or [text.get_text() for text in old.get_texts()] != [
                 text.get_text() for text in new.get_texts()
             ]:
+                continue
+            if bool(getattr(new, "_cycle_timeline_bottom_center_below_xlabel", False)):
+                # Fixed legends follow the destination axes center, not a copied
+                # lower-left corner whose offset depends on the source width.
+                UnifiedApp._position_cycle_timeline_centered_bottom_legend(
+                    self, fig=target, host_axis=new.axes, legend=new
+                )
+                _make_legend_draggable(new, enabled=False)
                 continue
             old_transform = (
                 old.axes.transAxes if old.axes is not None else source.transFigure
@@ -208003,10 +208144,15 @@ class UnifiedApp(tk.Tk):
                     except Exception:
                         xlabel_bbox = None
                 fig_h_pts = max(float(fig.get_size_inches()[1]) * 72.0, 1.0)
-                min_gap = (
-                    DEFAULT_CYCLE_TIMELINE_LAYOUT_MANAGER_MIN_LEGEND_XLABEL_GAP_PTS
-                    / fig_h_pts
+                fixed_policy = getattr(fig, "_gl260_fixed_legend_layout_policy", {})
+                gap_pts = _safe_float(
+                    fixed_policy.get("min_gap_pts"),
+                    DEFAULT_CYCLE_TIMELINE_LAYOUT_MANAGER_MIN_LEGEND_XLABEL_GAP_PTS,
                 )
+                max_bottom_pts = _safe_float(
+                    fixed_policy.get("max_bottom_whitespace_pts"), 28.0
+                )
+                min_gap = max(0.0, float(gap_pts)) / fig_h_pts
                 label_floor = float(axis_bbox.y0)
                 if xlabel_bbox is not None:
                     label_floor = min(label_floor, float(xlabel_bbox.y0))
@@ -208040,12 +208186,16 @@ class UnifiedApp(tk.Tk):
                     target_bottom = min(0.48, current_bottom + needed)
                 elif (
                     bool(getattr(fig, "_gl260_cycle_timeline_generated_tab", False))
-                    and floor * fig_h_pts > 28.0
-                ):
-                    # Generated surfaces own their local bottom band. Compact it
+                    or bool(getattr(fig, "_gl260_timeline_preview_layout", False))
+                ) and floor * fig_h_pts > float(max_bottom_pts):
+                    # Generated and preview surfaces own their local bottom band.
+                    # Compact it
                     # from the measured legend floor, rather than moving the
                     # fixed legend away from its label to consume empty space.
-                    target_bottom = max(0.02, current_bottom - (floor - 8.0 / fig_h_pts))
+                    edge_pad_pts = min(8.0, max(2.0, float(max_bottom_pts)))
+                    target_bottom = max(
+                        0.02, current_bottom - (floor - edge_pad_pts / fig_h_pts)
+                    )
                 else:
                     return
                 if abs(target_bottom - current_bottom) <= 1e-6:
@@ -215960,6 +216110,9 @@ class UnifiedApp(tk.Tk):
         )
         if fig is None:
             return None
+        # Set preview policy before measuring its lower band so export profile
+        # padding does not leave surplus space below the fixed legend.
+        fig._gl260_timeline_preview_layout = True
         self._apply_gl260_legend_sizing(
             fig, plot_id="fig_cycle_timeline", plot_key="fig_cycle_timeline_preview"
         )
