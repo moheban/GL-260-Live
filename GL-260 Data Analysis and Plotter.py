@@ -26697,6 +26697,68 @@ def solubility_simulate_cycle_timeline(
                 context_temperature_c, context_use_temp_constants
             )
 
+    # Capture the pre-uptake state separately from completed cycles so plot
+    # baselines cannot change totals, dose counts, or forensic comparisons.
+    initial_conditions = (
+        dict(timeline[0]) if timeline and timeline[0].get("cycle_id") == 0 else None
+    )
+    if initial_conditions is None and ledger_state is not None:
+        try:
+            initial_state, _initial_accounting = (
+                _simulate_reaction_state_with_accounting(
+                    dict(ledger_state),
+                    0.0,
+                    ledger_pka2,
+                    solution_volume_l=solution_volume_l,
+                    temperature_c=context_temperature_c,
+                    ionic_strength_cap=context_ionic_cap,
+                    use_temp_adjusted_constants=context_use_temp_constants,
+                    initial_ph_guess=ledger_ph_guess,
+                    constants=ledger_constants,
+                    planning_mode=pressure_controlled,
+                )
+            )
+            # Use the selected model at zero uptake, with the existing native/
+            # Python ledger solver as fallback; later pH anchors do not apply.
+            initial_context = dict(planning_context)
+            initial_context.pop("ph_response_points", None)
+            initial_context.pop("ph_observation_points", None)
+            initial_ph, initial_species, _initial_source, _initial_warning = (
+                _predict_planning_ph_for_model(
+                    ph_model,
+                    planning_context=initial_context,
+                    cumulative_co2_moles=0.0,
+                    cycle_index=0,
+                    fallback_ph=_safe_float(initial_state.get("ph")),
+                )
+            )
+            initial_conditions = {
+                "cycle_id": 0,
+                "is_initial_conditions": True,
+                "temperature_c": context_temperature_c,
+                "co2_g": 0.0,
+                "co2_mass_g": 0.0,
+                "co2_total_moles": 0.0,
+                "co2_moles": 0.0,
+                "corrected_cumulative_co2_g": 0.0,
+                "corrected_cycle_co2_g": 0.0,
+                "planning_cycle_co2_mol": 0.0,
+                "ph": initial_ph,
+                "equilibrium_ph": initial_ph,
+                "solution_ph": initial_ph,
+                "calculated_ph": initial_ph,
+                "calculated_ph_raw_co2": initial_ph,
+                "ledger_naoh_remaining_mol": ledger_state.get("naoh_remaining_mol"),
+                "ledger_na2co3_mol": ledger_state.get("na2co3_mol"),
+                "ledger_nahco3_mol": ledger_state.get("nahco3_mol"),
+                "fractions": initial_species
+                or initial_state.get("fractions")
+                or {},
+            }
+        except Exception as exc:
+            # A missing baseline must not prevent real cycles from completing.
+            errors.append(f"Initial conditions unavailable: {exc}")
+
     # Iterate over indexed elements from cycles or [], 1 to apply the per-item logic.
     for idx, cycle in enumerate(cycles or [], 1):
         cycle_id = cycle.get("cycle_id", idx)
@@ -27623,8 +27685,12 @@ def solubility_simulate_cycle_timeline(
         assumptions.append(
             f"NaOH equivalence reached at cycle {equivalence_crossed_cycle}; carbonate/bicarbonate buffering applied thereafter."
         )
+    if timeline and initial_conditions is not None:
+        # Metadata survives native/Python normalization and result persistence.
+        timeline[0]["initial_conditions"] = initial_conditions
     final_entry = timeline[-1] if timeline else {}
     summary = {
+        "initial_conditions": initial_conditions,
         "timeline": timeline,
         "total_cycles": len(timeline),
         "total_added_moles": co2_added_moles,
@@ -35273,7 +35339,7 @@ def _python_cycle_timeline_normalize_core(
             cycle_id = int(float(cycle_id))
         except Exception:
             cycle_id = idx
-        if cycle_id <= 0:
+        if cycle_id < 0:
             cycle_id = idx
         co2_total_g = _value_from_keys(
             row,
@@ -35617,6 +35683,29 @@ def _synthetic_cycle_timeline_normalize_payload() -> List[Dict[str, Any]]:
     ]
 
 
+def _cycle_timeline_plot_rows(
+    timeline_rows: Sequence[Mapping[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Prepend recorded Cycle 0 chemistry for display and export plotting.
+
+    Takes accepted timeline rows with optional first-row initial_conditions metadata.
+    Returns a new row list, leaving source rows, completed-cycle counts and totals
+    unchanged. Existing Cycle 0 rows are retained once. Missing initial conditions
+    leave legacy data unchanged; malformed metadata is ignored without raising.
+    """
+    rows = [dict(row) for row in timeline_rows or () if isinstance(row, Mapping)]
+    if not rows or any(_safe_float(row.get("cycle_id")) == 0.0 for row in rows):
+        return rows
+    initial = rows[0].get("initial_conditions")
+    if not isinstance(initial, Mapping):
+        return rows
+    baseline = dict(initial)
+    baseline.pop("initial_conditions", None)
+    baseline["cycle_id"] = 0
+    baseline["is_initial_conditions"] = True
+    return [baseline, *rows]
+
+
 def _normalize_cycle_timeline_for_render(
     timeline_rows: Sequence[Mapping[str, Any]],
 ) -> List[Dict[str, Any]]:
@@ -35680,7 +35769,13 @@ def _normalize_cycle_timeline_for_render(
             ):
                 normalized_rows = _python_cycle_timeline_normalize_core(payload_rows)
                 break
-    return [dict(row) for row in normalized_rows if isinstance(row, Mapping)]
+    result_rows = [dict(row) for row in normalized_rows if isinstance(row, Mapping)]
+    # Older installed extensions renumber Cycle 0. Preserve the explicit baseline
+    # at the shared boundary until those extensions are rebuilt.
+    for original, normalized in zip(payload_rows, result_rows, strict=False):
+        if _safe_float(original.get("cycle_id")) == 0.0:
+            normalized["cycle_id"] = 0
+    return result_rows
 
 
 def _python_ledger_sort_filter_indices_core(
@@ -103777,6 +103872,30 @@ def layout_health_autofix(
     )
     for pass_idx in range(max_passes):
         result["passes"] = int(pass_idx + 1)
+        if plot_id_norm == "fig_cycle_timeline" and bool(
+            getattr(fig, "_gl260_fixed_bottom_legend_required", False)
+        ):
+            fixed_legend, fixed_host = getattr(
+                fig, "_gl260_fixed_bottom_legend_target", (None, None)
+            )
+            if fixed_legend is not None and fixed_host in fig.axes:
+                if (
+                    fixed_legend not in fixed_host.get_children()
+                    or not fixed_legend.get_visible()
+                ):
+                    # Restore the same artist so layout registration and session
+                    # references continue to identify the canonical legend.
+                    detected = result["detected_issues"]
+                    if "timeline_bottom_legend_missing" not in detected:
+                        detected.append("timeline_bottom_legend_missing")
+                    if fixed_legend not in fixed_host.get_children():
+                        fixed_host.add_artist(fixed_legend)
+                        fixed_host.legend_ = fixed_legend
+                    fixed_legend.set_visible(True)
+                    result["applied"] = True
+                UnifiedApp._position_cycle_timeline_centered_bottom_legend(
+                    None, fig=fig, host_axis=fixed_host, legend=fixed_legend
+                )
         if snapped_combined_layout:
             # Wizard passes must restore authoritative paired anchors before
             # measuring either whitespace or lower-band collisions.
@@ -103940,6 +104059,14 @@ def layout_health_autofix(
         axes_union = Bbox.union(axes_positions) if axes_positions else None
 
         issues: List[str] = []
+        if timeline_mode and bool(
+            getattr(fig, "_gl260_fixed_bottom_legend_required", False)
+        ):
+            if (
+                timeline_bottom_legend is None
+                or not timeline_bottom_legend.get_visible()
+            ):
+                issues.append("timeline_bottom_legend_missing")
         gap_pts = None
         axis_label_tick_gap_pts = None
         combined_right_label_tick_gap_pts = None
@@ -104049,7 +104176,12 @@ def layout_health_autofix(
         if (
             legend_conflict_checks_enabled
             and legend_bbox is not None
-            and (legend_bbox.y0 < -0.001 or legend_bbox.y1 > 1.001)
+            and (
+                legend_bbox.y0 < -0.001
+                or legend_bbox.y1 > 1.001
+                or legend_bbox.x0 < -0.001
+                or legend_bbox.x1 > 1.001
+            )
         ):
             issues.append("legend_off_canvas")
         bottom_band_candidates = []
@@ -104313,6 +104445,7 @@ def layout_health_autofix(
         if axes_union is not None and float(axes_union.height) < min_axes_height:
             issues.append("axes_over_compressed")
         if not issues:
+            result["issues"] = []
             break
 
         result["issues"] = list(issues)
@@ -104454,7 +104587,24 @@ def layout_health_autofix(
                         False,
                     )
                 )
-                if bottom_axis is not None and wide_bottom_mode:
+                centered_bottom_mode = bool(
+                    getattr(
+                        timeline_bottom_legend,
+                        "_cycle_timeline_bottom_center_below_xlabel",
+                        False,
+                    )
+                )
+                if bottom_axis is not None and centered_bottom_mode:
+                    # Fixed mode has its own measured label-band placement. Never
+                    # route it through the ordinary inside-upper-right fallback.
+                    UnifiedApp._position_cycle_timeline_centered_bottom_legend(
+                        None,
+                        fig=fig,
+                        host_axis=timeline_bottom_legend.axes,
+                        legend=timeline_bottom_legend,
+                    )
+                    adjusted = True
+                elif bottom_axis is not None and wide_bottom_mode:
                     bbox_axes = _normalize_legend_bbox_anchor_value(
                         getattr(
                             timeline_bottom_legend,
@@ -105359,7 +105509,16 @@ def layout_health_autofix(
                     timeline_mode
                     and timeline_bottom_legend is not None
                     and legend_bbox is not None
+                    and not bool(
+                        getattr(
+                            timeline_bottom_legend,
+                            "_cycle_timeline_bottom_center_below_xlabel",
+                            False,
+                        )
+                    )
                 ):
+                    # Wide-mode anchor probing must never convert a fixed,
+                    # centered legend into an expandable left-aligned legend.
                     bottom_axis = timeline_bottom_axis
                     if bottom_axis is None:
                         bottom_axis = getattr(timeline_bottom_legend, "axes", None)
@@ -106659,6 +106818,14 @@ class PlotLayoutManager:
             getattr(self.fig, "_gl260_plot_id", "") or ""
         ).strip().lower()
         if plot_id_norm == "fig_cycle_timeline":
+            if legend is not None and bool(
+                getattr(legend, "_cycle_timeline_bottom_center_below_xlabel", False)
+            ):
+                # Fixed anchors follow the final lower-axis geometry after every
+                # solve, including canvas resize and authoritative-margin resets.
+                UnifiedApp._position_cycle_timeline_centered_bottom_legend(
+                    None, fig=self.fig, host_axis=legend.axes, legend=legend
+                )
             # Timeline layout health runs through an explicit verifier; skipping
             # the implicit solve-time autofix avoids recursive draw-heavy passes.
             return
@@ -207785,91 +207952,114 @@ class UnifiedApp(tk.Tk):
         Outputs:
             None.
         Side Effects:
-            May increase the figure bottom margin and updates the legend bbox
-            anchor in host-axis coordinates.
+            Reserves required bottom space, compacts surplus space on generated
+            figures, synchronizes the manager baseline, and updates the legend
+            anchor in host-axis coordinates. Saved profile settings are unchanged.
         Exceptions:
             Measurement failures are ignored safely.
         """
         if fig is None or host_axis is None or legend is None:
             return
-        canvas = getattr(fig, "canvas", None)
-        if canvas is None:
-            try:
-                canvas = FigureCanvasAgg(fig)
-                fig.set_canvas(canvas)
-            except Exception:
-                return
-        for _pass_index in range(3):
-            try:
-                canvas.draw()
-                renderer = canvas.get_renderer()
-                legend_bbox = legend.get_window_extent(renderer=renderer).transformed(
-                    fig.transFigure.inverted()
-                )
-                axis_bbox = host_axis.get_position()
-            except Exception:
-                return
-            try:
-                xlabel_artist = _layout_health_primary_xlabel(
-                    fig, plot_id="fig_cycle_timeline"
-                )
-            except Exception:
-                xlabel_artist = None
-            if xlabel_artist is None:
+        if bool(getattr(fig, "_gl260_positioning_fixed_legend", False)):
+            return
+        # Drawing can invoke layout callbacks; do not recursively measure the
+        # same fixed legend while its geometry is being corrected.
+        fig._gl260_positioning_fixed_legend = True
+        try:
+            canvas = getattr(fig, "canvas", None)
+            if canvas is None:
                 try:
-                    xlabel_artist = host_axis.xaxis.get_label()
+                    canvas = FigureCanvasAgg(fig)
+                    fig.set_canvas(canvas)
+                except Exception:
+                    return
+            for _pass_index in range(3):
+                try:
+                    canvas.draw()
+                    renderer = canvas.get_renderer()
+                    legend_bbox = legend.get_window_extent(renderer=renderer).transformed(
+                        fig.transFigure.inverted()
+                    )
+                    axis_bbox = host_axis.get_position()
+                except Exception:
+                    return
+                try:
+                    xlabel_artist = _layout_health_primary_xlabel(
+                        fig, plot_id="fig_cycle_timeline"
+                    )
                 except Exception:
                     xlabel_artist = None
-            xlabel_bbox = _layout_health_bbox_in_fig(fig, xlabel_artist, renderer)
-            if xlabel_bbox is None:
+                if xlabel_artist is None:
+                    try:
+                        xlabel_artist = host_axis.xaxis.get_label()
+                    except Exception:
+                        xlabel_artist = None
+                xlabel_bbox = _layout_health_bbox_in_fig(fig, xlabel_artist, renderer)
+                if xlabel_bbox is None:
+                    try:
+                        xlabel_bbox = host_axis.xaxis.label.get_window_extent(
+                            renderer=renderer
+                        ).transformed(fig.transFigure.inverted())
+                    except Exception:
+                        xlabel_bbox = None
+                fig_h_pts = max(float(fig.get_size_inches()[1]) * 72.0, 1.0)
+                min_gap = (
+                    DEFAULT_CYCLE_TIMELINE_LAYOUT_MANAGER_MIN_LEGEND_XLABEL_GAP_PTS
+                    / fig_h_pts
+                )
+                label_floor = float(axis_bbox.y0)
+                if xlabel_bbox is not None:
+                    label_floor = min(label_floor, float(xlabel_bbox.y0))
+                target_top = label_floor - min_gap
+                if axis_bbox.height <= 0.0:
+                    return
+                target_y_axes = (target_top - float(axis_bbox.y0)) / float(axis_bbox.height)
                 try:
-                    xlabel_bbox = host_axis.xaxis.label.get_window_extent(
-                        renderer=renderer
-                    ).transformed(fig.transFigure.inverted())
+                    legend.set_loc("upper center")
+                    legend.set_bbox_to_anchor(
+                        (0.5, float(target_y_axes)), transform=host_axis.transAxes
+                    )
+                    legend._cycle_timeline_bbox_to_anchor_axes = (0.5, float(target_y_axes))
                 except Exception:
-                    xlabel_bbox = None
-            fig_h_pts = max(float(fig.get_size_inches()[1]) * 72.0, 1.0)
-            min_gap = (
-                DEFAULT_CYCLE_TIMELINE_LAYOUT_MANAGER_MIN_LEGEND_XLABEL_GAP_PTS
-                / fig_h_pts
-            )
-            label_floor = float(axis_bbox.y0)
-            if xlabel_bbox is not None:
-                label_floor = min(label_floor, float(xlabel_bbox.y0))
-            target_top = label_floor - min_gap
-            if axis_bbox.height <= 0.0:
-                return
-            target_y_axes = (target_top - float(axis_bbox.y0)) / float(axis_bbox.height)
-            try:
-                legend.set_loc("upper center")
-                legend.set_bbox_to_anchor(
-                    (0.5, float(target_y_axes)), transform=host_axis.transAxes
-                )
-                legend._cycle_timeline_bbox_to_anchor_axes = (0.5, float(target_y_axes))
-            except Exception:
-                return
-            try:
-                canvas.draw()
-                renderer = canvas.get_renderer()
-                legend_bbox = legend.get_window_extent(renderer=renderer).transformed(
-                    fig.transFigure.inverted()
-                )
-            except Exception:
-                return
-            if float(legend_bbox.y0) >= 0.012:
-                return
-            try:
-                current_bottom = float(getattr(fig.subplotpars, "bottom", 0.0))
-            except Exception:
-                current_bottom = 0.0
-            needed = min(0.18, abs(float(legend_bbox.y0)) + 0.03)
-            target_bottom = min(0.48, max(current_bottom, 0.12) + needed)
-            if target_bottom <= current_bottom + 1e-6:
-                return
-            try:
-                fig.subplots_adjust(bottom=target_bottom)
-            except Exception:
-                return
+                    return
+                try:
+                    canvas.draw()
+                    renderer = canvas.get_renderer()
+                    legend_bbox = legend.get_window_extent(renderer=renderer).transformed(
+                        fig.transFigure.inverted()
+                    )
+                except Exception:
+                    return
+                try:
+                    current_bottom = float(getattr(fig.subplotpars, "bottom", 0.0))
+                except Exception:
+                    current_bottom = 0.0
+                floor = float(legend_bbox.y0)
+                if floor < 0.012:
+                    needed = min(0.18, 0.02 - floor)
+                    target_bottom = min(0.48, current_bottom + needed)
+                elif (
+                    bool(getattr(fig, "_gl260_cycle_timeline_generated_tab", False))
+                    and floor * fig_h_pts > 28.0
+                ):
+                    # Generated surfaces own their local bottom band. Compact it
+                    # from the measured legend floor, rather than moving the
+                    # fixed legend away from its label to consume empty space.
+                    target_bottom = max(0.02, current_bottom - (floor - 8.0 / fig_h_pts))
+                else:
+                    return
+                if abs(target_bottom - current_bottom) <= 1e-6:
+                    return
+                try:
+                    # A later solve must retain this measured safety correction.
+                    layout_mgr = getattr(fig, "_gl260_layout_manager", None)
+                    if layout_mgr is not None:
+                        layout_mgr._baseline_bottom = target_bottom
+                    fig.subplots_adjust(bottom=target_bottom)
+                except Exception:
+                    return
+        finally:
+            fig._gl260_positioning_fixed_legend = False
 
     def _reposition_cycle_timeline_centered_bottom_legends(
         self,
@@ -208389,6 +208579,16 @@ class UnifiedApp(tk.Tk):
             legends[role_key] = legend
             if update_session_refs:
                 setattr(self, role_to_attr[role_key], legend)
+        # Layout health must know a fixed legend is required even if it is hidden
+        # or removed later; discovery of currently visible artists is insufficient.
+        fig._gl260_fixed_bottom_legend_required = bool(
+            center_bottom_enabled
+            and show_main_legend
+            and UnifiedApp._cycle_timeline_legend_entries_for_role(
+                self, ax=ax, ax2=ax2, ax3=ax3, role="bottom"
+            )[0]
+        )
+        fig._gl260_fixed_bottom_legend_target = (legends.get("bottom"), ax3)
         layout_mgr = getattr(fig, "_gl260_layout_manager", None)
         fig_plot_id = str(getattr(fig, "_gl260_plot_id", "") or "").strip().lower()
         if layout_mgr is not None and fig_plot_id == "fig_cycle_timeline":
@@ -209573,6 +209773,7 @@ class UnifiedApp(tk.Tk):
                 0,
             )
             return
+        timeline = _cycle_timeline_plot_rows(timeline)
         xs = []
         ph_values = []
         corrected_ph_values: List[float] = []
@@ -227133,6 +227334,7 @@ class UnifiedApp(tk.Tk):
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
+        timeline = _cycle_timeline_plot_rows(timeline)
         xs = []
         ph_values = []
         corrected_ph_values: List[float] = []

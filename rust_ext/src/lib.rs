@@ -3842,6 +3842,10 @@ fn final_report_cycle_timeline_rows_core(
 /// The function preserves passthrough fields from each source row while
 /// coercing key numeric/fraction terms into a stable schema used by both
 /// Rust and Python render payload builders.
+/// Normalize Python timeline dictionaries for rendering while retaining Cycle 0.
+/// Takes a Python interpreter token and row list; returns a new Python row list.
+/// Preserves unknown metadata and performs no file or settings writes. Python
+/// conversion errors propagate as PyErr so the caller can use its Python fallback.
 fn cycle_timeline_normalize_core(
     py: Python<'_>,
     timeline_rows: &Bound<'_, PyList>,
@@ -3862,7 +3866,12 @@ fn cycle_timeline_normalize_core(
         for (key, value) in entry.iter() {
             row.set_item(key, value)?;
         }
-        let cycle_id = compare_cycle_row_index(&entry, idx + 1);
+        // An explicit zero identifies pre-uptake conditions, not a missing cycle.
+        let cycle_id = if dict_optional_finite_by_keys(&entry, &["cycle_id"]) == Some(0.0) {
+            0
+        } else {
+            compare_cycle_row_index(&entry, idx + 1)
+        };
         let co2_total = dict_optional_finite_by_keys(&entry, &co2_total_keys).unwrap_or(0.0);
         let co2_cycle = dict_optional_finite_by_keys(&entry, &co2_cycle_keys).unwrap_or(0.0);
         let ph_value = dict_optional_finite_by_keys(&entry, &ph_keys);

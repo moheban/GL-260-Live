@@ -365760,7 +365760,7 @@
                 }
               ],
               "trace_id": "real_identified_cycles",
-              "updated_at": "2026-11-12T11:36:19"
+              "updated_at": "2026-11-12T12:37:30"
             },
             "replay": {
               "analysis_snapshots": [
@@ -372337,7 +372337,7 @@
                   }
                 }
               ],
-              "completed_at": "2026-11-12T11:36:19",
+              "completed_at": "2026-11-12T12:37:30",
               "recommendations": [],
               "requested_at": "2026-11-11T14:26:44",
               "status": "ready",
@@ -372679,7 +372679,7 @@
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-11-12T12:33:56",
+          "updated_at": "2026-11-12T13:59:20",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%)/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%) Master Data Sheet.xlsx",
@@ -373173,11 +373173,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 1.0,
-                "_auto_y": 16.070832186431463,
+                "_auto_y": 16.438332186431463,
                 "_manual_position": false,
                 "text": "1",
                 "x": 1.0,
-                "y": 16.070832186431463
+                "y": 16.438332186431463
               },
               "id": "cycle_timeline_auto_cycle_marker_label_0_1",
               "locked": false,
@@ -373205,11 +373205,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 2.0,
-                "_auto_y": 15.914723328219257,
+                "_auto_y": 16.5,
                 "_manual_position": false,
                 "text": "2",
                 "x": 2.0,
-                "y": 15.914723328219257
+                "y": 16.5
               },
               "id": "cycle_timeline_auto_cycle_marker_label_1_2",
               "locked": false,
@@ -373237,11 +373237,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 3.0,
-                "_auto_y": 15.73461005434554,
+                "_auto_y": 16.46961005434554,
                 "_manual_position": false,
                 "text": "3",
                 "x": 3.0,
-                "y": 15.73461005434554
+                "y": 16.46961005434554
               },
               "id": "cycle_timeline_auto_cycle_marker_label_2_3",
               "locked": false,
@@ -373269,11 +373269,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 4.0,
-                "_auto_y": 15.514978522230304,
+                "_auto_y": 16.5,
                 "_manual_position": false,
                 "text": "4",
                 "x": 4.0,
-                "y": 15.514978522230304
+                "y": 16.5
               },
               "id": "cycle_timeline_auto_cycle_marker_label_3_4",
               "locked": false,
@@ -373301,11 +373301,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 5.0,
-                "_auto_y": 15.167108336165528,
+                "_auto_y": 16.5,
                 "_manual_position": false,
                 "text": "5",
                 "x": 5.0,
-                "y": 15.167108336165528
+                "y": 16.5
               },
               "id": "cycle_timeline_auto_cycle_marker_label_4_5",
               "locked": false,
@@ -373333,11 +373333,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 6.0,
-                "_auto_y": 13.601651945270774,
+                "_auto_y": 16.5,
                 "_manual_position": false,
                 "text": "6",
                 "x": 6.0,
-                "y": 13.601651945270774
+                "y": 16.5
               },
               "id": "cycle_timeline_auto_cycle_marker_label_5_6",
               "locked": false,
@@ -373365,11 +373365,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 7.0,
-                "_auto_y": 11.066978738861202,
+                "_auto_y": 9.964478738861203,
                 "_manual_position": false,
                 "text": "7",
                 "x": 7.0,
-                "y": 11.066978738861202
+                "y": 9.964478738861203
               },
               "id": "cycle_timeline_auto_cycle_marker_label_6_7",
               "locked": false,
@@ -373397,11 +373397,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 1.0,
-                "_auto_y": 136.12410725821368,
+                "_auto_y": 154.39636070894733,
                 "_manual_position": false,
                 "text": "136.12 g",
                 "x": 1.0,
-                "y": 136.12410725821368
+                "y": 154.39636070894733
               },
               "id": "cycle_timeline_auto_actual_co2_label_0_1",
               "locked": false,
@@ -373429,11 +373429,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 2.0,
-                "_auto_y": 115.3385020252579,
+                "_auto_y": 151.88300892672518,
                 "_manual_position": false,
                 "text": "115.34 g",
                 "x": 2.0,
-                "y": 115.3385020252579
+                "y": 151.88300892672518
               },
               "id": "cycle_timeline_auto_actual_co2_label_1_2",
               "locked": false,
@@ -373461,11 +373461,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 3.0,
-                "_auto_y": 105.00895779378958,
+                "_auto_y": 153.73496699574596,
                 "_manual_position": false,
                 "text": "105.01 g",
                 "x": 3.0,
-                "y": 105.00895779378958
+                "y": 153.73496699574596
               },
               "id": "cycle_timeline_auto_actual_co2_label_2_3",
               "locked": false,
@@ -373493,11 +373493,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 4.0,
-                "_auto_y": 91.32585678894678,
+                "_auto_y": 146.1426171411477,
                 "_manual_position": false,
                 "text": "91.33 g",
                 "x": 4.0,
-                "y": 91.32585678894678
+                "y": 146.1426171411477
               },
               "id": "cycle_timeline_auto_actual_co2_label_3_4",
               "locked": false,
@@ -373525,11 +373525,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 5.0,
-                "_auto_y": 84.34454808353422,
+                "_auto_y": 139.16130843573515,
                 "_manual_position": false,
                 "text": "84.34 g",
                 "x": 5.0,
-                "y": 84.34454808353422
+                "y": 139.16130843573515
               },
               "id": "cycle_timeline_auto_actual_co2_label_4_5",
               "locked": false,
@@ -373557,11 +373557,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 6.0,
-                "_auto_y": 72.63098274896625,
+                "_auto_y": 127.44774310116718,
                 "_manual_position": false,
                 "text": "72.63 g",
                 "x": 6.0,
-                "y": 72.63098274896625
+                "y": 127.44774310116718
               },
               "id": "cycle_timeline_auto_actual_co2_label_5_6",
               "locked": false,
@@ -373589,11 +373589,11 @@
               "coord_space": "data",
               "geometry": {
                 "_auto_x": 7.0,
-                "_auto_y": 20.927045301291702,
+                "_auto_y": 14.836294151047156,
                 "_manual_position": false,
                 "text": "20.93 g",
                 "x": 7.0,
-                "y": 20.927045301291702
+                "y": 14.836294151047156
               },
               "id": "cycle_timeline_auto_actual_co2_label_6_7",
               "locked": false,
@@ -394711,7 +394711,7 @@
             }
           ],
           "trace_id": "real_identified_cycles",
-          "updated_at": "2026-11-12T11:36:19"
+          "updated_at": "2026-11-12T12:37:30"
         },
         "replay": {
           "analysis_snapshots": [
@@ -401288,7 +401288,7 @@
               }
             }
           ],
-          "completed_at": "2026-11-12T11:36:19",
+          "completed_at": "2026-11-12T12:37:30",
           "recommendations": [],
           "requested_at": "2026-11-11T14:26:44",
           "status": "ready",
@@ -401630,7 +401630,7 @@
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-11-12T12:33:56",
+      "updated_at": "2026-11-12T13:59:20",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%)/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%) Master Data Sheet.xlsx",
@@ -402124,11 +402124,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 1.0,
-            "_auto_y": 16.070832186431463,
+            "_auto_y": 16.438332186431463,
             "_manual_position": false,
             "text": "1",
             "x": 1.0,
-            "y": 16.070832186431463
+            "y": 16.438332186431463
           },
           "id": "cycle_timeline_auto_cycle_marker_label_0_1",
           "locked": false,
@@ -402156,11 +402156,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 2.0,
-            "_auto_y": 15.914723328219257,
+            "_auto_y": 16.5,
             "_manual_position": false,
             "text": "2",
             "x": 2.0,
-            "y": 15.914723328219257
+            "y": 16.5
           },
           "id": "cycle_timeline_auto_cycle_marker_label_1_2",
           "locked": false,
@@ -402188,11 +402188,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 3.0,
-            "_auto_y": 15.73461005434554,
+            "_auto_y": 16.46961005434554,
             "_manual_position": false,
             "text": "3",
             "x": 3.0,
-            "y": 15.73461005434554
+            "y": 16.46961005434554
           },
           "id": "cycle_timeline_auto_cycle_marker_label_2_3",
           "locked": false,
@@ -402220,11 +402220,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 4.0,
-            "_auto_y": 15.514978522230304,
+            "_auto_y": 16.5,
             "_manual_position": false,
             "text": "4",
             "x": 4.0,
-            "y": 15.514978522230304
+            "y": 16.5
           },
           "id": "cycle_timeline_auto_cycle_marker_label_3_4",
           "locked": false,
@@ -402252,11 +402252,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 5.0,
-            "_auto_y": 15.167108336165528,
+            "_auto_y": 16.5,
             "_manual_position": false,
             "text": "5",
             "x": 5.0,
-            "y": 15.167108336165528
+            "y": 16.5
           },
           "id": "cycle_timeline_auto_cycle_marker_label_4_5",
           "locked": false,
@@ -402284,11 +402284,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 6.0,
-            "_auto_y": 13.601651945270774,
+            "_auto_y": 16.5,
             "_manual_position": false,
             "text": "6",
             "x": 6.0,
-            "y": 13.601651945270774
+            "y": 16.5
           },
           "id": "cycle_timeline_auto_cycle_marker_label_5_6",
           "locked": false,
@@ -402316,11 +402316,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 7.0,
-            "_auto_y": 11.066978738861202,
+            "_auto_y": 9.964478738861203,
             "_manual_position": false,
             "text": "7",
             "x": 7.0,
-            "y": 11.066978738861202
+            "y": 9.964478738861203
           },
           "id": "cycle_timeline_auto_cycle_marker_label_6_7",
           "locked": false,
@@ -402348,11 +402348,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 1.0,
-            "_auto_y": 136.12410725821368,
+            "_auto_y": 154.39636070894733,
             "_manual_position": false,
             "text": "136.12 g",
             "x": 1.0,
-            "y": 136.12410725821368
+            "y": 154.39636070894733
           },
           "id": "cycle_timeline_auto_actual_co2_label_0_1",
           "locked": false,
@@ -402380,11 +402380,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 2.0,
-            "_auto_y": 115.3385020252579,
+            "_auto_y": 151.88300892672518,
             "_manual_position": false,
             "text": "115.34 g",
             "x": 2.0,
-            "y": 115.3385020252579
+            "y": 151.88300892672518
           },
           "id": "cycle_timeline_auto_actual_co2_label_1_2",
           "locked": false,
@@ -402412,11 +402412,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 3.0,
-            "_auto_y": 105.00895779378958,
+            "_auto_y": 153.73496699574596,
             "_manual_position": false,
             "text": "105.01 g",
             "x": 3.0,
-            "y": 105.00895779378958
+            "y": 153.73496699574596
           },
           "id": "cycle_timeline_auto_actual_co2_label_2_3",
           "locked": false,
@@ -402444,11 +402444,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 4.0,
-            "_auto_y": 91.32585678894678,
+            "_auto_y": 146.1426171411477,
             "_manual_position": false,
             "text": "91.33 g",
             "x": 4.0,
-            "y": 91.32585678894678
+            "y": 146.1426171411477
           },
           "id": "cycle_timeline_auto_actual_co2_label_3_4",
           "locked": false,
@@ -402476,11 +402476,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 5.0,
-            "_auto_y": 84.34454808353422,
+            "_auto_y": 139.16130843573515,
             "_manual_position": false,
             "text": "84.34 g",
             "x": 5.0,
-            "y": 84.34454808353422
+            "y": 139.16130843573515
           },
           "id": "cycle_timeline_auto_actual_co2_label_4_5",
           "locked": false,
@@ -402508,11 +402508,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 6.0,
-            "_auto_y": 72.63098274896625,
+            "_auto_y": 127.44774310116718,
             "_manual_position": false,
             "text": "72.63 g",
             "x": 6.0,
-            "y": 72.63098274896625
+            "y": 127.44774310116718
           },
           "id": "cycle_timeline_auto_actual_co2_label_5_6",
           "locked": false,
@@ -402540,11 +402540,11 @@
           "coord_space": "data",
           "geometry": {
             "_auto_x": 7.0,
-            "_auto_y": 20.927045301291702,
+            "_auto_y": 14.836294151047156,
             "_manual_position": false,
             "text": "20.93 g",
             "x": 7.0,
-            "y": 20.927045301291702
+            "y": 14.836294151047156
           },
           "id": "cycle_timeline_auto_actual_co2_label_6_7",
           "locked": false,
@@ -403458,5 +403458,5 @@
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-11-12 12:33:56"
+  "updated_at": "2026-11-12 13:59:20"
 }

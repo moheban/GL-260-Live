@@ -2023,3 +2023,22 @@ recommendation refreshes both displays. The cycle pH / verified consumption
 action is available in either tab and uses the same measurement workflow.
 Existing saved results must be recalculated after restarting to replace old
 pressure assumptions. Pressure display digits do not imply measurement accuracy.
+
+
+### Cycle Timeline starting conditions and fixed legend
+
+The timeline plot includes **Cycle 0** when the accepted simulation contains its
+initial chemistry snapshot. This point shows the sodium inventory and selected
+model pH before cycle uptake. Its cycle uptake is zero; completed-cycle counts,
+reaction totals, and forensic comparisons continue to use the real cycles only.
+Re-run an older saved simulation to capture initial conditions if its plot still
+starts at Cycle 1. Display, generated tabs, preview, and export use the same
+plot-only baseline. Explicit axis bounds and Trace Start filters still apply.
+
+Selecting **Center bottom legend below x-axis label (fixed)** keeps the bottom
+legend centered and fixed after layout solves and resizing. Layout health checks
+its presence and visibility as well as label/tick clearance, clipping, and lower
+whitespace. A hidden or detached expected legend is restored. Fixed legends use
+their own placement path rather than the ordinary in-subplot fallback or wide
+legend anchor probing. Profile margins remain saved settings; required safety
+space is measured locally for the active figure.
