@@ -372679,7 +372679,7 @@
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-11-12T11:34:52",
+          "updated_at": "2026-11-12T12:33:56",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%)/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%) Master Data Sheet.xlsx",
@@ -373649,8 +373649,8 @@
                 "_auto_y": 12.960722602866358,
                 "_manual_position": true,
                 "text": "Current state (cycle-derived)\n97.8% complete",
-                "x": 6.989850698087321,
-                "y": 14.346111780196598
+                "x": 7.0,
+                "y": 14.0
               },
               "id": "cycle_timeline_auto_current_state_label",
               "locked": false,
@@ -401630,7 +401630,7 @@
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-11-12T11:34:52",
+      "updated_at": "2026-11-12T12:33:56",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%)/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%) Master Data Sheet.xlsx",
@@ -402600,8 +402600,8 @@
             "_auto_y": 12.960722602866358,
             "_manual_position": true,
             "text": "Current state (cycle-derived)\n97.8% complete",
-            "x": 6.989850698087321,
-            "y": 14.346111780196598
+            "x": 7.0,
+            "y": 14.0
           },
           "id": "cycle_timeline_auto_current_state_label",
           "locked": false,
@@ -403458,5 +403458,5 @@
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-11-12 11:36:19"
+  "updated_at": "2026-11-12 12:33:56"
 }

@@ -127298,9 +127298,7 @@ class UnifiedApp(tk.Tk):
                     else None
                 )
                 if isinstance(margins_payload, Mapping) and "bottom" in margins_payload:
-                    suggestion_note = (
-                        " suggestion=move plot band down via bottom margin"
-                    )
+                    suggestion_note = " suggestion=move plot band down via bottom margin"
                 horizontal_payload = result.get("combined_horizontal_whitespace")
                 if isinstance(horizontal_payload, Mapping):
                     left_pts = _safe_float(horizontal_payload.get("left_pts"), None)
@@ -136557,12 +136555,12 @@ class UnifiedApp(tk.Tk):
         try:
             _apply_layout_profile_to_figure(fig, plot_id, "display")
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Ignore optional UI failures to keep the workflow responsive.
             pass
         try:
             self._apply_plot_elements(fig, plot_id)
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Ignore optional UI failures to keep the workflow responsive.
             pass
         if str(plot_id or "").strip().lower() == "fig_cycle_timeline":
             try:
@@ -136577,22 +136575,34 @@ class UnifiedApp(tk.Tk):
                     if isinstance(verification, Mapping)
                     else None
                 )
-                if isinstance(health_result, Mapping) and (
-                    bool(health_result.get("applied", False))
-                    or bool(health_result.get("postverify_guard_applied", False))
+                if (
+                    fig is getattr(self, "_sol_cycle_spec_fig", None)
+                    and isinstance(health_result, Mapping)
+                    and (
+                        bool(health_result.get("applied", False))
+                        or bool(health_result.get("postverify_guard_applied", False))
+                    )
                 ):
                     self._capture_cycle_timeline_legend_locs_from_fig(
                         fig,
                         source="display_settings_timeline_verify",
                     )
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
             try:
-                self._register_cycle_timeline_generated_tab_legend_tracking(
-                    fig,
-                    canvas=canvas,
-                )
+                canonical = getattr(self, "_sol_cycle_spec_fig", None)
+                if canonical is not None and fig is not canonical:
+                    # Detached layout verification is local to that canvas;
+                    # it must not become a new source of canonical placement.
+                    self._transfer_plot_legend_positions(canonical, fig)
+                if fig is canonical:
+                    self._register_cycle_timeline_embedded_legend_sync(fig, canvas)
+                else:
+                    self._register_cycle_timeline_generated_tab_legend_tracking(
+                        fig,
+                        canvas=canvas,
+                    )
             except Exception:
                 # Best-effort guard; legend tracking is auxiliary to display settings.
                 pass
@@ -136607,9 +136617,7 @@ class UnifiedApp(tk.Tk):
             except Exception:
                 axis_labels = {}
             try:
-                trace_choices = self._plot_element_trace_option_pairs(
-                    plot_id, fig=fig
-                )
+                trace_choices = self._plot_element_trace_option_pairs(plot_id, fig=fig)
             except Exception:
                 trace_choices = _trace_series_option_pairs()
             try:
@@ -136627,12 +136635,12 @@ class UnifiedApp(tk.Tk):
                 self._plot_annotation_controllers[plot_id] = controller
             except Exception:
                 controller = None
-        # Create or retarget controllers so annotation bindings follow the final fig/canvas pair.
+        # Keep annotation bindings on the final figure/canvas pair.
         if controller is not None:
             try:
                 self._retarget_plot_annotation_controller(plot_id, fig, canvas)
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
 
     def _build_plot_annotation_retarget_signature(
@@ -137213,11 +137221,139 @@ class UnifiedApp(tk.Tk):
         self._set_plot_dirty_flags(plot_id, dirty_layout=True)
 
     def _mark_plot_elements_dirty(self, plot_id: Optional[str] = None) -> None:
-        """Perform mark plot elements dirty.
-        Used to keep the workflow logic localized and testable."""
+        """Mark stored elements dirty and mirror completed timeline edits.
+
+        Optional string plot_id selects the shared element store. Returns None;
+        updates dirty flags and redraws other timeline surfaces without moving
+        the editing controller. Rendering failures leave dirty state available
+        for the normal refresh fallback.
+        """
         if not plot_id:
             return
         self._set_plot_dirty_flags(plot_id, dirty_elements=True)
+        if plot_id == "fig_cycle_timeline":
+            self._mirror_cycle_timeline_elements()
+
+    def _mirror_cycle_timeline_elements(self) -> None:
+        """Render shared timeline elements on each surface without retargeting.
+
+        Takes no arguments and returns None. Keeps the embedded plot, detached
+        display and open preview consistent after store mutations, including
+        drag, undo and delete. Mutates artists and schedules redraws; individual
+        unavailable or destroyed surfaces are ignored. A reentrancy guard avoids
+        recursive notifications from render hooks.
+        """
+        if getattr(self, "_cycle_timeline_mirroring_elements", False):
+            return
+        self._cycle_timeline_mirroring_elements = True
+        try:
+            figures = [
+                getattr(self, "_sol_cycle_spec_fig", None),
+                getattr(self, "_cycle_timeline_preview_fig", None),
+            ]
+            try:
+                _frame, canvas = self._find_plot_tab_canvas("fig_cycle_timeline_tab")
+                figures.append(getattr(canvas, "figure", None))
+            except Exception:
+                pass
+            controllers = [
+                getattr(self, "_plot_annotation_controllers", {}).get("fig_cycle_timeline"),
+                getattr(self, "_cycle_timeline_preview_annotation_controller", None),
+            ]
+            for fig in figures:
+                if fig is None:
+                    continue
+                try:
+                    # Rendering the shared store preserves the active editor's
+                    # canvas, selection and event bindings throughout a drag.
+                    controller = next(
+                        (
+                            item
+                            for item in controllers
+                            if getattr(item, "_fig", None) is fig
+                        ),
+                        None,
+                    )
+                    if controller is not None:
+                        controller.render()
+                        # Controller rendering owns selection handles; trace-only
+                        # elements still need the same filter pass as mirrors.
+                        scatter_settings = settings.get("scatter_series", {})
+                        self._annotation_renderer.apply_trace_behavior_filters(
+                            fig,
+                            controller._elements(),
+                            scatter_settings
+                            if isinstance(scatter_settings, Mapping)
+                            else {},
+                        )
+                    else:
+                        self._apply_plot_elements(fig, "fig_cycle_timeline")
+                    fig.canvas.draw_idle()
+                except Exception:
+                    pass
+        finally:
+            self._cycle_timeline_mirroring_elements = False
+
+    def _mirror_cycle_timeline_legends(self, source: Figure) -> None:
+        """Commit edited timeline legends to embedded state and visible mirrors.
+
+        source is the Figure whose completed legend edit should be accepted.
+        Returns None; captures session overrides and transfers axes-relative
+        geometry to embedded, detached and preview figures. Does not rebuild
+        legends or run layout correction, which would overwrite manual edits.
+        Missing surfaces are ignored; transfer errors propagate to UI guards.
+        """
+        if source is None:
+            return
+        self._capture_cycle_timeline_legend_locs_from_fig(source, source="drag")
+        figures = [
+            getattr(self, "_sol_cycle_spec_fig", None),
+            getattr(self, "_cycle_timeline_preview_fig", None),
+        ]
+        _frame, canvas = self._find_plot_tab_canvas("fig_cycle_timeline_tab")
+        figures.append(getattr(canvas, "figure", None))
+        for fig in figures:
+            if fig is not None and fig is not source:
+                self._transfer_plot_legend_positions(source, fig)
+                fig.canvas.draw_idle()
+
+    def _register_cycle_timeline_embedded_legend_sync(
+        self, fig: Figure, canvas: Any
+    ) -> None:
+        """Track embedded legend edits without replacing detached-tab tracking.
+
+        fig and canvas identify the canonical embedded timeline. Returns None;
+        replaces this canvas's release callback and mirrors completed legend
+        drags. Geometry snapshots distinguish clicks from edits. Callback errors
+        are ignored so destroyed widgets cannot interrupt mouse handling.
+        """
+        previous = getattr(canvas, "_gl260_timeline_sync_cid", None)
+        if previous is not None:
+            canvas.mpl_disconnect(previous)
+        state = [None]
+
+        def sync(event: Any = None) -> None:
+            """Compare legend geometry after a release and mirror actual edits.
+
+            Optional Matplotlib event is unused. Returns None, stores a geometry
+            snapshot and mirrors changed legends; stale figure errors are ignored.
+            """
+            try:
+                geometry = tuple(
+                    (
+                        repr(getattr(legend, "_loc", None)),
+                        tuple(legend.get_bbox_to_anchor().bounds),
+                    )
+                    for legend in _collect_gl260_legends(fig)
+                )
+                if state[0] is not None and geometry != state[0]:
+                    self._mirror_cycle_timeline_legends(fig)
+                state[0] = geometry
+            except Exception:
+                pass
+
+        sync()
+        canvas._gl260_timeline_sync_cid = canvas.mpl_connect("button_release_event", sync)
 
     def _mark_plot_trace_dirty(self, plot_id: Optional[str] = None) -> None:
         """Mark trace-style state dirty for one plot or all tracked plots.
@@ -141722,6 +141858,8 @@ class UnifiedApp(tk.Tk):
             Why:
                 Users can batch-save display plots while keeping export geometry
                 and profile margins consistent across formats.
+                Timeline sources retain their resolved preview geometry instead
+                of accepting detached-display placement during file writing.
             Inputs:
                 None.
             Outputs:
@@ -141734,29 +141872,21 @@ class UnifiedApp(tk.Tk):
             Exceptions:
                 Export failures are captured and reported without crashing UI.
             """
-
             _persist_plot_export_formats()
-
             selected_formats = _selected_formats()
-
             if not selected_formats:
                 try:
                     messagebox.showinfo(
                         "No File Type Selected",
                         "Select at least one file type before saving.",
                     )
-
                 except Exception:
-                    # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                    # Ignore optional UI failures to keep the workflow responsive.
                     pass
-
                 return
-
             initial_ext = selected_formats[0]
-
             filetypes = [format_specs[fmt] for fmt in selected_formats]
             filetypes.append(("All files", "*.*"))
-
             path = filedialog.asksaveasfilename(
                 title="Save Plot",
                 defaultextension=f".{initial_ext}",
@@ -141767,10 +141897,8 @@ class UnifiedApp(tk.Tk):
                     else f"plot.{initial_ext}"
                 ),
             )
-
             if not path:
                 return
-
             export_splash_context = (
                 "combined_plot_export"
                 if plot_key == "fig_combined"
@@ -141796,27 +141924,20 @@ class UnifiedApp(tk.Tk):
                     detail="Resolving export size, layout, and selected file formats.",
                     reset=True,
                 )
-
             base, _ = os.path.splitext(path)
-
             if not base:
                 base = path
-
             prev_size = fig.get_size_inches()
             base_width, base_height = tuple(prev_size)
-
             prev_dpi = fig.dpi
-
             target_w, target_h = self._compute_output_dimensions(
                 "plot_export", base_width, base_height
             )
-
             export_fig = fig
             close_export_fig = False
             resized_current_fig = False
             is_advanced_tab = self._is_advanced_plot_tab(frame)
             skip_generic_export_postprocess = False
-
             try:
                 if is_advanced_tab:
                     export_fig, _normalized_spec = self._build_advanced_plot_from_spec(
@@ -141831,14 +141952,14 @@ class UnifiedApp(tk.Tk):
                             try:
                                 target_fig.canvas.draw()
                             except Exception:
-                                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                                # Ignore optional UI failures to keep the workflow responsive.
                                 pass
                         self._capture_combined_legend_anchor_from_fig(
                             target_fig,
                             source="sync",
                         )
                     except Exception:
-                        # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                        # Ignore optional UI failures to keep the workflow responsive.
                         pass
                     if export_splash_context:
                         self._update_operation_splash(
@@ -141870,7 +141991,9 @@ class UnifiedApp(tk.Tk):
                             message="Rendering timeline for export...",
                             progress=35.0,
                             stage_key="render",
-                            detail="Building the timeline with current plot elements and layout.",
+                            detail=(
+                                "Building the timeline with current plot elements and layout."
+                            ),
                         )
                     (
                         export_fig,
@@ -141908,9 +142031,8 @@ class UnifiedApp(tk.Tk):
                     try:
                         _apply_layout_profile_to_figure(export_fig, plot_id, "export")
                     except Exception:
-                        # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                        # Ignore optional UI failures to keep the workflow responsive.
                         pass
-
                 if (
                     plot_id
                     and plot_key != "fig_combined"
@@ -141919,7 +142041,7 @@ class UnifiedApp(tk.Tk):
                     try:
                         self._apply_plot_elements(export_fig, plot_id)
                     except Exception:
-                        # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                        # Ignore optional UI failures to keep the workflow responsive.
                         pass
                 if not is_advanced_tab and not skip_generic_export_postprocess:
                     try:
@@ -141927,12 +142049,10 @@ class UnifiedApp(tk.Tk):
                             export_fig, plot_id=plot_id, plot_key=plot_key
                         )
                     except Exception:
-                        # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                        # Ignore optional UI failures to keep the workflow responsive.
                         pass
-
                 errors = []
                 export_dpi = self._get_export_dpi()
-
                 if plot_key == "fig_combined":
                     try:
                         from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -141970,21 +142090,17 @@ class UnifiedApp(tk.Tk):
                             force_draw=True,
                         )
                     except Exception:
-                        # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                        # Ignore optional UI failures to keep the workflow responsive.
                         pass
-
                 # Iterate over selected_formats to apply the per-item logic.
-                if plot_key != "fig_combined":
+                if plot_key != "fig_combined" and not skip_generic_export_postprocess:
                     # Apply manual placement after export layout has settled.
                     preview_window = getattr(self, "_standard_plot_previews", {}).get(plot_id)
                     source_fig = getattr(preview_window, "_preview_figure", None) or fig
-                    if plot_key == "fig_cycle_timeline_tab":
-                        source_fig = getattr(self, "_cycle_timeline_preview_fig", None) or fig
                     self._transfer_plot_legend_positions(source_fig, export_fig)
                 total_formats = max(1, len(selected_formats))
                 for fmt_index, fmt in enumerate(selected_formats):
                     out_path = f"{base}.{fmt}"
-
                     try:
                         if export_splash_context:
                             progress_value = 70.0 + (
@@ -141998,7 +142114,6 @@ class UnifiedApp(tk.Tk):
                             )
                         _sanitize_figure_text_artists(export_fig)
                         save_kwargs = {"format": fmt}
-
                         if fmt.lower() in {"png", "pdf"}:
                             save_kwargs["dpi"] = export_dpi
                         if fmt.lower() == "svg" and plot_key == "fig_combined":
@@ -142015,7 +142130,6 @@ class UnifiedApp(tk.Tk):
                                 == COMBINED_SVG_REDUCTION_RASTERIZE
                             ):
                                 save_kwargs["dpi"] = svg_dpi
-
                         export_fig.savefig(out_path, **save_kwargs)
                         if export_splash_context:
                             done_progress = 70.0 + (
@@ -142027,10 +142141,8 @@ class UnifiedApp(tk.Tk):
                                 stage_key="save",
                                 detail=f"Wrote {os.path.basename(out_path)}.",
                             )
-
                     except Exception as exc:
                         errors.append((fmt, exc))
-
                 if errors:
                     try:
                         messagebox.showerror(
@@ -142038,12 +142150,10 @@ class UnifiedApp(tk.Tk):
                             "The following files could not be saved:\n"
                             + "\n".join(f"{fmt.upper()}: {exc}" for fmt, exc in errors),
                         )
-
                     except Exception:
                         # Iterate over errors to apply the per-item logic.
                         for _, exc in errors:
                             print(f"Save Error: {exc}")
-
             except Exception as exc:
                 if plot_key != "fig_cycle_timeline_tab":
                     raise
@@ -142068,32 +142178,26 @@ class UnifiedApp(tk.Tk):
                 if resized_current_fig:
                     try:
                         fig.set_size_inches(prev_size, forward=False)
-
                         fig.set_dpi(prev_dpi)
-
                     except Exception:
-                        # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                        # Ignore optional UI failures to keep the workflow responsive.
                         pass
                     if plot_id and plot_key != "fig_combined":
                         try:
                             _apply_layout_profile_to_figure(fig, plot_id, "display")
                         except Exception:
-                            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                            # Ignore optional UI failures to keep the workflow responsive.
                             pass
-
                 if close_export_fig and export_fig is not fig:
                     try:
                         plt.close(export_fig)
-
                     except Exception:
-                        # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                        # Ignore optional UI failures to keep the workflow responsive.
                         pass
-
                 try:
                     canvas.draw_idle()
-
                 except Exception:
-                    # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                    # Ignore optional UI failures to keep the workflow responsive.
                     pass
 
         # Closure captures _add_plot_tab state for callback wiring, kept nested to scope the handler, and invoked by bindings set in _add_plot_tab.
@@ -144114,13 +144218,13 @@ class UnifiedApp(tk.Tk):
             legends = []
         role_legends: List[Any] = []
         for legend in legends:
-            role_value = str(getattr(legend, "_cycle_timeline_legend_role", "")).strip().lower()
+            role_value = (
+                str(getattr(legend, "_cycle_timeline_legend_role", "")).strip().lower()
+            )
             if role_value not in {"top", "bottom"}:
                 continue
             role_legends.append(legend)
-            if bool(
-                getattr(legend, "_cycle_timeline_bottom_center_below_xlabel", False)
-            ):
+            if bool(getattr(legend, "_cycle_timeline_bottom_center_below_xlabel", False)):
                 _make_legend_draggable(legend, enabled=False)
                 continue
             update_mode = (
@@ -144168,9 +144272,13 @@ class UnifiedApp(tk.Tk):
 
         def _on_motion(_event: Any = None) -> None:
             """Track generated-tab legend drag movement threshold crossing."""
-            if not bool(getattr(self, "_cycle_timeline_generated_tab_legend_drag_active", False)):
+            if not bool(
+                getattr(self, "_cycle_timeline_generated_tab_legend_drag_active", False)
+            ):
                 return
-            start_xy = getattr(self, "_cycle_timeline_generated_tab_legend_drag_start_xy", None)
+            start_xy = getattr(
+                self, "_cycle_timeline_generated_tab_legend_drag_start_xy", None
+            )
             event_x = getattr(_event, "x", None)
             event_y = getattr(_event, "y", None)
             if start_xy is None or event_x is None or event_y is None:
@@ -144182,62 +144290,32 @@ class UnifiedApp(tk.Tk):
             self._cycle_timeline_generated_tab_legend_drag_moved = True
 
         def _on_release(_event: Any = None) -> None:
-            """Capture/apply generated-tab legend locations after drag release."""
+            """Commit a completed detached-display legend drag to every mirror.
+
+            Optional Matplotlib release event is unused. Returns None; verifies
+            the current tab, captures both legends and updates embedded/preview
+            geometry. Ignores stale widgets and clears drag flags on all exits.
+            """
             _ = _event
             try:
-                if not bool(getattr(self, "_cycle_timeline_generated_tab_legend_drag_active", False)):
+                if not bool(
+                    getattr(self, "_cycle_timeline_generated_tab_legend_drag_active", False)
+                ):
                     return
-                if not bool(getattr(self, "_cycle_timeline_generated_tab_legend_drag_moved", False)):
+                if not bool(
+                    getattr(self, "_cycle_timeline_generated_tab_legend_drag_moved", False)
+                ):
                     return
-                active_frame, active_canvas = self._find_plot_tab_canvas("fig_cycle_timeline_tab")
+                active_frame, active_canvas = self._find_plot_tab_canvas(
+                    "fig_cycle_timeline_tab"
+                )
                 _ = active_frame
                 active_fig = getattr(active_canvas, "figure", None)
                 if active_fig is not fig:
                     return
-                capture_multi = getattr(
-                    self, "_capture_cycle_timeline_legend_locs_from_fig", None
-                )
-                captured_locations: Dict[str, Optional[Any]] = {"top": None, "bottom": None}
-                if callable(capture_multi):
-                    captured_locations = capture_multi(fig, source="drag")
-                else:
-                    captured_locations = {
-                        "top": self._capture_cycle_timeline_legend_loc_from_fig(
-                            fig,
-                            source="drag",
-                            role="top",
-                        ),
-                        "bottom": self._capture_cycle_timeline_legend_loc_from_fig(
-                            fig,
-                            source="drag",
-                            role="bottom",
-                        ),
-                    }
-                apply_multi = getattr(self, "_apply_cycle_timeline_legend_locs_to_display", None)
-                if callable(apply_multi):
-                    apply_multi(captured_locations)
-                else:
-                    self._apply_cycle_timeline_legend_loc_to_display(
-                        captured_locations.get("top"),
-                        role="top",
-                    )
-                    self._apply_cycle_timeline_legend_loc_to_display(
-                        captured_locations.get("bottom"),
-                        role="bottom",
-                    )
-                display_fig = getattr(self, "_sol_cycle_spec_fig", None)
-                layout_verify_fn = getattr(
-                    self, "_run_cycle_timeline_layout_manager_verification", None
-                )
-                if callable(layout_verify_fn) and display_fig is not None:
-                    layout_verify_fn(
-                        display_fig,
-                        mode="display",
-                        prefs=self._get_cycle_plot_prefs(),
-                        show_splash=False,
-                    )
+                self._mirror_cycle_timeline_legends(fig)
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
             finally:
                 self._cycle_timeline_generated_tab_legend_drag_active = False
@@ -213967,13 +214045,13 @@ class UnifiedApp(tk.Tk):
             legends = []
         role_legends = []
         for legend in legends:
-            role_value = str(getattr(legend, "_cycle_timeline_legend_role", "")).strip().lower()
+            role_value = (
+                str(getattr(legend, "_cycle_timeline_legend_role", "")).strip().lower()
+            )
             if role_value not in {"top", "bottom"}:
                 continue
             role_legends.append(legend)
-            if bool(
-                getattr(legend, "_cycle_timeline_bottom_center_below_xlabel", False)
-            ):
+            if bool(getattr(legend, "_cycle_timeline_bottom_center_below_xlabel", False)):
                 _make_legend_draggable(legend, enabled=False)
                 continue
             update_mode = (
@@ -213984,7 +214062,6 @@ class UnifiedApp(tk.Tk):
             _make_legend_draggable(legend, enabled=True, update_mode=update_mode)
         if not role_legends:
             return
-
         self._cycle_timeline_preview_legend_drag_active = False
         self._cycle_timeline_preview_legend_drag_moved = False
         self._cycle_timeline_preview_legend_drag_start_xy = None
@@ -214076,31 +214153,27 @@ class UnifiedApp(tk.Tk):
             Outputs:
                 None.
             Side Effects:
-                Captures role-specific legend overrides with `source="drag"`.
+                Captures role-specific legend overrides and mirrors placement
+                to the embedded plot and detached display without reflow.
             Exceptions:
                 Best-effort guards suppress capture failures.
             """
             _ = _event
             try:
-                if not bool(getattr(self, "_cycle_timeline_preview_legend_drag_active", False)):
+                if not bool(
+                    getattr(self, "_cycle_timeline_preview_legend_drag_active", False)
+                ):
                     return
-                if not bool(getattr(self, "_cycle_timeline_preview_legend_drag_moved", False)):
+                if not bool(
+                    getattr(self, "_cycle_timeline_preview_legend_drag_moved", False)
+                ):
                     return
                 preview_fig = getattr(self, "_cycle_timeline_preview_fig", None)
                 if preview_fig is not fig:
                     return
-                capture_multi = getattr(
-                    self, "_capture_cycle_timeline_legend_locs_from_fig", None
-                )
-                if callable(capture_multi):
-                    capture_multi(fig, source="drag")
-                else:
-                    self._capture_cycle_timeline_legend_loc_from_fig(
-                        fig,
-                        source="drag",
-                    )
+                self._mirror_cycle_timeline_legends(fig)
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
             finally:
                 self._cycle_timeline_preview_legend_drag_active = False
@@ -214124,19 +214197,19 @@ class UnifiedApp(tk.Tk):
         }
 
     def _on_cycle_timeline_preview_elements_changed(self, plot_id: str) -> None:
-        """Track timeline Plot Preview element edits for close-time sync.
+        """Track timeline Plot Preview element edits and mirror the shared store.
 
         Purpose:
-            Mark preview element edits so they can be pushed to display on close.
+            Mark preview edits and push them to visible timeline figures.
         Why:
-            Requested behavior keeps display synchronization explicit at preview
-            close rather than on every drag event.
+            Embedded state must reflect completed edits before another surface
+            can request an export or preview.
         Inputs:
             plot_id: Plot identifier reported by preview annotation controller.
         Outputs:
             None.
         Side Effects:
-            Sets preview dirty flags and marks plot-elements dirty for plot id.
+            Sets preview dirty flags, marks elements dirty, and mirrors artists.
         Exceptions:
             Best-effort guards suppress dirty-flag errors.
         """
@@ -214147,7 +214220,7 @@ class UnifiedApp(tk.Tk):
         try:
             self._mark_plot_elements_dirty(plot_id)
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Ignore optional UI failures to keep the workflow responsive.
             pass
 
     def _install_cycle_timeline_preview_annotation_controller(
@@ -214348,7 +214421,7 @@ class UnifiedApp(tk.Tk):
         Outputs:
             None.
         Side Effects:
-            May refresh the generated tab, retarget the Plot Elements controller,
+            May refresh the generated tab, render shared Plot Elements,
             rebuild legends, and redraw the tab canvas.
         Exceptions:
             Best-effort guards keep callers resilient when the generated tab is
@@ -214373,24 +214446,10 @@ class UnifiedApp(tk.Tk):
         if tab_canvas is None or tab_fig is None:
             return
         if sync_elements:
-            controller = self._plot_annotation_controllers.get(plot_id)
-            if controller is not None:
-                try:
-                    axes_map = self._resolve_plot_element_axes(tab_fig)
-                    axis_labels = self._plot_element_axis_labels(tab_fig)
-                    controller.set_target(tab_fig, tab_canvas)
-                    controller.update_axis_map(tab_fig, axes_map, axis_labels)
-                    controller.render()
-                except Exception:
-                    try:
-                        self._apply_plot_elements(tab_fig, plot_id)
-                    except Exception:
-                        pass
-            else:
-                try:
-                    self._apply_plot_elements(tab_fig, plot_id)
-                except Exception:
-                    pass
+            try:
+                self._apply_plot_elements(tab_fig, plot_id)
+            except Exception:
+                pass
         if sync_legends:
             ax, ax2, ax3 = self._cycle_timeline_axes_from_fig(tab_fig)
             if ax is not None and ax2 is not None and ax3 is not None:
@@ -214406,6 +214465,9 @@ class UnifiedApp(tk.Tk):
                         update_session_refs=False,
                     )
                     self._reposition_cycle_timeline_centered_bottom_legends(tab_fig)
+                    canonical = getattr(self, "_sol_cycle_spec_fig", None)
+                    if canonical is not None:
+                        self._transfer_plot_legend_positions(canonical, tab_fig)
                     self._register_cycle_timeline_generated_tab_legend_tracking(
                         tab_fig,
                         canvas=tab_canvas,
@@ -214518,7 +214580,7 @@ class UnifiedApp(tk.Tk):
         try:
             self._cycle_timeline_preview_request_token += 1
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Ignore optional UI failures to keep the workflow responsive.
             pass
         preview_plot_id = getattr(self, "_cycle_timeline_preview_plot_id", None)
         preview_elements_changed = bool(
@@ -214541,29 +214603,29 @@ class UnifiedApp(tk.Tk):
                     )
                     captured_preview_locs = {"top": single_capture, "bottom": None}
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 captured_preview_locs = {"top": None, "bottom": None}
             try:
                 self._teardown_cycle_timeline_preview_legend_tracking()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
             try:
                 plt.close(preview_fig)
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
         else:
             try:
                 self._teardown_cycle_timeline_preview_legend_tracking()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
         try:
             if _event is None and window.winfo_exists():
                 window.destroy()
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Ignore optional UI failures to keep the workflow responsive.
             pass
         self._cycle_timeline_preview_window = None
         self._cycle_timeline_preview_host = None
@@ -214591,11 +214653,12 @@ class UnifiedApp(tk.Tk):
                     preview_plot_id,
                     reason="cycle_timeline_preview_elements_close",
                     force_generated_rebuild=force_rebuild,
+                    retarget_display_controller=False,
                     sync_elements=True,
                     sync_legends=False,
                 )
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
         # Apply manual legend placement after element-driven tab rebuilds. Closing
         # preview transfers user edits; another layout solve would overwrite them.
@@ -214611,7 +214674,7 @@ class UnifiedApp(tk.Tk):
                         captured_preview_locs.get("top")
                     )
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
             try:
                 self._sync_cycle_timeline_generated_tab_from_persisted_state(
@@ -214621,15 +214684,13 @@ class UnifiedApp(tk.Tk):
                     sync_legends=True,
                 )
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
         try:
-            _frame, tab_canvas = self._find_plot_tab_canvas("fig_cycle_timeline_tab")
-            if preview_fig is not None and tab_canvas is not None:
-                self._transfer_plot_legend_positions(preview_fig, tab_canvas.figure)
-                tab_canvas.draw_idle()
+            if preview_fig is not None:
+                self._mirror_cycle_timeline_legends(preview_fig)
         except Exception:
-            # Tab closure during preview teardown must not prevent cleanup.
+            # Surface closure during teardown must not prevent cleanup.
             pass
         self._teardown_cycle_timeline_preview_annotation_controller(clear_dirty_flag=True)
         self._cycle_timeline_preview_closing = False
@@ -214753,8 +214814,9 @@ class UnifiedApp(tk.Tk):
             None.
         Side Effects:
             Creates/reuses preview window, builds preview figure, installs preview
-            plot-elements controller, and updates loading overlay states. An open
-            generated tab enables figure-local whitespace correction in preview.
+            plot-elements controller, and updates loading overlay states. Uses
+            the shared export presentation without a second installation-time
+            layout solve or detached-tab placement override.
         Exceptions:
             Failures are surfaced to users and preview overlay is cleared.
         """
@@ -214822,15 +214884,14 @@ class UnifiedApp(tk.Tk):
             try:
                 window.deiconify()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
         try:
             window.lift()
             window.focus_force()
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Ignore optional UI failures to keep the workflow responsive.
             pass
-
         self._cycle_timeline_preview_request_token += 1
         request_token = int(getattr(self, "_cycle_timeline_preview_request_token", 0))
         self._set_cycle_timeline_preview_loading_state(
@@ -214839,34 +214900,8 @@ class UnifiedApp(tk.Tk):
         self._set_cycle_timeline_preview_loading_state(
             progress=45.0, message="Building Preview Figure..."
         )
-        try:
-            # Prefer the edited notebook tab over the embedded workflow figure.
-            _frame, source_canvas = self._find_plot_tab_canvas("fig_cycle_timeline_tab")
-            display_fig = getattr(source_canvas, "figure", None)
-            if display_fig is None:
-                display_fig = getattr(self, "_sol_cycle_spec_fig", None)
-            capture_multi = getattr(
-                self, "_capture_cycle_timeline_legend_locs_from_fig", None
-            )
-            if callable(capture_multi):
-                capture_multi(display_fig, source="sync")
-            else:
-                self._capture_cycle_timeline_legend_loc_from_fig(
-                    display_fig,
-                    source="sync",
-                )
-        except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
-            pass
-        try:
-            _tab_frame, tab_canvas = self._find_plot_tab_canvas("fig_cycle_timeline_tab")
-        except Exception:
-            tab_canvas = None
-        fig = self._build_cycle_timeline_export_figure(
-            (11.0, 8.5),
-            workflow_key=self._current_solubility_workflow(),
-            preview_interactive_legend=True,
-            generated_tab=tab_canvas is not None,
+        fig = self._build_cycle_timeline_presentation_figure(
+            self._current_solubility_workflow()
         )
         if fig is None:
             self._set_cycle_timeline_preview_loading_state(
@@ -214877,10 +214912,13 @@ class UnifiedApp(tk.Tk):
             try:
                 messagebox.showinfo(
                     "Cycle Timeline Plot Preview",
-                    "Run a workflow to generate cycle timeline data before opening preview.",
+                    (
+                        "Run a workflow to generate cycle timeline data "
+                        "before opening preview."
+                    ),
                 )
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
             return
         active_window = getattr(self, "_cycle_timeline_preview_window", None)
@@ -214892,7 +214930,7 @@ class UnifiedApp(tk.Tk):
             try:
                 plt.close(fig)
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
             return
         content = getattr(self, "_cycle_timeline_preview_content", None)
@@ -214900,19 +214938,17 @@ class UnifiedApp(tk.Tk):
             try:
                 plt.close(fig)
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
             return
-        self._teardown_cycle_timeline_preview_annotation_controller(
-            clear_dirty_flag=False
-        )
+        self._teardown_cycle_timeline_preview_annotation_controller(clear_dirty_flag=False)
         self._teardown_cycle_timeline_preview_legend_tracking()
         old_toolbar = getattr(self, "_cycle_timeline_preview_toolbar", None)
         if old_toolbar is not None:
             try:
                 old_toolbar.destroy()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
         old_layout_controls = getattr(
             self,
@@ -214923,7 +214959,7 @@ class UnifiedApp(tk.Tk):
             try:
                 old_layout_controls.destroy()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
         old_canvas = getattr(self, "_cycle_timeline_preview_canvas", None)
         if old_canvas is not None:
@@ -214935,14 +214971,14 @@ class UnifiedApp(tk.Tk):
                 try:
                     old_widget.destroy()
                 except Exception:
-                    # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                    # Ignore optional UI failures to keep the workflow responsive.
                     pass
         old_fig = getattr(self, "_cycle_timeline_preview_fig", None)
         if old_fig is not None and old_fig is not fig:
             try:
                 plt.close(old_fig)
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
         self._set_cycle_timeline_preview_loading_state(
             progress=72.0, message="Adding Plot Elements"
@@ -214954,12 +214990,10 @@ class UnifiedApp(tk.Tk):
                 plot_key="fig_cycle_timeline_preview",
             )
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Ignore optional UI failures to keep the workflow responsive.
             pass
         try:
-            preview_overlap_debug = bool(
-                self._is_debug_category_enabled("plotting.render")
-            )
+            preview_overlap_debug = bool(self._is_debug_category_enabled("plotting.render"))
         except Exception:
             preview_overlap_debug = False
         if preview_overlap_debug:
@@ -215001,9 +215035,10 @@ class UnifiedApp(tk.Tk):
                 keep_export_size=True,
                 trigger_resize_event=False,
                 force_draw=True,
+                finalize_intent="no_change",
             )
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Ignore optional UI failures to keep the workflow responsive.
             pass
         try:
             self._reposition_cycle_timeline_centered_bottom_legends(fig)
@@ -215022,7 +215057,7 @@ class UnifiedApp(tk.Tk):
                 plot_id=preview_plot_id,
             )
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Ignore optional UI failures to keep the workflow responsive.
             pass
         try:
             self._register_cycle_timeline_preview_legend_tracking(
@@ -215030,10 +215065,11 @@ class UnifiedApp(tk.Tk):
                 canvas=canvas,
             )
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Ignore optional UI failures to keep the workflow responsive.
             pass
-        if tab_canvas is not None:
-            self._transfer_plot_legend_positions(tab_canvas.figure, fig)
+        source = getattr(self, "_sol_cycle_spec_fig", None)
+        if source is not None:
+            self._transfer_plot_legend_positions(source, fig)
         self._set_cycle_timeline_preview_loading_state(
             progress=100.0, message="Preview Ready."
         )
@@ -215607,8 +215643,8 @@ class UnifiedApp(tk.Tk):
             skip_generic_postprocess)` where `skip_generic_postprocess` marks
             figure sources that already own/export-finalize their layout.
         Side Effects:
-            May build and verify a new export figure for generated tabs;
-            timeline margins may be corrected locally without changing settings.
+            May build a new export figure. Timeline sources retain the shared
+            preview presentation without detached-tab layout correction.
         Exceptions:
             Best-effort guards return `None` figure when build paths fail.
         """
@@ -215630,19 +215666,8 @@ class UnifiedApp(tk.Tk):
                     fig_size, workflow_key=workflow_key
                 )
                 close_after_save = True
-            if fig is not None and close_after_save:
-                # New-tab export owns its layout and can reclaim blank margins.
-                fig._gl260_cycle_timeline_generated_tab = True
-                verify_layout = getattr(
-                    self, "_run_cycle_timeline_layout_manager_verification", None
-                )
-                if callable(verify_layout):
-                    verify_layout(
-                        fig,
-                        mode="export",
-                        prefs=self._get_cycle_plot_prefs(),
-                        show_splash=False,
-                    )
+            # Timeline sources already use the preview layout. A detached tab
+            # must not introduce a second geometry solve during export.
             return fig, bool(close_after_save), True
         fig = self._build_generated_plot_tab_figure(
             target_plot_key,
@@ -215671,7 +215696,8 @@ class UnifiedApp(tk.Tk):
             Tuple[Optional[Figure], bool]: `(figure, close_after_save)` where
             `close_after_save` is True only for transient rebuilt figures.
         Side Effects:
-            None.
+            Builds the shared preview presentation and captures canonical legend
+            state when no matching live preview is available.
         Exceptions:
             Best-effort guards fall back to rebuild behavior when preview state is
             unavailable, invalid, or workflow-mismatched.
@@ -215709,10 +215735,38 @@ class UnifiedApp(tk.Tk):
             and preview_trace_signature == current_trace_signature
         ):
             return preview_fig, False
-        rebuilt_fig = self._build_cycle_timeline_export_figure(
-            (11.0, 8.5), workflow_key=workflow_key
-        )
+        rebuilt_fig = self._build_cycle_timeline_presentation_figure(workflow_key)
         return rebuilt_fig, True
+
+    def _build_cycle_timeline_presentation_figure(
+        self, workflow_key: Optional[str]
+    ) -> Optional[Figure]:
+        """Build the same export-sized presentation for preview and every save.
+
+        Optional workflow_key selects timeline data. Returns a new Figure or
+        None when no data is available. Captures canonical embedded legends,
+        builds at 11 by 8.5 inches, applies shared legend sizing and copies manual
+        placement. Marks the finished layout to prevent later export reflow.
+        Build errors propagate; callers own the returned figure's lifecycle.
+        """
+        source = getattr(self, "_sol_cycle_spec_fig", None)
+        if source is not None:
+            self._capture_cycle_timeline_legend_locs_from_fig(source, source="sync")
+        fig = self._build_cycle_timeline_export_figure(
+            (11.0, 8.5),
+            workflow_key=workflow_key,
+            preview_interactive_legend=True,
+        )
+        if fig is None:
+            return None
+        self._apply_gl260_legend_sizing(
+            fig, plot_id="fig_cycle_timeline", plot_key="fig_cycle_timeline_preview"
+        )
+        self._reposition_cycle_timeline_centered_bottom_legends(fig)
+        if source is not None:
+            self._transfer_plot_legend_positions(source, fig)
+        fig._gl260_timeline_preview_layout = True
+        return fig
 
     def _export_cycle_timeline_plot(self) -> None:
         """Export the cycle-speciation timeline plot as PNG/PDF/SVG.
@@ -215727,29 +215781,14 @@ class UnifiedApp(tk.Tk):
         Outputs:
             None.
         Side Effects:
-            Captures display legend overrides, resolves preview/rebuild export
+            Resolves the shared preview/rebuild export
             source, opens a save dialog, shows determinate export progress,
-            compacts rebuilt-figure bottom whitespace, writes one file, and closes
+            preserves presentation geometry, writes one file, and closes
             only transient rebuilt figures.
         Exceptions:
             Export errors are surfaced via message boxes and do not raise.
         """
         workflow_key = self._current_solubility_workflow()
-        try:
-            display_fig = getattr(self, "_sol_cycle_spec_fig", None)
-            capture_multi = getattr(
-                self, "_capture_cycle_timeline_legend_locs_from_fig", None
-            )
-            if callable(capture_multi):
-                capture_multi(display_fig, source="sync")
-            else:
-                self._capture_cycle_timeline_legend_loc_from_fig(
-                    display_fig,
-                    source="sync",
-                )
-        except Exception:
-            # Best-effort guard; legend capture failures should not block export.
-            pass
         close_after_save = True
         resolve_export_fig = getattr(
             self, "_resolve_cycle_timeline_export_plot_figure", None
@@ -215768,7 +215807,7 @@ class UnifiedApp(tk.Tk):
                     "Run the cycle simulation before exporting the plot.",
                 )
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Ignore optional UI failures to keep the workflow responsive.
                 pass
             return
         path = filedialog.asksaveasfilename(
@@ -215782,7 +215821,7 @@ class UnifiedApp(tk.Tk):
                 try:
                     plt.close(fig)
                 except Exception:
-                    # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                    # Ignore optional UI failures to keep the workflow responsive.
                     pass
             return
         export_splash_context = "cycle_timeline_plot_export"
@@ -215870,7 +215909,7 @@ class UnifiedApp(tk.Tk):
                 try:
                     plt.close(fig)
                 except Exception:
-                    # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                    # Ignore optional UI failures to keep the workflow responsive.
                     pass
         try:
             messagebox.showinfo(
@@ -215878,9 +215917,8 @@ class UnifiedApp(tk.Tk):
                 f"Timeline plot exported to {path}",
             )
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Ignore optional UI failures to keep the workflow responsive.
             pass
-
 
     def _export_cycle_timeline_table(self) -> None:
         """Export the cycle timeline table in PDF/PNG/LaTeX formats.
@@ -226754,7 +226792,7 @@ class UnifiedApp(tk.Tk):
         Outputs:
             Optional[Figure]: The finalized figure reference, or None when unavailable.
         Side Effects:
-            Returns the live preview unchanged to preserve its edited geometry.
+            Returns shared preview presentations unchanged to preserve geometry.
             For rebuilt figures, attaches an Agg canvas when needed, applies
             timeline legend sizing,
             applies deterministic bottom-wide legend anchoring, performs one
@@ -226767,7 +226805,9 @@ class UnifiedApp(tk.Tk):
             return None
         # Shared callers must not reflow a live preview or replace its Tk canvas;
         # its axes, annotations, and legends are the authoritative export layout.
-        if fig is getattr(self, "_cycle_timeline_preview_fig", None):
+        if fig is getattr(self, "_cycle_timeline_preview_fig", None) or bool(
+            getattr(fig, "_gl260_timeline_preview_layout", False)
+        ):
             return fig
         try:
             fig._gl260_plot_id = "fig_cycle_timeline"  # type: ignore[attr-defined]
