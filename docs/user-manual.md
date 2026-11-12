@@ -1,4 +1,4 @@
-﻿# GL-260 User Manual (Canonical Source)
+# GL-260 User Manual (Canonical Source)
 
 This file is the authoritative manual source for GL-260 user documentation.
 
@@ -793,7 +793,9 @@ Perform chemistry-driven analyses including cycle-to-speciation projections, pla
    - In **Plot Settings...**, set optional `Cycle x-min` / `Cycle x-max` to limit the plotted cycle range; leave either field blank for automatic bounds.
    - Use **Center bottom legend below x-axis label (fixed)** to keep the bottom subplot legend centered below the shared x-axis label while the top legend remains draggable.
    - Use the top/bottom legend row and wrapping controls to match the combined triple-axis legend layout behavior without resetting Data Trace visibility.
-   - Plot Preview close syncs dragged legends and Plot Elements edits back to both the Advanced Speciation timeline and the generated new-tab timeline when it is open.
+   - Plot Preview uses the open new-tab timeline as the placement source when available. Closing preview syncs dragged legends and Plot Elements edits back to both the Advanced Speciation timeline and the generated new-tab timeline. Save As preserves those positions after export layout adjustments.
+   - Every plot tab provides Plot Preview. Other tab types use the same shared Plot Elements store and copy preview legend placement back when preview closes; exports preserve the visible placement across canvas sizes and DPI settings.
+   - New Text plot elements default to centered horizontal and vertical alignment with BBox Shadow enabled. Saved element styles are retained.
    - Use **Reset plot layout** to clear dragged legend/textbox placement and layout-manager overrides without changing axis ranges, title, trace styles, or legend visibility.
 12. Use cycle selector tools to inspect cycle-specific behavior.
 13. Export outputs:

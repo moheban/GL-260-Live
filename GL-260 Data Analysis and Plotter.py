@@ -11807,6 +11807,9 @@ def _default_style_for_type(element_type: str) -> Dict[str, Any]:
                 "bbox_shadow_color": "#000000",
             }
         )
+    if element_type == "text":
+        # Creation/reset defaults only; saved elements retain their explicit styles.
+        base.update(text_align="center", text_valign="center", bbox_shadow=True)
     if element_type == "point":
         base.update(
             {
@@ -141971,6 +141974,13 @@ class UnifiedApp(tk.Tk):
                         pass
 
                 # Iterate over selected_formats to apply the per-item logic.
+                if plot_key != "fig_combined":
+                    # Apply manual placement after export layout has settled.
+                    preview_window = getattr(self, "_standard_plot_previews", {}).get(plot_id)
+                    source_fig = getattr(preview_window, "_preview_figure", None) or fig
+                    if plot_key == "fig_cycle_timeline_tab":
+                        source_fig = getattr(self, "_cycle_timeline_preview_fig", None) or fig
+                    self._transfer_plot_legend_positions(source_fig, export_fig)
                 total_formats = max(1, len(selected_formats))
                 for fmt_index, fmt in enumerate(selected_formats):
                     out_path = f"{base}.{fmt}"
@@ -142410,6 +142420,15 @@ class UnifiedApp(tk.Tk):
                 profile_preview = plot_profile.get("preview_callback")
                 if callable(profile_preview):
                     preview_callback = profile_preview
+        if preview_callback is None:
+
+            def preview_callback() -> None:
+                """Open the invoking tab's shared preview; takes/returns nothing.
+
+                Reads captured tab identifiers and opens Tk widgets. Builder/Tk
+                errors propagate; unavailable data is reported by the preview.
+                """
+                self._open_standard_plot_preview(plot_key, plot_id, title)
         if callable(preview_callback):
             preview_button = _build_topbar_button(
                 save_controls,
@@ -145086,6 +145105,137 @@ class UnifiedApp(tk.Tk):
         finally:
             self._combined_plot_preview_needs_ready_geometry = False
 
+    def _transfer_plot_legend_positions(self, source: Figure, target: Figure) -> None:
+        """Copy legend placement between render sizes without copying plot data.
+
+        Source and target are matching display/preview/export Figures. Returns
+        None; mutates target legends only. Axes-relative lower-left positions
+        preserve manual placement across DPI and margin changes. Missing legends
+        are ignored; Matplotlib geometry errors propagate to the caller.
+        """
+        if source is target or source is None or target is None:
+            return
+        source.canvas.draw()
+        renderer = source.canvas.get_renderer()
+        source_legends = _collect_gl260_legends(source)
+        target_legends = _collect_gl260_legends(target)
+        for old, new in zip(source_legends, target_legends, strict=False):
+            # Match role and labels so optional/subplot legends cannot cross-wire.
+            if getattr(old, "_cycle_timeline_legend_role", None) != getattr(
+                new, "_cycle_timeline_legend_role", None
+            ) or [text.get_text() for text in old.get_texts()] != [
+                text.get_text() for text in new.get_texts()
+            ]:
+                continue
+            old_transform = (
+                old.axes.transAxes if old.axes is not None else source.transFigure
+            )
+            new_transform = (
+                new.axes.transAxes if new.axes is not None else target.transFigure
+            )
+            bounds = old.get_window_extent(renderer)
+            position = old_transform.inverted().transform((bounds.x0, bounds.y0))
+            # A tuple loc is the legend's lower-left corner in its anchor box.
+            # Remove border padding and custom anchors to avoid double offsets.
+            new.set_bbox_to_anchor((0, 0, 1, 1), transform=new_transform)
+            new.borderaxespad = 0
+            new.set_loc(tuple(float(value) for value in position))
+
+
+    def _open_standard_plot_preview(self, plot_key: str, plot_id: str, title: str) -> None:
+        """Preview any ordinary/generated/wizard tab and commit edits on close.
+
+        String identifiers select the live tab and shared annotation store;
+        title names the window. Returns None. Builds an export figure, owns its
+        Tk window/controller, and transfers legends and stored elements back to
+        the current tab on close. Unavailable data produces an information dialog;
+        build or Tk errors propagate to the invoking toolbar callback.
+        """
+        frame, display_canvas = self._find_plot_tab_canvas(plot_key)
+        display_fig = getattr(display_canvas, "figure", None)
+        if display_fig is None:
+            return
+        windows = getattr(self, "_standard_plot_previews", None)
+        if windows is None:
+            windows = self._standard_plot_previews = {}
+        existing = windows.get(plot_id)
+        if existing is not None and existing.winfo_exists():
+            existing.lift()
+            return
+        if self._is_advanced_plot_tab(frame):
+            fig, _spec = self._build_advanced_plot_from_spec(frame._advanced_plot_spec)
+        elif self._plot_tab_profile(plot_key) is not None:
+            fig = self._build_generated_plot_tab_figure(
+                plot_key, mode="export", fig_size=(11.0, 8.5)
+            )
+        else:
+            fig = self.render_plot(
+                plot_key,
+                target="export",
+                mode="export",
+                plot_id=plot_id,
+                fig_size=(11.0, 8.5),
+            )
+        if fig is None:
+            messagebox.showinfo("Plot Preview", "No plot data is available for preview.")
+            return
+        self._apply_plot_elements(fig, plot_id)
+        self._transfer_plot_legend_positions(display_fig, fig)
+        window = tk.Toplevel(self)
+        window.title(f"{title} — Plot Preview")
+        windows[plot_id] = window
+        window._preview_figure = fig
+        for legend in _collect_gl260_legends(fig):
+            _make_legend_draggable(legend, enabled=True)
+        canvas = FigureCanvasTkAgg(fig, master=window)
+        toolbar = NavigationToolbar2Tk(canvas, window)
+        toolbar.update()
+        canvas.get_tk_widget().pack(fill="both", expand=True)
+        controller = PlotAnnotationsController(
+            plot_id,
+            fig,
+            canvas,
+            self._annotation_store,
+            self._annotation_renderer,
+            self._resolve_plot_element_axes(fig),
+            self._plot_element_axis_labels(fig),
+            trace_choices=self._plot_element_trace_option_pairs(plot_id, fig=fig),
+            on_elements_changed=self._mark_plot_elements_dirty,
+        )
+        controller.set_mode("select")
+        controller.cancel_place_element()
+        closed = False
+
+        def close(event: Any = None) -> None:
+            """Commit preview edits and release resources once, including WM destroy.
+
+            Optional Tk event filters child destruction. Returns None; retargets
+            the current display controller and redraws its figure. Cleanup runs
+            even if placement transfer fails; errors otherwise propagate.
+            """
+            nonlocal closed
+            if closed or (event is not None and event.widget is not window):
+                return
+            closed = True
+            try:
+                _frame, current_canvas = self._find_plot_tab_canvas(plot_key)
+                current_fig = getattr(current_canvas, "figure", None)
+                if current_fig is not None:
+                    self._apply_display_settings_for_plot(
+                        current_fig, plot_id, current_canvas
+                    )
+                    self._transfer_plot_legend_positions(fig, current_fig)
+                    current_canvas.draw_idle()
+            finally:
+                controller.disconnect()
+                windows.pop(plot_id, None)
+                plt.close(fig)
+                if event is None:
+                    window.destroy()
+
+        window.protocol("WM_DELETE_WINDOW", close)
+        window.bind("<Destroy>", close, add="+")
+        canvas.draw_idle()
     def _open_plot_preview(
         self,
         plot_key: str | None,
@@ -214340,6 +214490,14 @@ class UnifiedApp(tk.Tk):
             except Exception:
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
+        try:
+            _frame, tab_canvas = self._find_plot_tab_canvas("fig_cycle_timeline_tab")
+            if preview_fig is not None and tab_canvas is not None:
+                self._transfer_plot_legend_positions(preview_fig, tab_canvas.figure)
+                tab_canvas.draw_idle()
+        except Exception:
+            # Tab closure during preview teardown must not prevent cleanup.
+            pass
         self._teardown_cycle_timeline_preview_annotation_controller(clear_dirty_flag=True)
         self._cycle_timeline_preview_closing = False
 
@@ -214549,7 +214707,11 @@ class UnifiedApp(tk.Tk):
             progress=45.0, message="Building Preview Figure..."
         )
         try:
-            display_fig = getattr(self, "_sol_cycle_spec_fig", None)
+            # Prefer the edited notebook tab over the embedded workflow figure.
+            _frame, source_canvas = self._find_plot_tab_canvas("fig_cycle_timeline_tab")
+            display_fig = getattr(source_canvas, "figure", None)
+            if display_fig is None:
+                display_fig = getattr(self, "_sol_cycle_spec_fig", None)
             capture_multi = getattr(
                 self, "_capture_cycle_timeline_legend_locs_from_fig", None
             )
@@ -214737,6 +214899,8 @@ class UnifiedApp(tk.Tk):
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
+        if tab_canvas is not None:
+            self._transfer_plot_legend_positions(tab_canvas.figure, fig)
         self._set_cycle_timeline_preview_loading_state(
             progress=100.0, message="Preview Ready."
         )

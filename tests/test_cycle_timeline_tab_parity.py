@@ -68,6 +68,9 @@ def test_svg_callback(app, monkeypatch, tmp_path, formats):
         _is_advanced_plot_tab=lambda frame: False,
         _resolve_generated_profile_export_figure=lambda **kw: (fig, False, True),
         _get_export_dpi=lambda: 150,
+        _transfer_plot_legend_positions=app.UnifiedApp._transfer_plot_legend_positions.__get__(
+            object()
+        ),
         _show_operation_splash=lambda *args, **kw: None,
         _update_operation_splash=lambda **kw: None,
         _hide_operation_splash=lambda **kw: None,
