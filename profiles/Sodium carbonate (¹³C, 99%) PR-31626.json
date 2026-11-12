@@ -367798,7 +367798,7 @@
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-11-12T10:28:53",
+          "updated_at": "2026-11-12T10:37:32",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%)/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%) Master Data Sheet.xlsx",
@@ -368734,69 +368734,6 @@
               "type": "text",
               "visible": true,
               "zorder": 20.0
-            },
-            {
-              "axes_target": "right",
-              "coord_space": "data",
-              "geometry": {
-                "_auto_x": 7.0,
-                "_auto_y": 12.750722602866357,
-                "_manual_position": false,
-                "x": 7.0,
-                "y": 12.750722602866357
-              },
-              "id": "cycle_timeline_auto_current_state_marker",
-              "locked": false,
-              "name": "Current State Marker (Auto)",
-              "style": {
-                "alpha": 1.0,
-                "color": "#f28e2b",
-                "marker": "o",
-                "marker_edgecolor": "#222222",
-                "marker_facecolor": "#f28e2b",
-                "marker_size": 11.5
-              },
-              "type": "point",
-              "visible": true,
-              "zorder": 24.0
-            },
-            {
-              "axes_target": "right",
-              "coord_space": "data",
-              "geometry": {
-                "_auto_x": 7.0,
-                "_auto_y": 12.960722602866358,
-                "_manual_position": true,
-                "text": "Current state (cycle-derived)\n97.8% complete",
-                "x": 7.0,
-                "y": 14.34611178019657
-              },
-              "id": "cycle_timeline_auto_current_state_label",
-              "locked": false,
-              "name": "Current State Label (Auto)",
-              "style": {
-                "bbox_alpha": 0.93,
-                "bbox_boxstyle": "round",
-                "bbox_edgecolor": "#666666",
-                "bbox_facecolor": "#f7f7f7",
-                "bbox_linestyle": "solid",
-                "bbox_linewidth": 0.8,
-                "bbox_pad": 0.25,
-                "bbox_shadow": true,
-                "bbox_shadow_alpha": 0.3,
-                "bbox_shadow_color": "#000000",
-                "bbox_shadow_offset_x": 1.5,
-                "bbox_shadow_offset_y": -1.5,
-                "fontfamily": "STIXGeneral",
-                "fontsize": 8.0,
-                "fontweight": "normal",
-                "text_align": "center",
-                "text_color": "#333333",
-                "text_valign": "bottom"
-              },
-              "type": "text",
-              "visible": true,
-              "zorder": 25.0
             }
           ]
         },
@@ -369617,7 +369554,7 @@
             "temperature_c": "25.0"
           }
         },
-        "selected_sheet": "Batch 6 Day 1.2-2 Overnight (Cy",
+        "selected_sheet": "Day 0-1",
         "selected_sheets": [
           "Batch 6 Day 0 (Cycle 1-4)",
           "Batch 6 Day 1 (Cycle 5-6)",
@@ -391868,7 +391805,7 @@
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-11-12T10:28:53",
+      "updated_at": "2026-11-12T10:37:32",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%)/PR-31626 Sodium Carbonate (\u00b9\u00b3C 99%) Master Data Sheet.xlsx",
@@ -392804,69 +392741,6 @@
           "type": "text",
           "visible": true,
           "zorder": 20.0
-        },
-        {
-          "axes_target": "right",
-          "coord_space": "data",
-          "geometry": {
-            "_auto_x": 7.0,
-            "_auto_y": 12.750722602866357,
-            "_manual_position": false,
-            "x": 7.0,
-            "y": 12.750722602866357
-          },
-          "id": "cycle_timeline_auto_current_state_marker",
-          "locked": false,
-          "name": "Current State Marker (Auto)",
-          "style": {
-            "alpha": 1.0,
-            "color": "#f28e2b",
-            "marker": "o",
-            "marker_edgecolor": "#222222",
-            "marker_facecolor": "#f28e2b",
-            "marker_size": 11.5
-          },
-          "type": "point",
-          "visible": true,
-          "zorder": 24.0
-        },
-        {
-          "axes_target": "right",
-          "coord_space": "data",
-          "geometry": {
-            "_auto_x": 7.0,
-            "_auto_y": 12.960722602866358,
-            "_manual_position": true,
-            "text": "Current state (cycle-derived)\n97.8% complete",
-            "x": 7.0,
-            "y": 14.34611178019657
-          },
-          "id": "cycle_timeline_auto_current_state_label",
-          "locked": false,
-          "name": "Current State Label (Auto)",
-          "style": {
-            "bbox_alpha": 0.93,
-            "bbox_boxstyle": "round",
-            "bbox_edgecolor": "#666666",
-            "bbox_facecolor": "#f7f7f7",
-            "bbox_linestyle": "solid",
-            "bbox_linewidth": 0.8,
-            "bbox_pad": 0.25,
-            "bbox_shadow": true,
-            "bbox_shadow_alpha": 0.3,
-            "bbox_shadow_color": "#000000",
-            "bbox_shadow_offset_x": 1.5,
-            "bbox_shadow_offset_y": -1.5,
-            "fontfamily": "STIXGeneral",
-            "fontsize": 8.0,
-            "fontweight": "normal",
-            "text_align": "center",
-            "text_color": "#333333",
-            "text_valign": "bottom"
-          },
-          "type": "text",
-          "visible": true,
-          "zorder": 25.0
         }
       ]
     },
@@ -393687,7 +393561,7 @@
         "temperature_c": "25.0"
       }
     },
-    "selected_sheet": "Batch 6 Day 1.2-2 Overnight (Cy",
+    "selected_sheet": "Day 0-1",
     "selected_sheets": [
       "Batch 6 Day 0 (Cycle 1-4)",
       "Batch 6 Day 1 (Cycle 5-6)",
@@ -393696,5 +393570,5 @@
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-11-12 10:28:53"
+  "updated_at": "2026-11-12 10:37:32"
 }

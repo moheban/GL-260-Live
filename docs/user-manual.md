@@ -829,7 +829,7 @@ Perform chemistry-driven analyses including cycle-to-speciation projections, pla
 - Speciation/equilibrium summaries tied to cycle-level data.
 - Timeline artifacts and dashboard metrics suitable for compare/report/ledger.
 - Measured-pH anchor editor rows persist globally in `solubility_inputs` and restore on Analysis tab build/restart.
-- Latest Analysis run payload restores after restart when workspace context/signatures match persisted `sol_analysis_last_result_v2` metadata.
+- The active sub-batch saves its last completed Analysis result and the transferred cycle payload. Restart restores this completed run without recomputing chemistry. Draft input or column edits do not discard it; a later completed Analysis run replaces the displayed result. Dataset/profile ownership still prevents results from crossing workspaces. Legacy cache-only records retain strict signature checks.
 - Measured-pH anchored learning history and measured-anchor library persist in global settings stores and are reused across profiles when chemistry/model compatibility gates pass.
 
 ### v4.17.0 Release Note (Temperature Visualization Modes)
@@ -1949,6 +1949,7 @@ A profile represents a production job. Use the **Batch** selector in **Data ? Cu
 
 - **New batch** saves the current batch and creates a named workspace. Plot and chemistry setup are inherited; workbook selection, column mappings, identified cycles, measured pH anchors and Analysis results start empty. Load the new batch?s workbook and sheets normally.
 - Selecting another batch saves the outgoing workspace automatically and restores the selected batch?s workbook references, sheets, columns, plots, cycle edits, chemistry inputs, model choices and latest Analysis result. Wait for loading or analysis to finish before switching.
+- Startup/profile restore stages the saved sheet mode, included-sheet order and column mappings before loading worksheet data. Each included worksheet is loaded once for the finalized stitch; normal interactive mode changes retain immediate loading.
 - **Save batch** saves immediately. **Rename** changes the batch name and identifier. Closing the app and loading another profile also save the current batch through the workspace autosave path.
 - **Compare batches** selects two batches from the same job and opens the existing Compare workspace. Each side uses that batch?s saved data and settings. Marker corrections saved from Compare belong to the selected batch, even when another batch is active.
 - **Analysis runs** shows the active batch?s retained result envelopes and save timestamps. The latest result remains the one restored into Analysis; earlier distinct successful results remain available in this read-only audit view.

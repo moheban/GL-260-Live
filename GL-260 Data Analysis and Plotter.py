@@ -151207,9 +151207,9 @@ class UnifiedApp(tk.Tk):
     def _batch_collect_analysis_state(self) -> dict[str, Any]:
         """Capture chemistry inputs, model settings and replay memory for a batch.
 
-        No arguments. Returns JSON-safe settings and reads current Tk values so
-        unsaved entry edits are retained. Does not copy dataframes or change UI;
-        unavailable controls are omitted during partial startup.
+        No arguments. Returns JSON-safe settings and completed workflow outputs,
+        and reads current Tk values so unsaved entry edits are retained. Does not
+        copy dataframes or change UI; unavailable startup controls are omitted.
         """
         captured = {
             key: copy.deepcopy(value)
@@ -151235,7 +151235,29 @@ class UnifiedApp(tk.Tk):
             keys = self._workflow_model_setting_keys(workflow)
             captured.update(zip(keys, (spec, ph, linked), strict=True))
         captured["planning_workspace"] = UnifiedApp._collect_planning_workspace(self)
+        captured["analysis_workspace"] = UnifiedApp._collect_analysis_workspace(self)
         return captured
+
+    def _collect_analysis_workspace(self) -> dict[str, Any] | None:
+        """Snapshot the last completed Analysis output and its transferred cycles.
+
+        Takes no arguments; returns JSON-safe payload/results or None. Reads
+        runtime state without I/O or chemistry. Retains the accepted snapshot
+        while a replacement run is pending/failed, so draft edits cannot erase it.
+        Unsupported values use the existing settings sanitizer.
+        """
+        accepted = getattr(self, "_analysis_saved_workspace", None)
+        results = getattr(self, "_sol_cycle_results_map", {}).get("Analysis")
+        if not isinstance(accepted, Mapping) and isinstance(results, Mapping):
+            accepted = {
+                "payload": getattr(self, "_sol_cycle_payloads", {}).get("Analysis"),
+                "results": results,
+            }
+        return (
+            self._sanitize_value_for_settings(accepted)
+            if isinstance(accepted, Mapping)
+            else None
+        )
 
     def _collect_planning_workspace(self) -> dict[str, Any]:
         """Capture the accepted Planning output without rerunning chemistry.
@@ -151365,7 +151387,7 @@ class UnifiedApp(tk.Tk):
             ):
                 settings_ref.pop(key)
         for key, value in state.items():
-            if key == "planning_workspace":
+            if key in {"planning_workspace", "analysis_workspace"}:
                 continue
             if key == "solubility_inputs":
                 container = settings_ref.setdefault(key, {})
@@ -153167,7 +153189,7 @@ class UnifiedApp(tk.Tk):
 
         Purpose:
             Make the loaded profile's latest Analysis run available to the
-            existing context/signature-gated restore path.
+            historical display without treating changed draft inputs as a new run.
         Why:
             Profile load occurs before current-profile settings are updated, so
             the profile payload must seed `sol_analysis_last_result_v2` directly
@@ -153179,7 +153201,8 @@ class UnifiedApp(tk.Tk):
             None.
         Side Effects:
             Updates `settings["sol_analysis_last_result_v2"]` and clears any
-            in-memory Analysis result fingerprint.
+            in-memory Analysis result fingerprint; hydrates completed results and
+            their saved cycle payload for display without recomputing chemistry.
         Exceptions:
             Malformed profile payloads clear the settings result safely.
         """
@@ -153195,6 +153218,21 @@ class UnifiedApp(tk.Tk):
         else:
             settings[SOL_ANALYSIS_LAST_RESULT_SETTINGS_KEY] = None
         self._analysis_result_context_fingerprint = None
+        self._analysis_saved_workspace = None
+        if isinstance(sanitized, Mapping) and isinstance(
+            sanitized.get("analysis_result"), Mapping
+        ):
+            state = getattr(self, "_restoring_analysis_workspace", None)
+            accepted = dict(state) if isinstance(state, Mapping) else {}
+            accepted["results"] = copy.deepcopy(dict(sanitized["analysis_result"]))
+            accepted["context_fingerprint"] = sanitized.get("context_fingerprint", "")
+            self._analysis_saved_workspace = accepted
+            if not hasattr(self, "_sol_cycle_payloads"):
+                self._sol_cycle_payloads = {}
+            if not hasattr(self, "_sol_cycle_results_map"):
+                self._sol_cycle_results_map = {}
+            self._sol_cycle_payloads["Analysis"] = copy.deepcopy(accepted.get("payload"))
+            self._sol_cycle_results_map["Analysis"] = copy.deepcopy(accepted["results"])
 
     def _apply_profile_identifiers(self, identifiers: Optional[Mapping[str, Any]]) -> None:
         """Persist normalized profile identifiers into runtime settings.
@@ -154105,6 +154143,9 @@ class UnifiedApp(tk.Tk):
         settings["per_sheet_column_map"] = {}
         settings["plot_elements"] = {}
         settings["layout_profiles"] = {}
+        # Clear the accepted snapshot before callbacks can query workflow caches,
+        # so a new batch cannot rehydrate the outgoing batch's completed run.
+        self._analysis_saved_workspace = None
         # Clear workflow cycle caches so stale Analysis payloads cannot survive
         # workspace/profile resets and bypass context-match restore guards.
         self._sol_cycle_payloads = {}
@@ -154553,6 +154594,18 @@ class UnifiedApp(tk.Tk):
             Best-effort guards prevent restore failures from crashing the UI.
         """
         payload = profile_doc.get("payload")
+        if isinstance(profile_doc.get("batches"), dict):
+            document = self._batch_document(profile_doc)
+            batch = document["batches"][document["active_batch"]]
+            payload = dict(batch["payload"])
+            runs = batch.get("analysis_runs") or []
+            if (
+                isinstance(runs, list)
+                and runs
+                and isinstance(runs[-1], Mapping)
+                and isinstance(runs[-1].get("result"), Mapping)
+            ):
+                payload[SOL_ANALYSIS_PROFILE_LAST_RESULT_PAYLOAD_KEY] = runs[-1]["result"]
         state = self._deserialize_workspace_state(payload or {})
         if not state:
             messagebox.showerror("Load Profile", "Profile payload is invalid.")
@@ -154571,7 +154624,10 @@ class UnifiedApp(tk.Tk):
                 return False
             state["dataset_path"] = dataset_path
 
+        restore_target = getattr(self, "_analysis_profile_restore_target_name", None)
         self._clear_workspace_state()
+        # Workspace clearing must not erase the profile identity owned by loading.
+        self._analysis_profile_restore_target_name = restore_target
         batch_analysis_state = state.get("batch_analysis_state")
         if isinstance(batch_analysis_state, dict):
             self._batch_apply_analysis_state(batch_analysis_state)
@@ -154585,9 +154641,19 @@ class UnifiedApp(tk.Tk):
             state.get("reaction_dashboard_state") or {}
         )
         self._apply_profile_cycle_markers(state.get("cycle_markers"))
-        self._apply_profile_analysis_last_result(
-            state.get(SOL_ANALYSIS_PROFILE_LAST_RESULT_PAYLOAD_KEY)
+        # The completed run belongs to this batch, independently of draft inputs.
+        self._restoring_analysis_workspace = (
+            batch_analysis_state.get("analysis_workspace")
+            if isinstance(batch_analysis_state, Mapping)
+            else None
         )
+        try:
+            envelope = state.get(SOL_ANALYSIS_PROFILE_LAST_RESULT_PAYLOAD_KEY)
+            if not isinstance(envelope, Mapping) and isinstance(batch_analysis_state, Mapping):
+                envelope = batch_analysis_state.get(SOL_ANALYSIS_LAST_RESULT_SETTINGS_KEY)
+            self._apply_profile_analysis_last_result(envelope)
+        finally:
+            self._restoring_analysis_workspace = None
         self._apply_profile_column_trace_legend_labels(
             state.get("column_trace_legend_labels")
         )
@@ -154645,14 +154711,20 @@ class UnifiedApp(tk.Tk):
 
         multi_sheet = bool(state.get("multi_sheet_enabled", False))
         try:
-            self._set_multi_sheet_enabled(multi_sheet, persist=False)
+            # Restore selectors first; only Apply may load the finalized mapping.
+            self._set_multi_sheet_enabled(multi_sheet, persist=False, rebuild_data=False)
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
 
         if multi_sheet:
             try:
-                self._set_selected_sheets(state.get("selected_sheets") or [], persist=False)
+                self._set_selected_sheets(
+                    state.get("selected_sheets") or [],
+                    persist=False,
+                    rebuild_data=False,
+                    refresh_columns_ui=False,
+                )
             except Exception:
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
@@ -181233,6 +181305,16 @@ class UnifiedApp(tk.Tk):
             "cycle_signature": resolved_cycle_signature,
             "analysis_result": dict(sanitized_result),
         }
+        # Freeze the successful run's cycles now; later transfers are draft data
+        # and must not rewrite the provenance of this accepted output.
+        accepted = {
+            "payload": self._sanitize_value_for_settings(
+                getattr(self, "_sol_cycle_payloads", {}).get("Analysis")
+            ),
+            "results": dict(sanitized_result),
+            "context_fingerprint": resolved_fingerprint,
+        }
+        self._analysis_saved_workspace = accepted
         settings_ref[SOL_ANALYSIS_LAST_RESULT_SETTINGS_KEY] = persisted_envelope
         self._persist_latest_analysis_result_to_current_profile(persisted_envelope)
         try:
@@ -181259,7 +181341,8 @@ class UnifiedApp(tk.Tk):
             None.
         Side Effects:
             Reads and rewrites the active profile JSON document's
-            `payload.analysis_last_result` field and `updated_at` timestamp.
+            active batch's accepted workspace, result envelope, run history and
+            root compatibility payload, plus the `updated_at` timestamp.
         Exceptions:
             Missing profile identity, missing files, malformed documents, or write
             errors are ignored to avoid interrupting Analysis completion.
@@ -181297,10 +181380,20 @@ class UnifiedApp(tk.Tk):
         except ValueError:
             return
         batch = profile_doc["batches"][profile_doc["active_batch"]]
+        payload = batch["payload"]
         runs = batch.setdefault("analysis_runs", [])
         if not runs or runs[-1].get("result") != dict(sanitized):
             runs.append({"saved_at": self._profile_timestamp(), "result": dict(sanitized)})
         payload[SOL_ANALYSIS_PROFILE_LAST_RESULT_PAYLOAD_KEY] = dict(sanitized)
+        state = payload.setdefault("batch_analysis_state", {})
+        accepted = UnifiedApp._collect_analysis_workspace(self) or {}
+        accepted["results"] = dict(sanitized["analysis_result"])
+        accepted["context_fingerprint"] = sanitized.get("context_fingerprint", "")
+        state["analysis_workspace"] = accepted
+        state[SOL_ANALYSIS_LAST_RESULT_SETTINGS_KEY] = dict(sanitized)
+        self._analysis_saved_workspace = copy.deepcopy(accepted)
+        # Root payload is only the active-batch compatibility view.
+        profile_doc["payload"] = payload
         profile_doc["updated_at"] = self._profile_timestamp()
         self._write_profile_document(profile_path, profile_doc, show_errors=False)
 
@@ -181781,6 +181874,32 @@ class UnifiedApp(tk.Tk):
         self._analysis_result_context_fingerprint = context_fingerprint
         return dict(restored_result)
 
+    def _analysis_saved_workspace_matches_current(self, current_fingerprint: str) -> bool:
+        """Check completed-run ownership without comparing mutable draft inputs.
+
+        Takes the current JSON context fingerprint and returns a boolean. Reads
+        the accepted snapshot only, with no I/O or mutations. Dataset/profile
+        changes retain the existing isolation rule; column/input edits do not
+        erase a completed run. Malformed legacy contexts require exact equality.
+        """
+        accepted = getattr(self, "_analysis_saved_workspace", None)
+        if not isinstance(accepted, Mapping):
+            return False
+        stored = str(accepted.get("context_fingerprint") or "")
+        if not stored:
+            return False
+        try:
+            previous = json.loads(stored)
+            current = json.loads(current_fingerprint)
+            if not isinstance(previous, Mapping) or not isinstance(current, Mapping):
+                return False
+            return all(
+                previous.get(key) == current.get(key)
+                for key in ("dataset_path", "profile_name")
+            )
+        except (TypeError, ValueError):
+            return stored == current_fingerprint
+
     def _cycle_state_for(self, workflow_key: Optional[str] = None) -> Dict[str, Any]:
         """Return workflow-scoped cycle payload/result state with Analysis restore.
 
@@ -181794,7 +181913,8 @@ class UnifiedApp(tk.Tk):
         Outputs:
             Dict[str, Any]: Mapping with `payload` and `results` keys.
         Side Effects:
-            May hydrate/clear Analysis cached result based on context matching.
+            Hydrates the batch's completed Analysis workspace for display; legacy
+            cache-only results still require matching context/signatures.
         Exceptions:
             Best-effort guards default to empty state on unexpected failures.
         """
@@ -181809,21 +181929,34 @@ class UnifiedApp(tk.Tk):
             self._sol_cycle_results_map[key] = None
         if key == "Analysis":
             current_fingerprint = self._analysis_workspace_context_fingerprint()
+            accepted_matches = UnifiedApp._analysis_saved_workspace_matches_current(
+                self, current_fingerprint
+            )
             cached_fingerprint = str(
                 getattr(self, "_analysis_result_context_fingerprint", "") or ""
             ).strip()
             cached_result = self._sol_cycle_results_map.get(key)
             if (
                 cached_result is not None
-                and cached_fingerprint
-                and cached_fingerprint != current_fingerprint
+                and not accepted_matches
+                and (
+                    (cached_fingerprint and cached_fingerprint != current_fingerprint)
+                    or isinstance(getattr(self, "_analysis_saved_workspace", None), Mapping)
+                )
             ):
                 self._sol_cycle_results_map[key] = None
                 if self._current_solubility_workflow() == key:
                     self._sol_cycle_results = None
                 cached_result = None
             if cached_result is None:
-                restored_result = self._restore_persisted_analysis_result_if_matching()
+                accepted = getattr(self, "_analysis_saved_workspace", None)
+                # Completed batch output remains visible until replaced by a run;
+                # strict signatures still govern legacy/cache-only hydration.
+                restored_result = (
+                    accepted.get("results")
+                    if accepted_matches
+                    else self._restore_persisted_analysis_result_if_matching()
+                )
                 if isinstance(restored_result, Mapping):
                     self._sol_cycle_results_map[key] = dict(restored_result)
                     if self._current_solubility_workflow() == key:
@@ -251556,9 +251689,17 @@ class UnifiedApp(tk.Tk):
         mode = self._multi_sheet_mode_var.get()
         self._set_multi_sheet_enabled(mode == "multiple")
 
-    def _set_multi_sheet_enabled(self, enabled: bool, *, persist: bool = True):
-        """Set multi sheet enabled.
-        Used to persist multi sheet enabled into the current state."""
+    def _set_multi_sheet_enabled(
+        self, enabled: bool, *, persist: bool = True, rebuild_data: bool = True
+    ):
+        """Set sheet mode, optionally deferring expensive worksheet loading.
+
+        Boolean enabled selects multi-sheet mode; persist writes settings and
+        rebuild_data requests immediate stitching for interactive mode changes.
+        Returns None; updates selectors/settings and optionally dataframe/UI.
+        Restore callers defer stitching until all saved mappings are installed.
+        Persistence errors are contained by the existing best-effort save path.
+        """
         self.multi_sheet_enabled = bool(enabled)
         if self.multi_sheet_enabled and not self.selected_sheets:
             active_sheet = str(self.selected_sheet.get() or "").strip()
@@ -251580,7 +251721,7 @@ class UnifiedApp(tk.Tk):
             self._mark_columns_dirty(
                 reason="multi-sheet mode changed", allow_during_apply=True
             )
-        if self.multi_sheet_enabled:
+        if self.multi_sheet_enabled and rebuild_data:
             self._ensure_multi_sheet_stitched_data(
                 reason="multi-sheet mode changed",
                 persist=persist,
