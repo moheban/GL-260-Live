@@ -365760,7 +365760,7 @@
                 }
               ],
               "trace_id": "real_identified_cycles",
-              "updated_at": "2026-11-12T14:47:51"
+              "updated_at": "2026-11-13T08:59:34"
             },
             "replay": {
               "analysis_snapshots": [
@@ -372337,7 +372337,7 @@
                   }
                 }
               ],
-              "completed_at": "2026-11-12T14:47:51",
+              "completed_at": "2026-11-13T08:59:34",
               "recommendations": [],
               "requested_at": "2026-11-11T14:26:44",
               "status": "ready",
@@ -394711,7 +394711,7 @@
             }
           ],
           "trace_id": "real_identified_cycles",
-          "updated_at": "2026-11-12T14:47:51"
+          "updated_at": "2026-11-13T08:59:34"
         },
         "replay": {
           "analysis_snapshots": [
@@ -401288,7 +401288,7 @@
               }
             }
           ],
-          "completed_at": "2026-11-12T14:47:51",
+          "completed_at": "2026-11-13T08:59:34",
           "recommendations": [],
           "requested_at": "2026-11-11T14:26:44",
           "status": "ready",
@@ -403458,5 +403458,5 @@
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-11-12 15:48:22"
+  "updated_at": "2026-11-13 08:59:34"
 }

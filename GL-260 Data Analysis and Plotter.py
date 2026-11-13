@@ -154850,8 +154850,9 @@ class UnifiedApp(tk.Tk):
         Returns:
             None.
         Side Effects:
-            Applies pending restore payload, refreshes axis ranges, saves settings,
-            and may finalize the profile-load splash lifecycle.
+            Applies pending restore payload, refreshes enabled axis ranges without
+            a locked-axis notification, saves settings, and may finalize the
+            profile-load splash lifecycle.
         Exceptions:
             Uses best-effort guards so restore finalization does not crash the UI.
         """
@@ -154873,11 +154874,9 @@ class UnifiedApp(tk.Tk):
         self._profile_restore_pending = None
         self._apply_profile_layout_profiles(pending.get("layout_profiles") or {})
         self._apply_profile_plot_elements(pending.get("plot_elements") or {})
-        self._apply_profile_final_report_state(
-            pending.get("final_report_settings") or {}
-        )
+        self._apply_profile_final_report_state(pending.get("final_report_settings") or {})
         try:
-            self._refresh_axis_ranges()
+            self._refresh_axis_ranges(notify_locked=False)
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
@@ -261228,22 +261227,31 @@ class UnifiedApp(tk.Tk):
 
         return result
 
-    def _refresh_axis_ranges(self):
-        """Refresh axis ranges.
-        Used to sync axis ranges with current settings."""
+    def _refresh_axis_ranges(self, *, notify_locked: bool = True) -> None:
+        """Refresh enabled axis ranges while respecting locked-axis preferences.
+
+        Takes notify_locked (bool), which controls the informational dialog when
+        all axes are locked. Background profile/startup restoration passes False;
+        explicit Refresh Axis Ranges actions retain the default notification.
+        Returns None. Updates enabled range variables and saves settings only
+        when data is available. Locked axes remain unchanged; missing data shows
+        the existing error dialog, and computation/settings errors propagate.
+        """
 
         flags = self._get_axis_auto_range_flags()
         if not any(flags.values()):
-            messagebox.showinfo(
-                "Axis Ranges Locked",
-                "Automatic range updates are disabled for all axes in Preferences.",
-            )
+            # Restoring a saved preference is routine startup work; only an
+            # explicit refresh action needs feedback that all axes are locked.
+            if notify_locked:
+                messagebox.showinfo(
+                    "Axis Ranges Locked",
+                    "Automatic range updates are disabled for all axes in Preferences.",
+                )
             return
 
         rng = self._compute_axis_ranges_from_current_selection()
 
         if not rng:
-
             messagebox.showerror("No Data", "Load data and select columns first.")
 
             return

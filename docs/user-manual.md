@@ -2058,3 +2058,8 @@ figure; preview legend callbacks remain independent of generated-tab callbacks.
 Cycle Timeline PNG, PDF, and SVG exports preserve the complete fixed bottom
 legend when saving an open preview or rebuilding without a preview. Export
 resolution changes preserve the preview layout and page dimensions.
+
+
+Startup and profile restoration silently respect disabled automatic axis
+ranges. Explicit Refresh Axis Ranges actions still explain when all axes are
+locked; the saved preferences and range values are unchanged by startup.
