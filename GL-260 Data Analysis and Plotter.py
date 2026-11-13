@@ -2360,6 +2360,7 @@ from datetime import datetime, timezone
 import base64
 import io
 import math
+import residual_quality
 import copy
 import re
 import textwrap
@@ -32458,7 +32459,8 @@ def _python_analysis_interpolate_reference_series_core(
         forensic CO2-aligned comparisons.
     Why:
         Rust auto-policy gating requires one deterministic Python baseline and
-        runtime fallback must preserve flag semantics (`ok`/`sparse_reference`/`out_of_range`).
+        runtime fallback must preserve availability flags:
+        `ok`, `sparse_reference`, and `out_of_range`.
     Inputs:
         x_value: Current cumulative CO2 coordinate to map.
         x_series: Reference cumulative CO2 series.
@@ -32477,7 +32479,8 @@ def _python_analysis_interpolate_reference_series_core(
         return {"value": None, "flag": "out_of_range"}
     pairs: List[Tuple[float, Optional[float]]] = []
     # Normalize and sort x/y pairs so interpolation remains deterministic.
-    for x_raw, y_raw in zip(x_series or (), y_series or ()):
+    for index, x_raw in enumerate(x_series or ()):
+        y_raw = y_series[index] if index < len(y_series or ()) else None
         x_num = _safe_float(x_raw)
         if x_num is None or not math.isfinite(x_num):
             continue
@@ -32488,8 +32491,6 @@ def _python_analysis_interpolate_reference_series_core(
     if not pairs:
         return {"value": None, "flag": "sparse_reference"}
     pairs.sort(key=lambda item: item[0])
-    if len(pairs) < 2:
-        return {"value": pairs[0][1], "flag": "sparse_reference"}
     if current_x < pairs[0][0] or current_x > pairs[-1][0]:
         return {"value": None, "flag": "out_of_range"}
 
@@ -32497,6 +32498,14 @@ def _python_analysis_interpolate_reference_series_core(
         (idx for idx, pair in enumerate(pairs) if pair[0] >= current_x),
         len(pairs) - 1,
     )
+    # An exact stored point is usable on its own. Interior interpolation needs
+    # both endpoints; a missing endpoint must not become a nearest-value estimate.
+    if pairs[right_idx][0] == current_x:
+        value = pairs[right_idx][1]
+        return {
+            "value": value,
+            "flag": "ok" if value is not None else "sparse_reference",
+        }
     left_idx = max(0, right_idx - 1)
     x_left, y_left = pairs[left_idx]
     x_right, y_right = pairs[right_idx]
@@ -32512,15 +32521,7 @@ def _python_analysis_interpolate_reference_series_core(
         if math.isfinite(mapped):
             return {"value": float(mapped), "flag": "ok"}
 
-    nearest_idx = (
-        right_idx
-        if abs(current_x - x_right) < abs(current_x - x_left)
-        else left_idx
-    )
-    nearest_value = pairs[nearest_idx][1]
-    if nearest_value is None or not math.isfinite(float(nearest_value)):
-        return {"value": None, "flag": "sparse_reference"}
-    return {"value": float(nearest_value), "flag": "ok"}
+    return {"value": None, "flag": "sparse_reference"}
 
 
 def _python_analysis_dashboard_core(
@@ -32573,15 +32574,19 @@ def _python_analysis_dashboard_core(
                 return parsed
         return int(max(1, fallback_index))
 
-    def _fraction_value(row: Mapping[str, Any], key: str) -> float:
-        """Return one optional carbonate fraction field as a safe non-negative float."""
+    def _fraction_value(row: Mapping[str, Any], key: str) -> Optional[float]:
+        """Return an optional fraction, preserving absent channels for diagnostics.
+
+        Inputs are a row and species key. Returns a nonnegative finite fraction
+        or None, without mutations; malformed/missing values remain unavailable.
+        """
         fractions = row.get("fractions")
-        if not isinstance(fractions, Mapping):
-            return 0.0
-        value = _safe_float(fractions.get(key), 0.0)
-        if value is None or not math.isfinite(value):
-            return 0.0
-        return max(0.0, float(value))
+        value = (
+            residual_quality.finite(fractions.get(key))
+            if isinstance(fractions, Mapping)
+            else None
+        )
+        return max(0.0, value) if value is not None else None
 
     def _time_label_is_duration(label: Any) -> bool:
         """Return whether one cycle duration label represents elapsed time units.
@@ -32646,7 +32651,11 @@ def _python_analysis_dashboard_core(
             "forecast_time_basis": "cycles_only",
         }
         remaining_g = _safe_float(additional_co2_required_g)
-        if remaining_g is None or not math.isfinite(remaining_g) or remaining_g <= 1e-12:
+        if (
+            remaining_g is None
+            or not math.isfinite(remaining_g)
+            or remaining_g <= 1e-12
+        ):
             return {
                 **fallback,
                 "forecast_confidence": "high",
@@ -32668,7 +32677,9 @@ def _python_analysis_dashboard_core(
                     cycle_mass = 0.0
                 else:
                     if cumulative_known:
-                        cycle_mass = max(float(cumulative) - float(last_cumulative), 0.0)
+                        cycle_mass = max(
+                            float(cumulative) - float(last_cumulative), 0.0
+                        )
                     else:
                         cycle_mass = max(float(cumulative), 0.0)
                     cumulative_known = True
@@ -32677,7 +32688,9 @@ def _python_analysis_dashboard_core(
             duration_value = _safe_float(row.get("duration_x"))
             durations_x.append(
                 float(duration_value)
-                if duration_value is not None and math.isfinite(duration_value) and duration_value > 0.0
+                if duration_value is not None
+                and math.isfinite(duration_value)
+                and duration_value > 0.0
                 else None
             )
             if not inferred_time_label:
@@ -32730,7 +32743,10 @@ def _python_analysis_dashboard_core(
         remaining_cycles = float(remaining_g) / float(tail_rate)
         post_mean = post_rate
         post_variance = (
-            float(sum((item - post_mean) ** 2 for item in post_rates) / max(len(post_rates), 1))
+            float(
+                sum((item - post_mean) ** 2 for item in post_rates)
+                / max(len(post_rates), 1)
+            )
             if post_rates
             else 0.0
         )
@@ -32748,7 +32764,9 @@ def _python_analysis_dashboard_core(
         time_basis = "cycles_only"
         remaining_time_x = None
         if _time_label_is_duration(inferred_time_label):
-            finite_durations = [value for value in durations_x[-lookback:] if value is not None]
+            finite_durations = [
+                value for value in durations_x[-lookback:] if value is not None
+            ]
             if finite_durations:
                 avg_duration = float(sum(finite_durations) / len(finite_durations))
                 remaining_time_x = max(remaining_cycles, 0.0) * avg_duration
@@ -32808,7 +32826,9 @@ def _python_analysis_dashboard_core(
         )
 
     reference_rows: List[Dict[str, Any]] = []
-    for idx, row in enumerate(reference_cycle_series or (), start=1):
+    for idx, row in enumerate(
+        residual_quality.reference_rows(reference_cycle_series), start=1
+    ):
         if not isinstance(row, Mapping):
             continue
         fractions = row.get("fractions")
@@ -32817,14 +32837,28 @@ def _python_analysis_dashboard_core(
         reference_rows.append(
             {
                 "cycle_id": _cycle_id_value(row, idx),
-                "cumulative_co2_g": _safe_float(
-                    row.get("cumulative_co2_g")
-                    or row.get("co2_g")
-                    or row.get("cumulative_co2_added_mass_g")
-                    or row.get("co2_mass_g")
+                "initial_conditions": row.get("initial_conditions"),
+                "fractions": dict(fractions),
+                "cumulative_co2_g": next(
+                    (
+                        value
+                        for key in (
+                            "cumulative_co2_g",
+                            "co2_g",
+                            "cumulative_co2_added_mass_g",
+                            "co2_mass_g",
+                        )
+                        if (value := residual_quality.finite(row.get(key))) is not None
+                    ),
+                    None,
                 ),
-                "ph": _safe_float(
-                    row.get("ph") or row.get("reference_ph") or row.get("solution_ph")
+                "ph": next(
+                    (
+                        value
+                        for key in ("ph", "reference_ph", "solution_ph")
+                        if (value := residual_quality.finite(row.get(key))) is not None
+                    ),
+                    None,
                 ),
                 "hco3_fraction": _safe_float(fractions.get("HCO3-")),
                 "co3_fraction": _safe_float(fractions.get("CO3^2-")),
@@ -32832,15 +32866,13 @@ def _python_analysis_dashboard_core(
             }
         )
 
-    reference_x = [
-        float(row["cumulative_co2_g"])
-        for row in reference_rows
-        if row.get("cumulative_co2_g") is not None
-        and math.isfinite(float(row.get("cumulative_co2_g")))
-    ]
-    reference_ph = [row.get("ph") for row in reference_rows]
-    reference_hco3 = [row.get("hco3_fraction") for row in reference_rows]
-    reference_co3 = [row.get("co3_fraction") for row in reference_rows]
+    # Pair every channel with its own uptake coordinate; an initial snapshot
+    # extends interpolation only, leaving real-cycle matching/counts untouched.
+    reference_trace = residual_quality.reference_trace(reference_rows, co2_mw)
+    reference_x = reference_trace["x_co2_g_series"]
+    reference_ph = reference_trace["ph_series"]
+    reference_hco3 = reference_trace["hco3_series"]
+    reference_co3 = reference_trace["co3_series"]
 
     comparison_series: List[Dict[str, Any]] = []
     for idx, row in enumerate(actual_rows, start=1):
@@ -32879,8 +32911,14 @@ def _python_analysis_dashboard_core(
             if actual_ph is not None and co2_aligned_ph is not None
             else None
         )
-        actual_hco3_pct = _safe_float(row.get("hco3_fraction"), 0.0) * 100.0
-        actual_co3_pct = _safe_float(row.get("co3_fraction"), 0.0) * 100.0
+        actual_hco3_fraction = _safe_float(row.get("hco3_fraction"))
+        actual_hco3_pct = (
+            actual_hco3_fraction * 100.0 if actual_hco3_fraction is not None else None
+        )
+        actual_co3_fraction = _safe_float(row.get("co3_fraction"))
+        actual_co3_pct = (
+            actual_co3_fraction * 100.0 if actual_co3_fraction is not None else None
+        )
         ref_co2_hco3_pct = (
             co2_aligned_hco3 * 100.0 if co2_aligned_hco3 is not None else None
         )
@@ -32889,12 +32927,12 @@ def _python_analysis_dashboard_core(
         )
         hco3_delta_pct = (
             actual_hco3_pct - ref_co2_hco3_pct
-            if ref_co2_hco3_pct is not None
+            if actual_hco3_pct is not None and ref_co2_hco3_pct is not None
             else None
         )
         co3_delta_pct = (
             actual_co3_pct - ref_co2_co3_pct
-            if ref_co2_co3_pct is not None
+            if actual_co3_pct is not None and ref_co2_co3_pct is not None
             else None
         )
         if "out_of_range" in (ph_alignment, hco3_alignment, co3_alignment):
@@ -32903,9 +32941,6 @@ def _python_analysis_dashboard_core(
             alignment_quality = "sparse_reference"
         else:
             alignment_quality = "ok"
-        alignment_override = str(row.get("alignment_quality_flag") or "").strip()
-        if alignment_override:
-            alignment_quality = alignment_override
         comparison_series.append(
             {
                 "cycle_id": row.get("cycle_id"),
@@ -32921,6 +32956,17 @@ def _python_analysis_dashboard_core(
                 "delta_hco3_pct": hco3_delta_pct,
                 "delta_co3_pct": co3_delta_pct,
                 "alignment_quality_flag": alignment_quality,
+                "reference_coverage_flag": (
+                    "unavailable"
+                    if not reference_x
+                    or residual_quality.finite(row.get("cumulative_co2_g")) is None
+                    else "in_range"
+                    if reference_x[0] <= row["cumulative_co2_g"] <= reference_x[-1]
+                    else "out_of_range"
+                ),
+                "ph_alignment_flag": ph_alignment,
+                "hco3_alignment_flag": hco3_alignment,
+                "co3_alignment_flag": co3_alignment,
             }
         )
 
@@ -32943,10 +32989,14 @@ def _python_analysis_dashboard_core(
     )
     reaction_basis = _normalize_reaction_basis_payload(
         {
-            "reaction_id": settings.get("selected_reaction_id", DEFAULT_SELECTED_REACTION_ID),
+            "reaction_id": settings.get(
+                "selected_reaction_id", DEFAULT_SELECTED_REACTION_ID
+            ),
             "starting_mass_g": reaction_naoh_mass,
             "starting_material_mw_g_mol": naoh_mw_clean,
-            "starting_material_display_name": settings.get("starting_material_display_name"),
+            "starting_material_display_name": settings.get(
+                "starting_material_display_name"
+            ),
             "starting_material_formula": settings.get("starting_material_formula"),
             "gas_molar_mass": co2_mw_clean,
             "gas_stoich_mol_per_mol_starting": settings.get(
@@ -33033,7 +33083,9 @@ def _python_analysis_dashboard_core(
         and total_uptake_g is not None
         and math.isfinite(total_uptake_g)
     ):
-        additional_co2_required_g = max(float(reference_final_g) - float(total_uptake_g), 0.0)
+        additional_co2_required_g = max(
+            float(reference_final_g) - float(total_uptake_g), 0.0
+        )
     forecast_summary = _analysis_forecast_summary(
         actual_rows,
         additional_co2_required_g=additional_co2_required_g,
@@ -33095,14 +33147,15 @@ def _rust_analysis_interpolate_reference_series_core(
     """
     kernel_name = "analysis_interpolate_reference_series_core"
     backend = _load_rust_backend()
-    if backend is None:
+    if backend is None or getattr(backend, "ANALYSIS_REFERENCE_SCHEMA_VERSION", 0) < 2:
         return None
     resolver = getattr(backend, "analysis_interpolate_reference_series_core", None)
     if not callable(resolver):
         return None
     payload_x: List[float] = []
     payload_y: List[Optional[float]] = []
-    for x_raw, y_raw in zip(x_series or (), y_series or ()):
+    for index, x_raw in enumerate(x_series or ()):
+        y_raw = y_series[index] if index < len(y_series or ()) else None
         x_num = _safe_float(x_raw)
         if x_num is None or not math.isfinite(x_num):
             continue
@@ -33174,7 +33227,7 @@ def _rust_analysis_dashboard_core(
     """
     kernel_name = "analysis_dashboard_core"
     backend = _load_rust_backend()
-    if backend is None:
+    if backend is None or getattr(backend, "ANALYSIS_REFERENCE_SCHEMA_VERSION", 0) < 2:
         return None
     resolver = getattr(backend, "analysis_dashboard_core", None)
     if not callable(resolver):
@@ -33183,7 +33236,7 @@ def _rust_analysis_dashboard_core(
         dict(row) for row in (actual_cycle_series or ()) if isinstance(row, Mapping)
     ]
     payload_reference = [
-        dict(row) for row in (reference_cycle_series or ()) if isinstance(row, Mapping)
+        dict(row) for row in residual_quality.reference_rows(reference_cycle_series)
     ]
     target_ph_value = _safe_float(target_ph, PLANNING_DEFAULT_STOP_PH)
     if target_ph_value is None or not math.isfinite(target_ph_value):
@@ -33226,6 +33279,13 @@ def _rust_analysis_dashboard_core(
             details="missing comparison/summary sections",
         )
         return None
+    # Old extensions lack per-channel availability and initial-snapshot support.
+    # Returning None lets the existing caller select the compatible Python path.
+    if any(
+        isinstance(row, Mapping) and "ph_alignment_flag" not in row
+        for row in comparison_raw
+    ):
+        return None
     comparison_series: List[Dict[str, Any]] = []
 
     def _optional_rust_float(raw_value: Any) -> Optional[float]:
@@ -33250,7 +33310,9 @@ def _rust_analysis_dashboard_core(
             {
                 "cycle_id": int(cycle_id),
                 "actual_ph": _optional_rust_float(row.get("actual_ph")),
-                "reference_cycle_ph": _optional_rust_float(row.get("reference_cycle_ph")),
+                "reference_cycle_ph": _optional_rust_float(
+                    row.get("reference_cycle_ph")
+                ),
                 "reference_co2_aligned_ph": _optional_rust_float(
                     row.get("reference_co2_aligned_ph")
                 ),
@@ -33258,11 +33320,25 @@ def _rust_analysis_dashboard_core(
                 "delta_co2_ph": _optional_rust_float(row.get("delta_co2_ph")),
                 "actual_hco3_pct": _optional_rust_float(row.get("actual_hco3_pct")),
                 "actual_co3_pct": _optional_rust_float(row.get("actual_co3_pct")),
-                "reference_hco3_pct": _optional_rust_float(row.get("reference_hco3_pct")),
+                "reference_hco3_pct": _optional_rust_float(
+                    row.get("reference_hco3_pct")
+                ),
                 "reference_co3_pct": _optional_rust_float(row.get("reference_co3_pct")),
                 "delta_hco3_pct": _optional_rust_float(row.get("delta_hco3_pct")),
                 "delta_co3_pct": _optional_rust_float(row.get("delta_co3_pct")),
                 "alignment_quality_flag": alignment_flag,
+                "reference_coverage_flag": str(
+                    row.get("reference_coverage_flag") or "unavailable"
+                ),
+                "ph_alignment_flag": str(
+                    row.get("ph_alignment_flag") or "sparse_reference"
+                ),
+                "hco3_alignment_flag": str(
+                    row.get("hco3_alignment_flag") or "sparse_reference"
+                ),
+                "co3_alignment_flag": str(
+                    row.get("co3_alignment_flag") or "sparse_reference"
+                ),
             }
         )
     warnings_raw = summary_raw.get("warnings")
@@ -33274,12 +33350,18 @@ def _rust_analysis_dashboard_core(
         summary_raw.get("equivalence_cycle_reference"), -1
     )
     summary = {
-        "detected_cycles": max(_safe_rust_int(summary_raw.get("detected_cycles"), 0), 0),
-        "reference_cycles": max(_safe_rust_int(summary_raw.get("reference_cycles"), 0), 0),
+        "detected_cycles": max(
+            _safe_rust_int(summary_raw.get("detected_cycles"), 0), 0
+        ),
+        "reference_cycles": max(
+            _safe_rust_int(summary_raw.get("reference_cycles"), 0), 0
+        ),
         "target_ph": _optional_rust_float(summary_raw.get("target_ph")),
         "total_uptake_g": _optional_rust_float(summary_raw.get("total_uptake_g")),
         "total_uptake_mol": _optional_rust_float(summary_raw.get("total_uptake_mol")),
-        "theoretical_yield_g": _optional_rust_float(summary_raw.get("theoretical_yield_g")),
+        "theoretical_yield_g": _optional_rust_float(
+            summary_raw.get("theoretical_yield_g")
+        ),
         "actual_yield_pct": _optional_rust_float(summary_raw.get("actual_yield_pct")),
         "planning_completion_pct": _optional_rust_float(
             summary_raw.get("planning_completion_pct")
@@ -33287,7 +33369,9 @@ def _rust_analysis_dashboard_core(
         "equivalence_completion_pct": _optional_rust_float(
             summary_raw.get("equivalence_completion_pct")
         ),
-        "equivalence_cycle_actual": int(eq_cycle_actual) if eq_cycle_actual >= 0 else None,
+        "equivalence_cycle_actual": int(eq_cycle_actual)
+        if eq_cycle_actual >= 0
+        else None,
         "equivalence_cycle_reference": (
             int(eq_cycle_reference) if eq_cycle_reference >= 0 else None
         ),
@@ -33298,7 +33382,9 @@ def _rust_analysis_dashboard_core(
             summary_raw.get("additional_co2_required_mol")
         ),
         "forecast_model": str(summary_raw.get("forecast_model") or "").strip(),
-        "forecast_confidence": str(summary_raw.get("forecast_confidence") or "").strip(),
+        "forecast_confidence": str(
+            summary_raw.get("forecast_confidence") or ""
+        ).strip(),
         "forecast_slowdown_detected": bool(
             summary_raw.get("forecast_slowdown_detected")
         ),
@@ -33325,7 +33411,9 @@ def _rust_analysis_dashboard_core(
         "forecast_remaining_time_x": _optional_rust_float(
             summary_raw.get("forecast_remaining_time_x")
         ),
-        "forecast_time_basis": str(summary_raw.get("forecast_time_basis") or "").strip(),
+        "forecast_time_basis": str(
+            summary_raw.get("forecast_time_basis") or ""
+        ).strip(),
         "warnings": warnings,
     }
     return {
@@ -35108,17 +35196,25 @@ def _rust_analysis_dashboard_core_parity(
     if len(rust_rows) != len(py_rows):
         return False
     # Iterate over aligned compare rows to enforce stable cycle/quality parity.
-    for rust_row, py_row in zip(rust_rows, py_rows):
+    for rust_row, py_row in zip(rust_rows, py_rows, strict=True):
         if not isinstance(rust_row, Mapping) or not isinstance(py_row, Mapping):
             return False
         if _safe_rust_int(rust_row.get("cycle_id"), -1) != _safe_rust_int(
             py_row.get("cycle_id"), -1
         ):
             return False
-        if str(rust_row.get("alignment_quality_flag") or "").strip() != str(
-            py_row.get("alignment_quality_flag") or ""
-        ).strip():
-            return False
+        for flag_key in (
+            "alignment_quality_flag",
+            "reference_coverage_flag",
+            "ph_alignment_flag",
+            "hco3_alignment_flag",
+            "co3_alignment_flag",
+        ):
+            if (
+                str(rust_row.get(flag_key) or "").strip()
+                != str(py_row.get(flag_key) or "").strip()
+            ):
+                return False
         for key in (
             "actual_ph",
             "reference_cycle_ph",
@@ -35187,9 +35283,10 @@ def _rust_analysis_dashboard_core_parity(
         ):
             return False
     for key in ("forecast_model", "forecast_confidence", "forecast_time_basis"):
-        if str(rust_summary.get(key) or "").strip().lower() != str(
-            py_summary.get(key) or ""
-        ).strip().lower():
+        if (
+            str(rust_summary.get(key) or "").strip().lower()
+            != str(py_summary.get(key) or "").strip().lower()
+        ):
             return False
     if bool(rust_summary.get("forecast_slowdown_detected")) != bool(
         py_summary.get("forecast_slowdown_detected")
@@ -35197,7 +35294,9 @@ def _rust_analysis_dashboard_core_parity(
         return False
     left_warnings = rust_summary.get("warnings") or []
     right_warnings = py_summary.get("warnings") or []
-    return [str(item) for item in left_warnings] == [str(item) for item in right_warnings]
+    return [str(item) for item in left_warnings] == [
+        str(item) for item in right_warnings
+    ]
 
 
 def _synthetic_analysis_interpolate_reference_payload() -> Dict[str, Any]:
@@ -181256,23 +181355,28 @@ class UnifiedApp(tk.Tk):
                     ph, source = observed, "observed"
                 elif calibrated is not None:
                     ph, source = calibrated, "calibrated"
-            rows.append({
-                "trace_id": trace_id,
-                "cycle_id": _safe_rust_int(row.get("cycle_id"), index),
-                "co2_cycle_g": cycle_g,
-                "cumulative_co2_g": cumulative,
-                "ph": ph,
-                "calculated_ph": calculated,
-                "calibrated_estimated_ph": calibrated,
-                "actual_observed_ph": observed,
-                "headline_ph_source": source,
-                "peak_pressure_psi": _safe_float(row.get("peak_pressure_psi")),
-                "trough_pressure_psi": _safe_float(row.get("trough_pressure_psi")),
-                "co2_consumed_g": _safe_float(row.get("co2_consumed_mass_g")),
-                "duration_x": _safe_float(row.get("duration_x")),
-                "temperature_c": _safe_float(row.get("temperature_c")),
-                "raw": row,
-            })
+            rows.append(
+                {
+                    "trace_id": trace_id,
+                    "cycle_id": _safe_rust_int(row.get("cycle_id"), index),
+                    "co2_cycle_g": cycle_g,
+                    "cumulative_co2_g": cumulative,
+                    "ph": ph,
+                    "calculated_ph": calculated,
+                    "calibrated_estimated_ph": calibrated,
+                    "actual_observed_ph": observed,
+                    "headline_ph_source": source,
+                    "peak_pressure_psi": _safe_float(row.get("peak_pressure_psi")),
+                    "trough_pressure_psi": _safe_float(row.get("trough_pressure_psi")),
+                    "co2_consumed_g": _safe_float(row.get("co2_consumed_mass_g")),
+                    "duration_x": _safe_float(row.get("duration_x")),
+                    "temperature_c": _safe_float(row.get("temperature_c")),
+                    "fractions": dict(row.get("fractions") or {}),
+                    "initial_conditions": row.get("initial_conditions"),
+                    "equivalence_reached": bool(row.get("equivalence_reached")),
+                    "raw": row,
+                }
+            )
         return rows
 
     def _build_replay_trace_from_real_cycles(
@@ -185883,10 +185987,11 @@ class UnifiedApp(tk.Tk):
                     "calculated_ph": calculated_channel_ph,
                     "calibrated_estimated_ph": calibrated_channel_ph,
                     "actual_observed_ph": observed_channel_ph,
+                    "measurement_independent": row.get("measurement_independent"),
                     "fractions": {
-                        "H2CO3": _safe_float(fractions_raw.get("H2CO3"), 0.0),
-                        "HCO3-": _safe_float(fractions_raw.get("HCO3-"), 0.0),
-                        "CO3^2-": _safe_float(fractions_raw.get("CO3^2-"), 0.0),
+                        "H2CO3": _safe_float(fractions_raw.get("H2CO3")),
+                        "HCO3-": _safe_float(fractions_raw.get("HCO3-")),
+                        "CO3^2-": _safe_float(fractions_raw.get("CO3^2-")),
                     },
                     "corrected_fractions": (
                         dict(row.get("corrected_fractions"))
@@ -189702,8 +189807,8 @@ class UnifiedApp(tk.Tk):
         Inputs:
             canvas: Target Tk canvas widget.
             cycle_ids: Ordered cycle identifiers.
-            cycle_residuals: Per-cycle absolute cycle-aligned pH residuals.
-            co2_residuals: Per-cycle absolute CO2-aligned pH residuals.
+            cycle_residuals: Per-cycle signed cycle-aligned pH residuals.
+            co2_residuals: Per-cycle signed CO2-aligned pH residuals.
         Outputs:
             None.
         Side Effects:
@@ -189750,21 +189855,24 @@ class UnifiedApp(tk.Tk):
         bottom = max(56, height - 26)
         usable_w = max(1.0, float(right - left))
         usable_h = max(1.0, float(bottom - top))
-        x_values = [int(_safe_rust_int(cycle, idx + 1) or (idx + 1)) for idx, cycle in enumerate(cycle_ids)]
+        x_values = [
+            int(_safe_rust_int(cycle, idx + 1) or (idx + 1))
+            for idx, cycle in enumerate(cycle_ids)
+        ]
         if not x_values:
             x_values = list(range(1, max(len(cycle_residuals), len(co2_residuals)) + 1))
         min_x = float(min(x_values))
         max_x = float(max(x_values))
         if abs(max_x - min_x) < 1e-9:
             max_x = min_x + 1.0
-        max_y = max(finite_cycle + finite_co2 + [0.2])
+        max_y = max([abs(value) for value in finite_cycle + finite_co2] + [0.2])
         max_y = max(0.2, float(max_y) * 1.15)
         try:
             canvas.create_rectangle(left, top, right, bottom, outline="#cfcfcf")
         except Exception:
             pass
-        for tick in (0.0, max_y * 0.5, max_y):
-            y_px = bottom - ((tick / max_y) * usable_h)
+        for tick in (-max_y, 0.0, max_y):
+            y_px = bottom - (((tick + max_y) / (2.0 * max_y)) * usable_h)
             try:
                 canvas.create_line(left, y_px, right, y_px, fill="#ececec")
                 canvas.create_text(
@@ -189779,26 +189887,23 @@ class UnifiedApp(tk.Tk):
                 continue
 
         def _draw_series(values: Sequence[Optional[float]], color: str) -> None:
-            """Draw one residual line series with circular point markers."""
-            points: List[float] = []
+            """Draw signed values without joining gaps; mark single valid points.
+
+            Inputs are optional pH scalars and a Tk color. Returns None; draws
+            canvas items. Invalid values break segments; Tk errors are tolerated.
+            """
+            previous = None
             for idx, raw_value in enumerate(values):
-                value = _safe_float(raw_value)
-                if value is None or not math.isfinite(value):
+                value = residual_quality.finite(raw_value)
+                if value is None:
+                    previous = None
                     continue
                 x_src = float(x_values[idx]) if idx < len(x_values) else float(idx + 1)
                 x_px = left + ((x_src - min_x) / (max_x - min_x)) * usable_w
-                y_px = bottom - (float(value) / max_y) * usable_h
-                points.extend([x_px, y_px])
-            if len(points) < 4:
-                return
-            try:
-                canvas.create_line(*points, fill=color, width=2)
-            except Exception:
-                return
-            for point_idx in range(0, len(points), 2):
-                x_px = points[point_idx]
-                y_px = points[point_idx + 1]
+                y_px = bottom - ((value + max_y) / (2.0 * max_y)) * usable_h
                 try:
+                    if previous is not None:
+                        canvas.create_line(*previous, x_px, y_px, fill=color, width=2)
                     canvas.create_oval(
                         x_px - 2.5,
                         y_px - 2.5,
@@ -189808,7 +189913,8 @@ class UnifiedApp(tk.Tk):
                         outline=color,
                     )
                 except Exception:
-                    continue
+                    pass
+                previous = (x_px, y_px)
 
         _draw_series(cycle_residuals, "#1f77b4")
         _draw_series(co2_residuals, "#cc5a00")
@@ -189817,7 +189923,7 @@ class UnifiedApp(tk.Tk):
                 left,
                 8,
                 anchor="w",
-                text="Cycle residual",
+                text="Cycle signed ?pH",
                 fill="#1f77b4",
                 font=("TkDefaultFont", 8, "bold"),
             )
@@ -189825,7 +189931,7 @@ class UnifiedApp(tk.Tk):
                 left + 112,
                 8,
                 anchor="w",
-                text="CO2 residual",
+                text="CO2 signed ?pH",
                 fill="#cc5a00",
                 font=("TkDefaultFont", 8, "bold"),
             )
@@ -189839,7 +189945,7 @@ class UnifiedApp(tk.Tk):
         alignment_counts: Mapping[str, int],
         warning_counts: Sequence[int],
     ) -> None:
-        """Render compact alignment/warning bar diagnostics in one canvas.
+        """Render compact residual/warning bar diagnostics in one canvas.
 
         Purpose:
             Visualize quality-state distribution and warning density compactly.
@@ -189848,7 +189954,8 @@ class UnifiedApp(tk.Tk):
             requiring users to parse full timeline tables.
         Inputs:
             canvas: Target Tk canvas.
-            alignment_counts: Count map for `good/watch/high` classes.
+            alignment_counts: Residual good/watch/high/unavailable counts,
+                separate from reference coverage.
             warning_counts: Warning-count values per cycle.
         Outputs:
             None.
@@ -189879,6 +189986,7 @@ class UnifiedApp(tk.Tk):
                 _safe_rust_int(alignment_counts.get("good"), 0)
                 + _safe_rust_int(alignment_counts.get("watch"), 0)
                 + _safe_rust_int(alignment_counts.get("high"), 0)
+                + _safe_rust_int(alignment_counts.get("unavailable"), 0)
             ),
         )
         cursor_x = left
@@ -189887,6 +189995,7 @@ class UnifiedApp(tk.Tk):
             ("good", "#2e8b57"),
             ("watch", "#d47f00"),
             ("high", "#b22222"),
+            ("unavailable", "#8b8b8b"),
         ):
             count = int(_safe_rust_int(alignment_counts.get(key), 0) or 0)
             width_px = quality_span * (float(count) / float(quality_total))
@@ -189910,10 +190019,11 @@ class UnifiedApp(tk.Tk):
                 top + 31,
                 anchor="w",
                 text=(
-                    f"Alignment good/watch/high: "
+                    f"Residual good/watch/high/unavailable: "
                     f"{int(_safe_rust_int(alignment_counts.get('good'), 0) or 0)}/"
                     f"{int(_safe_rust_int(alignment_counts.get('watch'), 0) or 0)}/"
-                    f"{int(_safe_rust_int(alignment_counts.get('high'), 0) or 0)}"
+                    f"{int(_safe_rust_int(alignment_counts.get('high'), 0) or 0)}/"
+                    f"{int(_safe_rust_int(alignment_counts.get('unavailable'), 0) or 0)}"
                 ),
                 fill="#444444",
                 font=("TkDefaultFont", 8),
@@ -189974,7 +190084,9 @@ class UnifiedApp(tk.Tk):
             Missing analytics widgets are tolerated.
         """
         workflow = str(
-            workflow_key if workflow_key is not None else self._current_solubility_workflow()
+            workflow_key
+            if workflow_key is not None
+            else self._current_solubility_workflow()
         ).strip()
         kpi_vars = getattr(self, "_sol_workspace_kpi_strip_vars", {})
         distribution_tree = getattr(self, "_sol_workspace_distribution_tree", None)
@@ -190036,24 +190148,50 @@ class UnifiedApp(tk.Tk):
             if isinstance(dashboard_data.get("summary"), Mapping)
             else {}
         )
-        cycle_ids: List[int] = []
-        residual_cycle: List[Optional[float]] = []
-        residual_co2: List[Optional[float]] = []
-        alignment_counts = {"good": 0, "watch": 0, "high": 0}
-        for idx, row in enumerate(comparison_rows, start=1):
-            cycle_val = int(_safe_rust_int(row.get("cycle_id"), idx) or idx)
-            cycle_ids.append(cycle_val)
-            cycle_res = _safe_float(row.get("delta_cycle_ph"))
-            co2_res = _safe_float(row.get("delta_co2_ph"))
-            residual_cycle.append(abs(cycle_res) if cycle_res is not None else None)
-            residual_co2.append(abs(co2_res) if co2_res is not None else None)
-            quality_label = str(row.get("alignment_quality_flag") or "").strip().lower()
-            if "good" in quality_label or "ok" in quality_label:
-                alignment_counts["good"] += 1
-            elif "watch" in quality_label or "moderate" in quality_label:
-                alignment_counts["watch"] += 1
+        # Rebuild from the accepted dashboard's own references, including raw
+        # channels in legacy saves. Never substitute today's editable plan here.
+        reference_rows = residual_quality.reference_rows(
+            dashboard_data.get("reference_cycle_series")
+        )
+        needs_refresh = any("reference_coverage_flag" not in row for row in comparison_rows)
+        if needs_refresh and actual_rows and reference_rows:
+            # Accepted dashboards are replaced on a new run. Cache the legacy
+            # repair by object identity so ordinary widget redraws stay cheap.
+            cached = getattr(self, "_sol_residual_comparison_cache", None)
+            if cached is not None and cached[0] is dashboard_data:
+                comparison_rows = cached[1]
             else:
-                alignment_counts["high"] += 1
+                comparison_rows = _python_analysis_dashboard_core(
+                    actual_rows,
+                    reference_rows,
+                    target_ph=8.0,
+                    reaction_naoh_mass=None,
+                    initial_naoh_mol=None,
+                    co2_mw=SOL_MW_CO2,
+                    naoh_mw=SOL_MW_NAOH,
+                )["comparison_series"]
+                self._sol_residual_comparison_cache = (dashboard_data, comparison_rows)
+        quality = residual_quality.diagnostics(comparison_rows, actual_rows)
+        comparison_rows = quality["rows"]
+        cycle_ids = [row.get("cycle_id") for row in comparison_rows]
+        residual_cycle = [row.get("delta_cycle_ph") for row in comparison_rows]
+        residual_co2 = [row.get("delta_co2_ph") for row in comparison_rows]
+        alignment_counts = quality["severity_counts"]
+        cycle_stats, co2_stats = quality["cycle"], quality["co2"]
+
+        def _display(value: Any, *, signed: bool = False) -> str:
+            """Format optional pH scalars for widgets; return Unavailable if invalid.
+
+            Inputs are scalar values and an optional sign flag. Returns text,
+            without side effects; malformed/nonfinite inputs are tolerated.
+            """
+            value = residual_quality.finite(value)
+            return (
+                "Unavailable"
+                if value is None
+                else format(value, "+.3f" if signed else ".3f")
+            )
+
         warning_counts: List[int] = []
         for row in actual_rows:
             warnings_payload = row.get("warnings")
@@ -190065,26 +190203,6 @@ class UnifiedApp(tk.Tk):
                 )
             else:
                 warning_counts.append(0)
-        finite_cycle_residuals = [
-            float(value)
-            for value in residual_cycle
-            if value is not None and math.isfinite(value)
-        ]
-        finite_co2_residuals = [
-            float(value)
-            for value in residual_co2
-            if value is not None and math.isfinite(value)
-        ]
-        if not finite_cycle_residuals:
-            finite_cycle_residuals = [0.0]
-        if not finite_co2_residuals:
-            finite_co2_residuals = [0.0]
-        cycle_mae = float(sum(finite_cycle_residuals) / max(1, len(finite_cycle_residuals)))
-        co2_mae = float(sum(finite_co2_residuals) / max(1, len(finite_co2_residuals)))
-        merged_residuals = sorted(finite_cycle_residuals + finite_co2_residuals)
-        p90_index = int(max(0, min(len(merged_residuals) - 1, round(0.9 * (len(merged_residuals) - 1)))))
-        p90_residual = float(merged_residuals[p90_index]) if merged_residuals else 0.0
-        max_residual = float(max(merged_residuals or [0.0]))
         warning_cycle_count = int(sum(1 for value in warning_counts if int(value) > 0))
         completion_pct = _safe_float(summary.get("corrected_planning_completion_pct"))
         if completion_pct is None:
@@ -190093,20 +190211,23 @@ class UnifiedApp(tk.Tk):
             completion_pct = 0.0
         if isinstance(kpi_vars.get("primary"), tk.StringVar):
             kpi_vars["primary"].set(
-                f"Residual MAE (cycle/co2): {cycle_mae:.3f} / {co2_mae:.3f} pH"
+                f"Comparison MAE (cycle/CO2): {_display(cycle_stats['mae'])} / "
+                f"{_display(co2_stats['mae'])} pH"
             )
         if isinstance(kpi_vars.get("secondary"), tk.StringVar):
             kpi_vars["secondary"].set(
-                "Alignment good/watch/high: "
-                f"{alignment_counts['good']}/{alignment_counts['watch']}/{alignment_counts['high']}"
+                "CO2 residual Good/Watch/High/Unavailable: "
+                f"{alignment_counts['good']}/{alignment_counts['watch']}/{alignment_counts['high']}/{alignment_counts['unavailable']}"
             )
         if isinstance(kpi_vars.get("tertiary"), tk.StringVar):
             kpi_vars["tertiary"].set(
-                f"Completion: {float(completion_pct):.1f}% | Warning cycles: {warning_cycle_count}"
+                f"Completion: {float(completion_pct):.1f}% | "
+                f"Warning cycles: {warning_cycle_count}"
             )
         if isinstance(kpi_vars.get("quaternary"), tk.StringVar):
             kpi_vars["quaternary"].set(
-                f"Residual P90: {p90_residual:.3f} | Max: {max_residual:.3f}"
+                f"CO2 bias: {_display(co2_stats['bias'], signed=True)} | "
+                f"Valid/excluded: {co2_stats['valid']}/{co2_stats['excluded']}"
             )
         self._draw_sol_workspace_residual_chart(
             residual_canvas,
@@ -190120,59 +190241,88 @@ class UnifiedApp(tk.Tk):
             warning_counts=warning_counts,
         )
         if isinstance(distribution_note_var, tk.StringVar):
+            sources = "; ".join(
+                f"{label}: {count}" for label, count in quality["sources"].items()
+            )
             distribution_note_var.set(
-                "Distribution diagnostics summarize residual spread, completion, "
-                "and alignment quality for the active Analysis result."
+                sources + ". Calculated/calibrated values are trajectory comparisons. "
+                "Model accuracy requires independent measured pH. "
+                "Good <=0.15; Watch <=0.40; High >0.40 pH are application thresholds, "
+                "not experimental acceptance limits. "
+                "Signed difference = actual - reference."
             )
         if distribution_tree is not None and distribution_columns:
-            def _status_for_residual(value: float) -> str:
-                """Return quality status bucket for one residual magnitude."""
-                if value <= 0.15:
-                    return "Good"
-                if value <= 0.40:
-                    return "Watch"
-                return "High"
-
-            distribution_rows = [
-                {
-                    "metric": "Residual MAE (cycle)",
-                    "value": f"{cycle_mae:.3f}",
-                    "range": "0.00-0.15 target",
-                    "status": _status_for_residual(cycle_mae),
-                },
-                {
-                    "metric": "Residual MAE (CO2)",
-                    "value": f"{co2_mae:.3f}",
-                    "range": "0.00-0.15 target",
-                    "status": _status_for_residual(co2_mae),
-                },
-                {
-                    "metric": "Residual P90",
-                    "value": f"{p90_residual:.3f}",
-                    "range": f"Max {max_residual:.3f}",
-                    "status": _status_for_residual(p90_residual),
-                },
-                {
-                    "metric": "Planning completion",
-                    "value": f"{float(completion_pct):.1f}%",
-                    "range": "100% goal",
-                    "status": ("On track" if float(completion_pct) >= 85.0 else "Below target"),
-                },
-                {
-                    "metric": "Warning cycles",
-                    "value": str(warning_cycle_count),
-                    "range": f"of {max(1, len(actual_rows))} cycles",
-                    "status": ("Clear" if warning_cycle_count == 0 else "Review"),
-                },
-                {
-                    "metric": "Alignment distribution",
-                    "value": (
-                        f"{alignment_counts['good']}/{alignment_counts['watch']}/{alignment_counts['high']}"
-                    ),
-                    "range": "good/watch/high",
-                    "status": ("Stable" if alignment_counts["high"] == 0 else "Mixed"),
-                },
-            ]
+            distribution_rows = []
+            for label, stats in (("Cycle", cycle_stats), ("CO2", co2_stats)):
+                distribution_rows.extend(
+                    [
+                        {
+                            "metric": f"{label} absolute MAE",
+                            "value": _display(stats["mae"]),
+                            "range": (
+                                f"Valid {stats['valid']}; excluded {stats['excluded']}"
+                            ),
+                            "status": residual_quality.severity(stats["mae"]),
+                        },
+                        {
+                            "metric": f"{label} signed bias",
+                            "value": _display(stats["bias"], signed=True),
+                            "range": "actual - reference (pH)",
+                            "status": stats["pattern"],
+                        },
+                        {
+                            "metric": f"{label} absolute P90 / max",
+                            "value": f"{_display(stats['p90'])} / {_display(stats['max'])}",
+                            "range": "pH",
+                            "status": residual_quality.severity(stats["p90"]),
+                        },
+                    ]
+                )
+            distribution_rows.extend(
+                [
+                    {
+                        "metric": "Reference coverage",
+                        "value": str(quality["coverage"].get("in_range", 0)),
+                        "range": (
+                            f"Outside {quality['coverage'].get('out_of_range', 0)}; "
+                            f"unavailable {quality['coverage'].get('unavailable', 0)}"
+                        ),
+                        "status": "In range / Outside range",
+                    },
+                    {
+                        "metric": "Required reference channels",
+                        "value": str(quality["completeness"].get("complete", 0)),
+                        "range": f"Missing {quality['completeness'].get('missing', 0)}",
+                        "status": "Complete / Missing",
+                    },
+                    {
+                        "metric": "Planning completion",
+                        "value": f"{completion_pct:.1f}%",
+                        "range": "100% goal",
+                        "status": "On track" if completion_pct >= 85.0 else "Below target",
+                    },
+                    {
+                        "metric": "Warning cycles",
+                        "value": str(warning_cycle_count),
+                        "range": f"of {len(actual_rows)} cycles",
+                        "status": "Clear" if warning_cycle_count == 0 else "Review",
+                    },
+                ]
+            )
+            for row in comparison_rows:
+                distribution_rows.append(
+                    {
+                        "metric": f"Cycle {row['cycle_id']} CO2 signed / absolute",
+                        "value": (
+                            f"{_display(row['delta_co2_ph'], signed=True)} / "
+                            f"{_display(row['absolute_co2_ph'])}"
+                        ),
+                        "range": "Missing " + ", ".join(row["missing_channels"])
+                        if row["missing_channels"]
+                        else "Reference complete",
+                        "status": row["residual_severity"] + "; " + row["provenance"],
+                    }
+                )
             self._populate_treeview(
                 distribution_tree,
                 distribution_rows,
@@ -200944,21 +201094,7 @@ class UnifiedApp(tk.Tk):
                 else []
             )
             if baseline_rows:
-                trace = {
-                    "x_co2_g_series": [row.get("cumulative_co2_g") for row in baseline_rows],
-                    "ph_series": [row.get("calculated_ph", row.get("ph")) for row in baseline_rows],
-                    "cumulative_co2_mol_series": [
-                        float(row.get("cumulative_co2_g") or 0.0) / SOL_MW_CO2
-                        for row in baseline_rows
-                    ],
-                    "cycle_co2_mol_series": [
-                        float(row.get("co2_cycle_g") or 0.0) / SOL_MW_CO2
-                        for row in baseline_rows
-                    ],
-                    "final_co2_g": baseline_rows[-1].get("cumulative_co2_g"),
-                    "equivalence_co2_g": None,
-                    "trace_id": "planning_baseline",
-                }
+                trace = residual_quality.reference_trace(baseline_rows, SOL_MW_CO2)
                 reference_trace_source = "planning_baseline"
             else:
                 # Analysis-only progress remains available, but is deliberately
@@ -206415,6 +206551,13 @@ class UnifiedApp(tk.Tk):
         )
         ref_x = list(reference.get("x_co2_g_series") or [])
         ref_ph = list(reference.get("ph_series") or [])
+        ref_cycle_ph = list(reference.get("cycle_ph_series", ref_ph) or [])
+        ref_cycle_hco3 = list(
+            reference.get("cycle_hco3_series", reference.get("hco3_series")) or []
+        )
+        ref_cycle_co3 = list(
+            reference.get("cycle_co3_series", reference.get("co3_series")) or []
+        )
         ref_cycle_mol = list(reference.get("cycle_co2_mol_series") or [])
         ref_hco3 = list(reference.get("hco3_series") or [])
         ref_co3 = list(reference.get("co3_series") or [])
@@ -206454,15 +206597,16 @@ class UnifiedApp(tk.Tk):
             if actual_cycle_mol is None:
                 actual_cycle_mol = _safe_float(entry.get("co2_added_moles"))
 
-            planning_cycle_ph = (
-                _safe_float(ref_ph[idx]) if idx < len(ref_ph) else None
-            )
+            planning_cycle_ph = _safe_float(ref_cycle_ph[idx]) if idx < len(ref_cycle_ph) else None
             planning_cycle_co2_mol = (
                 _safe_float(ref_cycle_mol[idx]) if idx < len(ref_cycle_mol) else None
             )
-            planning_cycle_hco3 = _safe_float(ref_hco3[idx]) if idx < len(ref_hco3) else None
-            planning_cycle_co3 = _safe_float(ref_co3[idx]) if idx < len(ref_co3) else None
-
+            planning_cycle_hco3 = (
+                _safe_float(ref_cycle_hco3[idx]) if idx < len(ref_cycle_hco3) else None
+            )
+            planning_cycle_co3 = (
+                _safe_float(ref_cycle_co3[idx]) if idx < len(ref_cycle_co3) else None
+            )
             planning_co2_aligned_ph, ph_alignment_flag = self._analysis_interpolate_reference_series(
                 co2_total_g, ref_x, ref_ph
             )

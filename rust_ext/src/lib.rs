@@ -1373,6 +1373,9 @@ fn py_any_optional_finite_float(value: &Bound<'_, PyAny>) -> Option<f64> {
     }
 }
 
+/// Interpolate paired uptake (g)/channel values without extrapolation or gap filling.
+/// Returns a finite optional scalar and availability flag. Missing/nonfinite
+/// inputs fail closed; the input slices are not mutated and no errors are raised.
 fn interpolate_reference_series_impl(
     x_value: Option<f64>,
     x_series: &[f64],
@@ -1385,19 +1388,21 @@ fn interpolate_reference_series_impl(
         return (None, "out_of_range");
     }
     let mut pairs: Vec<(f64, Option<f64>)> = Vec::new();
-    for (x_raw, y_raw) in x_series.iter().zip(y_series.iter()) {
+    for (idx, x_raw) in x_series.iter().enumerate() {
+        let y_raw = y_series
+            .get(idx)
+            .copied()
+            .flatten()
+            .filter(|value| value.is_finite());
         if !x_raw.is_finite() {
             continue;
         }
-        pairs.push((*x_raw, *y_raw));
+        pairs.push((*x_raw, y_raw));
     }
     if pairs.is_empty() {
         return (None, "sparse_reference");
     }
     pairs.sort_by(|left, right| left.0.partial_cmp(&right.0).unwrap_or(Ordering::Equal));
-    if pairs.len() < 2 {
-        return (pairs[0].1, "sparse_reference");
-    }
     if current_x < pairs[0].0 || current_x > pairs[pairs.len() - 1].0 {
         return (None, "out_of_range");
     }
@@ -1414,6 +1419,17 @@ fn interpolate_reference_series_impl(
     if !found_right {
         right_idx = pairs.len() - 1;
     }
+    // Stored exact values need no adjacent channel; interior gaps stay missing.
+    if pairs[right_idx].0 == current_x {
+        return (
+            pairs[right_idx].1,
+            if pairs[right_idx].1.is_some() {
+                "ok"
+            } else {
+                "sparse_reference"
+            },
+        );
+    }
     let left_idx = right_idx.saturating_sub(1);
     let (x_left, y_left) = pairs[left_idx];
     let (x_right, y_right) = pairs[right_idx];
@@ -1428,17 +1444,7 @@ fn interpolate_reference_series_impl(
         }
     }
 
-    let nearest_idx = if (current_x - x_right).abs() < (current_x - x_left).abs() {
-        right_idx
-    } else {
-        left_idx
-    };
-    let nearest = pairs[nearest_idx].1;
-    if nearest.is_some() {
-        (nearest, "ok")
-    } else {
-        (None, "sparse_reference")
-    }
+    (None, "sparse_reference")
 }
 
 #[pyfunction]
@@ -1485,6 +1491,11 @@ fn analysis_interpolate_reference_series_core(
 ///
 /// The function mirrors the Python dashboard assembly path so backend switching
 /// does not change interpolation, fraction extraction, or summary table shape.
+/// Inputs are actual/reference cycle dictionaries, target pH, starting mass (g),
+/// moles and molecular weights (g/mol). Stored initial conditions extend only the
+/// interpolation domain. Missing channels remain optional, never measured zeros.
+/// Returns comparison/summary dictionaries without mutating inputs. Python object
+/// conversion errors propagate as PyErr; invalid scalar values stay unavailable.
 fn analysis_dashboard_core(
     py: Python<'_>,
     actual_cycle_series: &Bound<'_, PyList>,
@@ -1505,8 +1516,8 @@ fn analysis_dashboard_core(
         cumulative_co2_mol: Option<f64>,
         duration_x: Option<f64>,
         ph: Option<f64>,
-        hco3_fraction: f64,
-        co3_fraction: f64,
+        hco3_fraction: Option<f64>,
+        co3_fraction: Option<f64>,
     }
     #[derive(Clone, Copy)]
     struct ReferenceRow {
@@ -1516,20 +1527,22 @@ fn analysis_dashboard_core(
         equivalence_reached: bool,
     }
     let mut actual_rows: Vec<ActualRow> = Vec::new();
-    let mut actual_alignment_override: Vec<String> = Vec::new();
     let mut inferred_time_label = String::new();
     for (idx, item) in actual_cycle_series.iter().enumerate() {
         let Ok(entry) = item.cast_into::<PyDict>() else {
             continue;
         };
         let cycle_id = compare_cycle_row_index(&entry, idx + 1);
-        let cycle_co2_g = dict_optional_finite_by_keys(
-            &entry,
-            &["co2_cycle_g", "cycle_co2_g", "co2_mass_g"],
-        );
+        let cycle_co2_g =
+            dict_optional_finite_by_keys(&entry, &["co2_cycle_g", "cycle_co2_g", "co2_mass_g"]);
         let cumulative_co2_g = dict_optional_finite_by_keys(
             &entry,
-            &["cumulative_co2_g", "co2_g", "cumulative_co2_added_mass_g", "co2_mass_g"],
+            &[
+                "cumulative_co2_g",
+                "co2_g",
+                "cumulative_co2_added_mass_g",
+                "co2_mass_g",
+            ],
         );
         let cumulative_co2_mol = dict_optional_finite_by_keys(
             &entry,
@@ -1545,16 +1558,14 @@ fn analysis_dashboard_core(
             inferred_time_label = dict_string_value(&entry, "x_label");
         }
         let ph = dict_optional_finite_by_keys(&entry, &["ph", "actual_ph", "solution_ph"]);
-        let mut hco3_fraction = 0.0_f64;
-        let mut co3_fraction = 0.0_f64;
+        let mut hco3_fraction = None;
+        let mut co3_fraction = None;
         if let Some(fractions_any) = entry.get_item("fractions").ok().flatten() {
             if let Ok(fractions) = fractions_any.cast_into::<PyDict>() {
-                hco3_fraction = dict_optional_float_value(&fractions, "HCO3-")
-                    .unwrap_or(0.0)
-                    .max(0.0);
-                co3_fraction = dict_optional_float_value(&fractions, "CO3^2-")
-                    .unwrap_or(0.0)
-                    .max(0.0);
+                hco3_fraction = dict_optional_finite_by_keys(&fractions, &["HCO3-"])
+                    .map(|value| value.max(0.0));
+                co3_fraction = dict_optional_finite_by_keys(&fractions, &["CO3^2-"])
+                    .map(|value| value.max(0.0));
             }
         }
         actual_rows.push(ActualRow {
@@ -1567,10 +1578,10 @@ fn analysis_dashboard_core(
             hco3_fraction,
             co3_fraction,
         });
-        actual_alignment_override.push(dict_string_value(&entry, "alignment_quality_flag"));
     }
 
     let mut reference_rows: Vec<ReferenceRow> = Vec::new();
+    let mut reference_points: Vec<(f64, Option<f64>, Option<f64>, Option<f64>)> = Vec::new();
     let mut reference_x: Vec<f64> = Vec::new();
     let mut reference_ph: Vec<Option<f64>> = Vec::new();
     let mut reference_hco3: Vec<Option<f64>> = Vec::new();
@@ -1579,16 +1590,36 @@ fn analysis_dashboard_core(
         let Ok(entry) = item.cast_into::<PyDict>() else {
             continue;
         };
+        // A stored Cycle 0 snapshot belongs only to interpolation, not cycle
+        // matching, forecasts or completed-cycle counts. Never synthesize it.
+        if idx == 0 {
+            if let Some(initial_any) = entry.get_item("initial_conditions").ok().flatten() {
+                if let Ok(initial) = initial_any.cast_into::<PyDict>() {
+                    if let Some(x) = dict_optional_finite_by_keys(&initial, &["co2_g"]) {
+                        let ph = dict_optional_finite_by_keys(&initial, &["calculated_ph", "ph"]);
+                        let mut hco3 = None;
+                        let mut co3 = None;
+                        if let Some(fractions_any) = initial.get_item("fractions").ok().flatten() {
+                            if let Ok(fractions) = fractions_any.cast_into::<PyDict>() {
+                                hco3 = dict_optional_finite_by_keys(&fractions, &["HCO3-"]);
+                                co3 = dict_optional_finite_by_keys(&fractions, &["CO3^2-"]);
+                            }
+                        }
+                        reference_points.push((x, ph, hco3, co3));
+                    }
+                }
+            }
+        }
         let cycle_id = compare_cycle_row_index(&entry, idx + 1);
         let cumulative_co2_g = dict_optional_finite_by_keys(
             &entry,
-            &["cumulative_co2_g", "co2_g", "cumulative_co2_added_mass_g", "co2_mass_g"],
+            &[
+                "cumulative_co2_g",
+                "co2_g",
+                "cumulative_co2_added_mass_g",
+                "co2_mass_g",
+            ],
         );
-        if let Some(x_value) = cumulative_co2_g {
-            if x_value.is_finite() {
-                reference_x.push(x_value);
-            }
-        }
         let ph = dict_optional_finite_by_keys(&entry, &["ph", "reference_ph", "solution_ph"]);
         let mut hco3_fraction = None;
         let mut co3_fraction = None;
@@ -1598,9 +1629,9 @@ fn analysis_dashboard_core(
                 co3_fraction = dict_optional_float_value(&fractions, "CO3^2-");
             }
         }
-        reference_ph.push(ph);
-        reference_hco3.push(hco3_fraction);
-        reference_co3.push(co3_fraction);
+        if let Some(x) = cumulative_co2_g {
+            reference_points.push((x, ph, hco3_fraction, co3_fraction));
+        }
         let equivalence_reached = entry
             .get_item("equivalence_reached")
             .ok()
@@ -1615,6 +1646,15 @@ fn analysis_dashboard_core(
         });
     }
 
+    // Sort complete coordinate/channel tuples together so invalid coordinates
+    // cannot silently move another row's chemistry onto a different uptake.
+    reference_points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (x, ph, hco3, co3) in reference_points {
+        reference_x.push(x);
+        reference_ph.push(ph);
+        reference_hco3.push(hco3);
+        reference_co3.push(co3);
+    }
     let comparison_series = PyList::empty(py);
     for (idx, row) in actual_rows.iter().enumerate() {
         let ref_cycle = reference_rows.get(idx).copied();
@@ -1623,32 +1663,27 @@ fn analysis_dashboard_core(
             (Some(actual), Some(reference)) => Some(actual - reference),
             _ => None,
         };
-        let (reference_co2_aligned_ph, ph_alignment) = interpolate_reference_series_impl(
-            row.cumulative_co2_g,
-            &reference_x,
-            &reference_ph,
-        );
-        let (co2_aligned_hco3, hco3_alignment) = interpolate_reference_series_impl(
-            row.cumulative_co2_g,
-            &reference_x,
-            &reference_hco3,
-        );
-        let (co2_aligned_co3, co3_alignment) = interpolate_reference_series_impl(
-            row.cumulative_co2_g,
-            &reference_x,
-            &reference_co3,
-        );
+        let (reference_co2_aligned_ph, ph_alignment) =
+            interpolate_reference_series_impl(row.cumulative_co2_g, &reference_x, &reference_ph);
+        let (co2_aligned_hco3, hco3_alignment) =
+            interpolate_reference_series_impl(row.cumulative_co2_g, &reference_x, &reference_hco3);
+        let (co2_aligned_co3, co3_alignment) =
+            interpolate_reference_series_impl(row.cumulative_co2_g, &reference_x, &reference_co3);
         let delta_co2_ph = match (row.ph, reference_co2_aligned_ph) {
             (Some(actual), Some(reference)) => Some(actual - reference),
             _ => None,
         };
-        let actual_hco3_pct = row.hco3_fraction.max(0.0) * 100.0;
-        let actual_co3_pct = row.co3_fraction.max(0.0) * 100.0;
+        let actual_hco3_pct = row.hco3_fraction.map(|value| value * 100.0);
+        let actual_co3_pct = row.co3_fraction.map(|value| value * 100.0);
         let reference_hco3_pct = co2_aligned_hco3.map(|value| value * 100.0);
         let reference_co3_pct = co2_aligned_co3.map(|value| value * 100.0);
-        let delta_hco3_pct = reference_hco3_pct.map(|reference| actual_hco3_pct - reference);
-        let delta_co3_pct = reference_co3_pct.map(|reference| actual_co3_pct - reference);
-        let mut alignment_quality = if [ph_alignment, hco3_alignment, co3_alignment]
+        let delta_hco3_pct = actual_hco3_pct
+            .zip(reference_hco3_pct)
+            .map(|(actual, reference)| actual - reference);
+        let delta_co3_pct = actual_co3_pct
+            .zip(reference_co3_pct)
+            .map(|(actual, reference)| actual - reference);
+        let alignment_quality = if [ph_alignment, hco3_alignment, co3_alignment]
             .iter()
             .any(|flag| *flag == "out_of_range")
         {
@@ -1661,12 +1696,6 @@ fn analysis_dashboard_core(
         } else {
             "ok".to_string()
         };
-        if let Some(override_flag) = actual_alignment_override.get(idx) {
-            let trimmed = override_flag.trim();
-            if !trimmed.is_empty() {
-                alignment_quality = trimmed.to_string();
-            }
-        }
 
         let comparison_row = PyDict::new(py);
         comparison_row.set_item("cycle_id", row.cycle_id)?;
@@ -1718,6 +1747,19 @@ fn analysis_dashboard_core(
             comparison_row.set_item("delta_co3_pct", py.None())?;
         }
         comparison_row.set_item("alignment_quality_flag", alignment_quality)?;
+        let coverage = match (
+            row.cumulative_co2_g,
+            reference_x.first(),
+            reference_x.last(),
+        ) {
+            (Some(x), Some(first), Some(last)) if x >= *first && x <= *last => "in_range",
+            (Some(_), Some(_), Some(_)) => "out_of_range",
+            _ => "unavailable",
+        };
+        comparison_row.set_item("reference_coverage_flag", coverage)?;
+        comparison_row.set_item("ph_alignment_flag", ph_alignment)?;
+        comparison_row.set_item("hco3_alignment_flag", hco3_alignment)?;
+        comparison_row.set_item("co3_alignment_flag", co3_alignment)?;
         comparison_series.append(comparison_row)?;
     }
 
@@ -1743,7 +1785,9 @@ fn analysis_dashboard_core(
         None
     };
     let actual_yield_pct = match (total_uptake_g, theoretical_yield_g) {
-        (Some(total), Some(theoretical)) if theoretical > 1e-12 => Some((total / theoretical) * 100.0),
+        (Some(total), Some(theoretical)) if theoretical > 1e-12 => {
+            Some((total / theoretical) * 100.0)
+        }
         _ => None,
     };
     let reference_final_g = reference_rows.last().and_then(|row| row.cumulative_co2_g);
@@ -1899,9 +1943,10 @@ fn analysis_dashboard_core(
                             forecast_confidence = "medium".to_string();
                         }
                         let time_label_lower = inferred_time_label.trim().to_lowercase();
-                        let is_time_basis = ["elapsed", "time", "sec", "second", "min", "hour", "day"]
-                            .iter()
-                            .any(|token| time_label_lower.contains(token));
+                        let is_time_basis =
+                            ["elapsed", "time", "sec", "second", "min", "hour", "day"]
+                                .iter()
+                                .any(|token| time_label_lower.contains(token));
                         if is_time_basis {
                             let finite_durations: Vec<f64> = durations_x
                                 [durations_x.len().saturating_sub(lookback)..]
@@ -1909,8 +1954,8 @@ fn analysis_dashboard_core(
                                 .filter_map(|value| *value)
                                 .collect();
                             if !finite_durations.is_empty() {
-                                let avg_duration =
-                                    finite_durations.iter().sum::<f64>() / finite_durations.len() as f64;
+                                let avg_duration = finite_durations.iter().sum::<f64>()
+                                    / finite_durations.len() as f64;
                                 forecast_remaining_time_x = Some(remaining_cycles * avg_duration);
                                 forecast_time_basis = if inferred_time_label.trim().is_empty() {
                                     "elapsed_time".to_string()
@@ -1926,9 +1971,8 @@ fn analysis_dashboard_core(
     }
     let warning_rows = PyList::empty(py);
     if reference_rows.is_empty() && !actual_rows.is_empty() {
-        warning_rows.append(
-            "Reference simulation unavailable; verify per-cycle CO2 uptake fields.",
-        )?;
+        warning_rows
+            .append("Reference simulation unavailable; verify per-cycle CO2 uptake fields.")?;
     }
 
     let summary = PyDict::new(py);
@@ -6394,6 +6438,7 @@ fn ph_anchor_response_core(
 /// unit on success and propagating PyO3 registration errors to the importer.
 #[pymodule(gil_used = false)]
 fn gl260_rust_ext(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add("ANALYSIS_REFERENCE_SCHEMA_VERSION", 2)?;
     module.add_function(wrap_pyfunction!(ph_anchor_response_core, module)?)?;
     module.add_function(wrap_pyfunction!(rust_backend_manifest, module)?)?;
     module.add_function(wrap_pyfunction!(
@@ -6431,20 +6476,17 @@ fn gl260_rust_ext(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
         module
     )?)?;
     module.add_function(wrap_pyfunction!(cycle_timeline_normalize_core, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        compare_aligned_cycle_rows_core,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(
-        ledger_sort_filter_indices_core,
-        module
-    )?)?;
+    module.add_function(wrap_pyfunction!(compare_aligned_cycle_rows_core, module)?)?;
+    module.add_function(wrap_pyfunction!(ledger_sort_filter_indices_core, module)?)?;
     module.add_function(wrap_pyfunction!(ledger_prefill_metrics_core, module)?)?;
     module.add_function(wrap_pyfunction!(csv_pressure_derivatives_core, module)?)?;
     module.add_function(wrap_pyfunction!(csv_io::csv_table_core, module)?)?;
     module.add_function(wrap_pyfunction!(excel_io::read_excel_sheet_core, module)?)?;
     module.add_function(wrap_pyfunction!(csv_io::write_csv_workbook_core, module)?)?;
-    module.add_function(wrap_pyfunction!(csv_io::validate_csv_worksheet_core, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        csv_io::validate_csv_worksheet_core,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(
         csv_pressure_derivatives_array_core,
         module
@@ -6452,9 +6494,18 @@ fn gl260_rust_ext(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
     module.add_function(wrap_pyfunction!(plot_envelope_indices_core, module)?)?;
     module.add_function(wrap_pyfunction!(reaction_solution_charge_core, module)?)?;
     module.add_function(wrap_pyfunction!(reaction_dashboard_core, module)?)?;
-    module.add_function(wrap_pyfunction!(reaction_endpoint_calibration_core, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        reaction_endpoint_calibration_core,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(carbonate_endpoint_forecast_core, module)?)?;
-    module.add_function(wrap_pyfunction!(carbonate_pressure_drop_inventory_core, module)?)?;
-    module.add_function(wrap_pyfunction!(carbonate_charge_pressure_setpoint_core, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        carbonate_pressure_drop_inventory_core,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        carbonate_charge_pressure_setpoint_core,
+        module
+    )?)?;
     Ok(())
 }
