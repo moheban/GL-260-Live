@@ -17486,6 +17486,87 @@ def _normalize_advanced_plot_layer_payload(
     }
 
 
+def _normalize_advanced_plot_presentation(payload: Mapping[str, Any]) -> Dict[str, Any]:
+    """Return safe recipe typography and tick settings without changing data.
+
+    Inputs are a raw recipe mapping; output contains positive finite point sizes
+    and intervals (axis units, days for dates), or None for automatic behavior.
+    Invalid persisted values fall back to automatic; no state is mutated or
+    exceptions propagated. The draggable flag defaults to False for old recipes.
+    """
+    result = {"legend_draggable": bool(payload.get("legend_draggable", False))}
+    keys = (
+        "title_fontsize",
+        "suptitle_fontsize",
+        "x_tick_fontsize",
+        "y_tick_fontsize",
+        "x_label_fontsize",
+        "y_label_fontsize",
+        "legend_fontsize",
+        "x_major_interval",
+        "x_minor_interval",
+        "left_y_major_interval",
+        "left_y_minor_interval",
+        "right_y_major_interval",
+        "right_y_minor_interval",
+    )
+    for key in keys:
+        try:
+            value = float(payload.get(key))
+        except (TypeError, ValueError, OverflowError):
+            value = None
+        result[key] = (
+            value if value is not None and math.isfinite(value) and value > 0 else None
+        )
+    return result
+
+def _apply_advanced_plot_presentation(fig: Figure, spec: Mapping[str, Any]) -> None:
+    """Apply recipe text sizes, tick locators and legend interaction to a figure.
+
+    Inputs are a rendered Figure and normalized recipe mapping. Returns None;
+    mutates visible subplot artists, including twin axes and colorbars. Blank
+    settings retain native defaults. Tick intervals use axis units (date days).
+    Matplotlib errors propagate to the caller rather than hiding invalid styles.
+    """
+    from matplotlib.ticker import MultipleLocator
+
+    style = _normalize_advanced_plot_presentation(spec)
+    for axis in fig.axes:
+        if not axis.get_visible():
+            continue
+        if style["title_fontsize"] is not None:
+            axis.title.set_fontsize(style["title_fontsize"])
+        for dimension in ("x", "y"):
+            mpl_axis = getattr(axis, f"{dimension}axis")
+            size = style[f"{dimension}_label_fontsize"]
+            if size is not None:
+                mpl_axis.label.set_fontsize(size)
+            size = style[f"{dimension}_tick_fontsize"]
+            if size is not None:
+                axis.tick_params(axis=dimension, which="both", labelsize=size)
+                mpl_axis.offsetText.set_fontsize(size)
+            # Twin axes own independent Y locators; X remains shared. A fresh
+            # locator per axis avoids Matplotlib rebinding locator ownership.
+            prefix = (
+                "x"
+                if dimension == "x"
+                else (
+                    "right_y" if mpl_axis.get_label_position() == "right" else "left_y"
+                )
+            )
+            for level in ("major", "minor"):
+                interval = style[f"{prefix}_{level}_interval"]
+                if interval is not None:
+                    getattr(mpl_axis, f"set_{level}_locator")(MultipleLocator(interval))
+        legend = axis.get_legend()
+        if legend is not None:
+            if style["legend_fontsize"] is not None:
+                for text in legend.get_texts():
+                    text.set_fontsize(style["legend_fontsize"])
+            legend.set_draggable(style["legend_draggable"])
+    if fig._suptitle is not None and style["suptitle_fontsize"] is not None:
+        fig._suptitle.set_fontsize(style["suptitle_fontsize"])
+
 def _normalize_advanced_plot_recipe_spec_payload(
     payload: Optional[Mapping[str, Any]]
 ) -> Dict[str, Any]:
@@ -17733,6 +17814,7 @@ def _normalize_advanced_plot_recipe_spec_payload(
         if y_col and y_col not in resolved_y_cols:
             resolved_y_cols.append(y_col)
     return {
+        **_normalize_advanced_plot_presentation(data),
         "schema_version": "v2",
         "source_id": source_id,
         "layers": layers,
@@ -19265,7 +19347,9 @@ def _render_advanced_plot_figure_from_dataframe(
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
+    _apply_advanced_plot_presentation(fig, normalized)
     try:
+        # Native suptitle participates in tight_layout above all axes titles.
         fig.tight_layout()
     except Exception:
         # Best-effort guard; ignore failures to avoid interrupting the workflow.
@@ -134768,6 +134852,15 @@ class UnifiedApp(tk.Tk):
         fig_h_var = tk.StringVar(
             value=str(float(normalized_seed.get("fig_height", 8.5) or 8.5))
         )
+        presentation_vars = {
+            key: tk.StringVar(value="" if value is None else str(value))
+            for key, value in _normalize_advanced_plot_presentation(normalized_seed).items()
+            if key != "legend_draggable"
+        }
+        legend_draggable_var = tk.BooleanVar(
+            value=bool(normalized_seed.get("legend_draggable", False))
+        )
+
         recipe_var = tk.StringVar(value=selected_recipe_id)
         search_var = tk.StringVar(value="")
         status_var = tk.StringVar(
@@ -135192,7 +135285,11 @@ class UnifiedApp(tk.Tk):
             status_var.set("Metric assignment updated.")
 
         def _collect_spec() -> Dict[str, Any]:
-            """Collect one normalized v2 advanced-plot spec from studio controls."""
+            """Return a normalized recipe from the current controls (no arguments).
+
+            Commits pending layer edits. Raises ValueError for nonpositive or
+            nonfinite presentation entries so user input is never silently lost.
+            """
             _commit_inspector_layer()
             source_id = str(source_var.get() or "sheet_active").strip() or "sheet_active"
             payload = {
@@ -135211,10 +135308,29 @@ class UnifiedApp(tk.Tk):
                 "fig_width": _parse_float(fig_w_var.get(), 11.0, min_value=4.0, max_value=32.0),
                 "fig_height": _parse_float(fig_h_var.get(), 8.5, min_value=3.0, max_value=24.0),
             }
+            for key, var in presentation_vars.items():
+                raw = var.get().strip()
+                if raw:
+                    try:
+                        value = float(raw)
+                    except ValueError:
+                        raise ValueError(
+                            f"{key}: enter a positive number or leave blank."
+                        ) from None
+                    if not math.isfinite(value) or value <= 0:
+                        raise ValueError(
+                            f"{key}: enter a positive finite number or leave blank."
+                        )
+                payload[key] = raw
+            payload["legend_draggable"] = bool(legend_draggable_var.get())
             return _normalize_advanced_plot_recipe_spec_payload(payload)
 
         def _apply_spec(spec_payload: Mapping[str, Any]) -> None:
-            """Apply one seed or recipe spec payload into studio controls."""
+            """Load a recipe mapping into all studio controls; return None.
+
+            Normalizes invalid saved values, replaces the layer stack and metric
+            selections, and updates UI status. Does not write settings or files.
+            """
             nonlocal active_layer_index
             normalized = _normalize_advanced_plot_recipe_spec_payload(spec_payload)
             source_id = str(normalized.get("source_id") or "").strip()
@@ -135230,6 +135346,10 @@ class UnifiedApp(tk.Tk):
             ncols_var.set(str(int(normalized.get("ncols", 2) or 2)))
             fig_w_var.set(str(float(normalized.get("fig_width", 11.0) or 11.0)))
             fig_h_var.set(str(float(normalized.get("fig_height", 8.5) or 8.5)))
+            for key, var in presentation_vars.items():
+                value = normalized.get(key)
+                var.set("" if value is None else str(value))
+            legend_draggable_var.set(bool(normalized.get("legend_draggable", False)))
             layer_state.clear()
             for row in list(normalized.get("layers") or []):
                 if not isinstance(row, Mapping):
@@ -135683,8 +135803,13 @@ class UnifiedApp(tk.Tk):
         right_panel.grid_columnconfigure(1, weight=1)
         ttk.Label(right_panel, text="Inspector").grid(row=0, column=0, sticky="w")
 
-        global_frame = ttk.LabelFrame(right_panel, text="Global")
-        global_frame.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(4, 8))
+        # Tabs keep every control reachable without increasing dialog height.
+        inspector_tabs = ttk.Notebook(right_panel)
+        inspector_tabs.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(4, 8))
+        right_panel.grid_rowconfigure(1, weight=1)
+        global_frame = ttk.Frame(inspector_tabs)
+        inspector_tabs.add(global_frame, text="Global")
+
         global_frame.grid_columnconfigure(1, weight=1)
         ttk.Label(global_frame, text="Title").grid(row=0, column=0, sticky="w", padx=6, pady=2)
         _ui_entry(global_frame, textvariable=title_var).grid(
@@ -135741,11 +135866,49 @@ class UnifiedApp(tk.Tk):
             row=5, column=3, sticky="w", padx=6, pady=2
         )
 
-        layer_frame = ttk.LabelFrame(right_panel, text="Layer")
-        layer_frame.grid(row=2, column=0, columnspan=2, sticky="nsew")
+        presentation_frame = ttk.Frame(inspector_tabs)
+        inspector_tabs.add(presentation_frame, text="Text & Ticks")
+        presentation_frame.grid_columnconfigure(1, weight=1)
+        ttk.Label(presentation_frame, text="Sizes in points; blank = automatic").grid(
+            row=0, column=0, columnspan=2, sticky="w", padx=6, pady=4
+        )
+        presentation_labels = (
+            "Title text size",
+            "Suptitle text size",
+            "X tick label size",
+            "Y tick label size",
+            "X axis label size",
+            "Y axis label size",
+            "Legend text size",
+            "X major interval",
+            "X minor interval",
+            "Left Y major interval",
+            "Left Y minor interval",
+            "Right Y major interval",
+            "Right Y minor interval",
+        )
+        for row, (var, label) in enumerate(
+            zip(presentation_vars.values(), presentation_labels, strict=True), start=1
+        ):
+            ttk.Label(presentation_frame, text=label).grid(
+                row=row, column=0, sticky="w", padx=6, pady=2
+            )
+            _ui_entry(presentation_frame, textvariable=var, width=10).grid(
+                row=row, column=1, sticky="w", padx=6, pady=2
+            )
+        _ui_checkbutton(
+            presentation_frame, text="Draggable legend", variable=legend_draggable_var
+        ).grid(row=14, column=0, columnspan=2, sticky="w", padx=6, pady=4)
+        ttk.Label(
+            presentation_frame,
+            text="Intervals: axis units; dates: days; categories: positions.",
+        ).grid(row=15, column=0, columnspan=2, sticky="w", padx=6, pady=4)
+
+        layer_frame = ttk.Frame(inspector_tabs)
+        inspector_tabs.add(layer_frame, text="Layer")
+
         layer_frame.grid_columnconfigure(1, weight=1)
         layer_frame.grid_columnconfigure(3, weight=1)
-        right_panel.grid_rowconfigure(2, weight=1)
         ttk.Label(layer_frame, text="Family").grid(row=0, column=0, sticky="w", padx=6, pady=2)
         ttk.Combobox(
             layer_frame,

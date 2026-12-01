@@ -16,6 +16,7 @@
             "payload": null,
             "results": null
           },
+          "sol_analysis_last_result_v2": null,
           "sol_analysis_ph_model_key": "debye_huckel_full",
           "sol_analysis_spec_model_key": "debye_huckel_full",
           "sol_analysis_tile_dashboard_enabled": true,
@@ -119,7 +120,7 @@
             "pk_width": 1
           },
           "trace_marker_sets": {},
-          "updated_at": "2026-12-01T09:13:36",
+          "updated_at": "2026-12-01T12:06:44",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31630 Lithium acetate (2-\u00b9\u00b3C, 99%) CLM-9865-0/Lithium Acetate Titration Data.xlsx",
@@ -258,104 +259,6 @@
             },
             "mirror_detached_labelpad": false
           },
-          "fig_combined_triple_axis": {
-            "display": {
-              "axis_labelpads": {
-                "derivative": 16.0,
-                "primary": 8.0,
-                "right": 16.0,
-                "temperature": 12.0,
-                "third": 12.0
-              },
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": 12.0,
-              "detached_spine_offset": 1.0738336946738871,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.11,
-                "left": 0.125,
-                "right": 0.9,
-                "top": 0.88
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "export": {
-              "axis_labelpads": {
-                "derivative": 16.0,
-                "primary": 8.0,
-                "right": 16.0,
-                "temperature": 12.0,
-                "third": 12.0
-              },
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": 12.0,
-              "detached_spine_offset": 1.0738336946738871,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.184,
-                "left": 0.125,
-                "right": 0.9,
-                "top": 0.88
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "mirror_detached_labelpad": false
-          },
-          "fig_cycle_analysis": {
-            "display": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.079,
-                "left": 0.076,
-                "right": 0.97,
-                "top": 0.914
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "export": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.184,
-                "left": 0.076,
-                "right": 0.97,
-                "top": 0.914
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "mirror_detached_labelpad": false
-          },
           "fig_cycle_timeline": {
             "display": {
               "axis_labelpads": {},
@@ -398,98 +301,13 @@
               "xlabel_pad_pts": null
             },
             "mirror_detached_labelpad": false
-          },
-          "fig_pressure_derivative": {
-            "display": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.143,
-                "left": 0.071,
-                "right": 0.924,
-                "top": 0.91
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "export": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.184,
-                "left": 0.071,
-                "right": 0.924,
-                "top": 0.91
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "mirror_detached_labelpad": false
-          },
-          "fig_pressure_temp": {
-            "display": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.143,
-                "left": 0.071,
-                "right": 0.924,
-                "top": 0.91
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "export": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.184,
-                "left": 0.071,
-                "right": 0.924,
-                "top": 0.91
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "mirror_detached_labelpad": false
           }
         },
         "multi_sheet_enabled": false,
         "per_sheet_mapping": {},
         "plot_elements": {
-          "advanced_plot_preview": []
+          "advanced_plot_preview": [],
+          "fig_cycle_timeline": []
         },
         "plot_settings": {
           "auto_deriv_ticks": true,
@@ -1330,6 +1148,7 @@
         "payload": null,
         "results": null
       },
+      "sol_analysis_last_result_v2": null,
       "sol_analysis_ph_model_key": "debye_huckel_full",
       "sol_analysis_spec_model_key": "debye_huckel_full",
       "sol_analysis_tile_dashboard_enabled": true,
@@ -1433,7 +1252,7 @@
         "pk_width": 1
       },
       "trace_marker_sets": {},
-      "updated_at": "2026-12-01T09:13:36",
+      "updated_at": "2026-12-01T12:06:44",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31630 Lithium acetate (2-\u00b9\u00b3C, 99%) CLM-9865-0/Lithium Acetate Titration Data.xlsx",
@@ -1572,104 +1391,6 @@
         },
         "mirror_detached_labelpad": false
       },
-      "fig_combined_triple_axis": {
-        "display": {
-          "axis_labelpads": {
-            "derivative": 16.0,
-            "primary": 8.0,
-            "right": 16.0,
-            "temperature": 12.0,
-            "third": 12.0
-          },
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": 12.0,
-          "detached_spine_offset": 1.0738336946738871,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.11,
-            "left": 0.125,
-            "right": 0.9,
-            "top": 0.88
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "export": {
-          "axis_labelpads": {
-            "derivative": 16.0,
-            "primary": 8.0,
-            "right": 16.0,
-            "temperature": 12.0,
-            "third": 12.0
-          },
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": 12.0,
-          "detached_spine_offset": 1.0738336946738871,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.184,
-            "left": 0.125,
-            "right": 0.9,
-            "top": 0.88
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "mirror_detached_labelpad": false
-      },
-      "fig_cycle_analysis": {
-        "display": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.079,
-            "left": 0.076,
-            "right": 0.97,
-            "top": 0.914
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "export": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.184,
-            "left": 0.076,
-            "right": 0.97,
-            "top": 0.914
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "mirror_detached_labelpad": false
-      },
       "fig_cycle_timeline": {
         "display": {
           "axis_labelpads": {},
@@ -1712,98 +1433,13 @@
           "xlabel_pad_pts": null
         },
         "mirror_detached_labelpad": false
-      },
-      "fig_pressure_derivative": {
-        "display": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.143,
-            "left": 0.071,
-            "right": 0.924,
-            "top": 0.91
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "export": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.184,
-            "left": 0.071,
-            "right": 0.924,
-            "top": 0.91
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "mirror_detached_labelpad": false
-      },
-      "fig_pressure_temp": {
-        "display": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.143,
-            "left": 0.071,
-            "right": 0.924,
-            "top": 0.91
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "export": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.184,
-            "left": 0.071,
-            "right": 0.924,
-            "top": 0.91
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "mirror_detached_labelpad": false
       }
     },
     "multi_sheet_enabled": false,
     "per_sheet_mapping": {},
     "plot_elements": {
-      "advanced_plot_preview": []
+      "advanced_plot_preview": [],
+      "fig_cycle_timeline": []
     },
     "plot_settings": {
       "auto_deriv_ticks": true,
@@ -2628,5 +2264,5 @@
     "selected_sheets": []
   },
   "profile_version": 1,
-  "updated_at": "2026-12-01 09:13:36"
+  "updated_at": "2026-12-01 12:06:44"
 }
