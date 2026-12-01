@@ -18061,13 +18061,15 @@ def _advanced_plot_series_numeric(
 def _advanced_plot_series_x(
     dataframe: pd.DataFrame, column_name: Optional[str]
 ) -> Optional[pd.Series]:
-    """Return one X-axis series with datetime fallback coercion.
+    """Return numeric, datetime, or categorical X values without epoch coercion.
 
     Purpose:
         Resolve an X-axis series suitable for line/scatter/time-like plotting.
     Why:
         Advanced plotting should support datetime/text/numeric columns with one
-        shared coercion strategy.
+        shared coercion strategy. Typed dates remain dates; complete numeric
+        columns (including numeric text) take precedence over date parsing.
+        Mixed or categorical columns retain their original labels.
     Inputs:
         dataframe: Source dataframe used for plotting.
         column_name: Optional X-axis column token from the plot spec.
@@ -18081,20 +18083,24 @@ def _advanced_plot_series_x(
     raw = _advanced_plot_series_raw(dataframe, column_name)
     if raw is None:
         return None
-    try:
-        dt = pd.to_datetime(raw, errors="coerce")
-        if bool(dt.notna().sum()):
-            return dt
-    except Exception:
-        # Best-effort guard; fall through to numeric/raw path.
-        pass
+    # Preserve typed dates before numeric coercion can expose epoch integers.
+    if pd.api.types.is_datetime64_any_dtype(raw.dtype):
+        return raw
     try:
         numeric = pd.to_numeric(raw, errors="coerce")
-        if bool(numeric.notna().sum()):
+        if bool(raw.notna().any()) and bool(numeric[raw.notna()].notna().all()):
             return numeric
-    except Exception:
-        # Best-effort guard; fall through to raw path.
+    except (TypeError, ValueError):
         pass
+    # Numeric scalars must never reach to_datetime, which interprets them as ns.
+    # Require a consistent column so mixed categories retain their original labels.
+    if not pd.api.types.is_numeric_dtype(raw.dtype):
+        try:
+            dt = pd.to_datetime(raw, errors="coerce")
+            if bool(raw.notna().any()) and bool(dt[raw.notna()].notna().all()):
+                return dt
+        except (TypeError, ValueError, OverflowError):
+            pass
     return raw
 
 
@@ -103834,6 +103840,82 @@ def _layout_health_finalize_fixed_timeline_legend(
     }
 
 
+def _layout_health_advanced_plot(
+    fig: Figure, policy: Mapping[str, Any]
+) -> Dict[str, Any]:
+    """Fit advanced subplots to measured decorations for the shared layout wizard.
+
+    Purpose/Why:
+        Native labels, facets, colorbars, and inside legends must use Matplotlib's
+        subplot geometry instead of the core plot solver's detached lower band.
+    Inputs:
+        fig: Advanced figure at its current display/export size.
+        policy: Layout-health thresholds; minimum gap is in points.
+    Outputs:
+        Dictionary with applied status, pass count, detected and remaining issues.
+    Side Effects:
+        Adjusts subplot margins and spacing without moving legend anchors or
+        altering data; obtains a renderer if the figure has no rendering canvas.
+    Exceptions:
+        Layout failures are reported as issues and preserve the previous geometry.
+    """
+    before = tuple(
+        getattr(fig.subplotpars, key)
+        for key in ("left", "right", "bottom", "top", "wspace", "hspace")
+    )
+    result: Dict[str, Any] = {
+        "applied": False,
+        "passes": 1,
+        "issues": [],
+        "detected_issues": [],
+    }
+    try:
+        if not hasattr(fig.canvas, "get_renderer"):
+            FigureCanvasAgg(fig)
+        gap = max(0.0, float(policy.get("layout_health_min_gap_pts", 8.0)))
+        # tight_layout measures native subplot decorations, including axis legends
+        # and colorbars, and recomputes spacing at the current canvas dimensions.
+        font_size = max(float(plt.rcParams["font.size"]), 1.0)
+        fig.tight_layout(pad=gap / font_size)
+        after = tuple(
+            getattr(fig.subplotpars, key)
+            for key in ("left", "right", "bottom", "top", "wspace", "hspace")
+        )
+        result["applied"] = any(
+            abs(a - b) > 1e-5 for a, b in zip(before, after, strict=True)
+        )
+        if result["applied"]:
+            result["detected_issues"] = ["advanced_subplot_spacing"]
+        # Report unresolved clipping instead of claiming a successful fit on
+        # canvases too small to accommodate all labels or facet decorations.
+        renderer = fig.canvas.get_renderer()
+        bounds = [
+            axis.get_tightbbox(renderer) for axis in fig.axes if axis.get_visible()
+        ]
+        bounds = [bbox for bbox in bounds if bbox is not None]
+        if bounds:
+            content = Bbox.union(bounds).transformed(fig.transFigure.inverted())
+            if content.x0 < 0 or content.y0 < 0 or content.x1 > 1 or content.y1 > 1:
+                result["issues"].append("advanced_decorations_off_canvas")
+            bottom_pts = content.y0 * float(fig.get_figheight()) * 72.0
+            maximum = float(policy.get("layout_health_max_bottom_whitespace_pts", 28.0))
+            if bottom_pts > maximum + 0.25:
+                result["issues"].append("advanced_excess_bottom_whitespace")
+    except Exception as exc:
+        fig.subplots_adjust(
+            **dict(
+                zip(
+                    ("left", "right", "bottom", "top", "wspace", "hspace"),
+                    before,
+                    strict=True,
+                )
+            )
+        )
+        result["applied"] = False
+        result["issues"] = [f"advanced_layout_failed_{type(exc).__name__}"]
+    return result
+
+
 def layout_health_autofix(
     fig: Figure,
     plot_id: Optional[str],
@@ -103866,6 +103948,8 @@ def layout_health_autofix(
         timeline figures also reclaim measured horizontal whitespace locally.
         Axis-local timeline legends retain their configured location and drag
         state; only x-labels and ticks determine their lower whitespace band.
+        Advanced figures use native subplot measurement at the current size
+        without reserving the core plot solver's detached legend band.
     Exceptions:
         Uses best-effort guards around renderer and artist operations.
     """
@@ -103885,6 +103969,11 @@ def layout_health_autofix(
     if fig is None or not result["enabled"]:
         return result
     autofix_started = time.perf_counter()
+    if plot_id_norm.startswith("advanced_plot_"):
+        # Advanced plots share wizard policy but own their native subplot geometry.
+        result.update(_layout_health_advanced_plot(fig, normalized_policy))
+        result["elapsed_ms"] = (time.perf_counter() - autofix_started) * 1000.0
+        return result
 
     try:
         canvas = fig.canvas
@@ -106479,9 +106568,14 @@ class PlotLayoutManager:
         Exceptions:
             Uses best-effort guards around draw/bbox operations. Timeline native
             axis labels retain their automatic positioning, and inside legends
-            do not reserve a figure-level lower band.
+            do not reserve a figure-level lower band. Advanced figures delegate
+            to native subplot measurement and preserve their legend anchors.
         """
         if not self._axes:
+            return
+        if str(getattr(self.fig, "_gl260_plot_id", "")).startswith("advanced_plot_"):
+            # Keep axis-local legends in place; core plots use a detached band.
+            _layout_health_advanced_plot(self.fig, settings)
             return
         # Conservative margins: prioritize visibility over tightness.
 

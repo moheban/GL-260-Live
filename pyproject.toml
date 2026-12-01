@@ -9,7 +9,7 @@ description = "GL-260 Data Analysis and Plotter"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 dependencies = [
-  "matplotlib",
+  "matplotlib>=3.10.9",
   "numpy",
   "openpyxl",
   "pandas",

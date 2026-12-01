@@ -2063,3 +2063,12 @@ resolution changes preserve the preview layout and page dimensions.
 Startup and profile restoration silently respect disabled automatic axis
 ranges. Explicit Refresh Axis Ranges actions still explain when all axes are
 locked; the saved preferences and range values are unchanged by startup.
+
+
+### Advanced plot layout and X-axis types
+
+Advanced plot tabs use **Layout Wizard** to fit native subplot labels, legends, facets, and colorbars to the current canvas. Layout checks reclaim excess margins without moving axis-local legend anchors. Display resizing and export profile application use the same advanced subplot fitting path. If the canvas is too small, the wizard reports unresolved clipping.
+
+Numeric X columns, including numbers stored as text, use numeric ticks (for example, titrant volume in mL). Datetime columns and consistently parseable date strings use date ticks. Other text and mixed categories retain their original labels; numeric X values are never interpreted as nanoseconds since 1970.
+
+Matplotlib 3.10.9 or newer is required to avoid the upstream Agg text-coordinate binding warning that can report integer pixel positions as floats. This fix does not round or truncate scientific X values. Restart the application after updating Matplotlib so its compiled renderer is reloaded.
