@@ -18151,7 +18151,8 @@ def _advanced_plot_series_x(
         Advanced plotting should support datetime/text/numeric columns with one
         shared coercion strategy. Typed dates remain dates; complete numeric
         columns (including numeric text) take precedence over date parsing.
-        Mixed or categorical columns retain their original labels.
+        Mixed date formats are parsed explicitly per value. Columns containing
+        non-date categories retain their original labels.
     Inputs:
         dataframe: Source dataframe used for plotting.
         column_name: Optional X-axis column token from the plot spec.
@@ -18178,13 +18179,14 @@ def _advanced_plot_series_x(
     # Require a consistent column so mixed categories retain their original labels.
     if not pd.api.types.is_numeric_dtype(raw.dtype):
         try:
-            dt = pd.to_datetime(raw, errors="coerce")
+            # Explicit mixed parsing avoids format-guess warnings for categories
+            # and supports date strings without relying on the first row's format.
+            dt = pd.to_datetime(raw, format="mixed", errors="coerce")
             if bool(raw.notna().any()) and bool(dt[raw.notna()].notna().all()):
                 return dt
         except (TypeError, ValueError, OverflowError):
             pass
     return raw
-
 
 def _advanced_plot_family_required_fields(
     family: str, spec: Mapping[str, Any]
@@ -134392,7 +134394,8 @@ class UnifiedApp(tk.Tk):
         Side Effects:
             None.
         Exceptions:
-            Invalid frames are skipped safely.
+            Invalid frames are skipped safely. Non-date strings coerce to NaT
+            through explicit per-value parsing without format-inference warnings.
         """
         frames_map = (
             dict(source_frames)
@@ -134454,7 +134457,11 @@ class UnifiedApp(tk.Tk):
                 if bool(numeric_series.notna().sum()):
                     data_kind = "numeric"
                 else:
-                    datetime_series = pd.to_datetime(series, errors="coerce")
+                    # Catalog probes include arbitrary text such as comments. Specify
+                    # per-value parsing rather than guessing a format from row one.
+                    datetime_series = pd.to_datetime(
+                        series, format="mixed", errors="coerce"
+                    )
                     if bool(datetime_series.notna().sum()):
                         data_kind = "datetime"
                 label = label_overrides.get(
@@ -134463,7 +134470,9 @@ class UnifiedApp(tk.Tk):
                 )
                 catalog_rows.append(
                     {
-                        "metric_id": _advanced_plot_metric_id_from_column(column_key, source_id),
+                        "metric_id": _advanced_plot_metric_id_from_column(
+                            column_key, source_id
+                        ),
                         "label": label,
                         "source_id": source_id,
                         "column_key": column_key,

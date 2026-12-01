@@ -2080,3 +2080,5 @@ The inspector has Global, Text & Ticks, and Layer tabs. Text & Ticks controls ti
 Set major and minor tick intervals independently for X, left Y, and right Y. Intervals use the plotted axis units: date axes use days and category axes use category positions. Blank intervals retain automatic spacing; entered sizes and intervals must be positive finite numbers. The Draggable legend checkbox enables moving the legend with the mouse in the plot.
 
 These settings are stored with recipes and used by preview, rendered plots, refresh, and exports. The suptitle appears above the plot title; layout fitting reserves space for both.
+
+Advanced plot metric discovery and X-axis date conversion use explicit per-value date parsing, avoiding pandas format-inference warnings when probing comments or category text. Numeric X values retain priority; X columns containing non-date categories retain their labels. Date strings may use mixed formats; ambiguous dates follow pandas month-first defaults.
