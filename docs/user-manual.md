@@ -2090,3 +2090,10 @@ Advanced plot metric discovery and X-axis date conversion use explicit per-value
 ### Profile placeholders in rendered text
 
 Use `{Batch}` and `{Project}` in any plotted text field to insert the active profile Batch # and Project #. This applies globally to plot families, titles, suptitles, axis labels, tick labels, legends, annotations, and table text, including previews and PNG/PDF/SVG exports. Substitution happens before text is measured for layout. Saved field and recipe templates keep their placeholders for reuse with other profiles; refresh or rerender after switching profiles. Unknown placeholders remain literal. An unset batch retains the existing `Batch 1` fallback; an unset project produces empty text.
+
+
+### Inspecting profile inputs and using text commands
+
+Click a profile name in **Process Profiles** to open its saved active-batch input summary. Values are read-only; inspecting a profile does not load it or change the current workspace. Missing fields in older profiles display ?Not recorded.? Close the popup to return to the profile actions.
+
+The popup lists the corresponding case-sensitive text commands: `{Project}`, `{Batch}`, `{Item}`, `{Suptitle}`, `{Gas}`, `{VesselVolume}`, `{VdwA}`, `{VdwB}`, `{GasMolarMass}`, `{StartingMaterial}`, `{StartingMolarMass}`, `{StartingMass}`, and `{StoichRatio}`. Use these wherever existing `{Batch}` and `{Project}` text commands are supported, including plot titles, labels, annotations, and exported figure text. Values come from the applied active workspace; load the desired profile/batch first. Units appear beside the fields in the popup. Unset inputs expand to empty text, except `{Batch}`, which retains the `Batch 1` default. Unknown commands and braces within inserted values remain literal. Gas preset and van der Waals constants are retained in newly saved profile snapshots; older snapshots cannot recover values they never stored.

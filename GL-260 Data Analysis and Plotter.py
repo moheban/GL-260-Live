@@ -3,6 +3,7 @@
 # Date: 2026-08-27
 
 import os
+import re
 import sys
 import sysconfig
 import time
@@ -1730,24 +1731,88 @@ def _current_batch_title_name() -> str:
     return str(identifiers.get("batch_number") or "Batch 1")
 
 
-def _resolve_batch_title(text: Any) -> str:
-    """Expand literal profile identifiers in rendered text, preserving templates.
+# Shared field definitions keep profile inspection and global text commands aligned.
+PROFILE_INPUT_FIELDS = (
+    ("Project", "Project #", "identifiers", "project_number"),
+    ("Batch", "Batch #", "identifiers", "batch_number"),
+    ("Item", "Item #", "identifiers", "item_number"),
+    ("Suptitle", "Suptitle", "plot", "suptitle_text"),
+    ("Gas", "Gas preset", "plot", "vdw_gas"),
+    ("VesselVolume", "Vessel volume (L)", "plot", "vessel_volume"),
+    ("VdwA", "Van der Waals a", "plot", "vdw_a"),
+    ("VdwB", "Van der Waals b", "plot", "vdw_b"),
+    ("GasMolarMass", "Gas molar mass (g/mol)", "basis", "gas_molar_mass"),
+    (
+        "StartingMaterial",
+        "Starting material preset",
+        "basis",
+        "starting_material_preset",
+    ),
+    (
+        "StartingMolarMass",
+        "Starting material molar mass (g/mol)",
+        "basis",
+        "starting_material_mw_g_mol",
+    ),
+    ("StartingMass", "Starting mass (g)", "basis", "starting_mass_g"),
+    (
+        "StoichRatio",
+        "Stoichiometry (mol gas/mol starting material)",
+        "basis",
+        "stoich_mol_gas_per_mol_starting",
+    ),
+)
+PROFILE_INPUT_TOKEN_PATTERN = re.compile(
+    r"\{(" + "|".join(field[0] for field in PROFILE_INPUT_FIELDS) + r")\}"
+)
 
-    Accepts any text-like value and returns a string with {Batch} and {Project}
-    replaced from active runtime profile identifiers. Batch retains its existing
-    Batch 1 fallback; an unset project becomes empty. Other braces stay literal.
-    No formatting evaluation, I/O, mutation, or exceptions occur for valid settings.
+
+def _profile_input_values(payload: Any) -> dict[str, str]:
+    """Read display/token values from a saved workspace without changing state.
+
+    Accepts a profile payload mapping and returns token-name/string pairs. Missing
+    fields remain empty so legacy profiles never borrow another profile's inputs.
+    No I/O or side effects; malformed section values are treated as empty mappings.
     """
-    identifiers = globals().get("settings", {}).get("profile_identifiers") or {}
-    replacements = {
-        "{Batch}": _current_batch_title_name(),
-        "{Project}": str(identifiers.get("project_number") or ""),
+    sections = {
+        "identifiers": payload.get("profile_identifiers"),
+        "plot": payload.get("plot_settings"),
+        "basis": payload.get("reaction_basis"),
     }
-    # One pass keeps braces inside identifier values literal rather than treating
-    # profile metadata as another template to expand.
-    return re.sub(
-        r"\{(?:Batch|Project)\}", lambda match: replacements[match[0]], str(text or "")
+    values = {}
+    for token, _label, section, key in PROFILE_INPUT_FIELDS:
+        source = sections[section]
+        value = source.get(key) if isinstance(source, dict) else None
+        values[token] = "" if value is None else str(value)
+    return values
+
+
+def _resolve_batch_title(text: Any) -> str:
+    """Expand shared profile input commands in rendered text in one literal pass.
+
+    Accepts text-like input and returns a string using applied runtime settings.
+    Batch retains its Batch 1 fallback; unset fields are empty and unknown braces
+    stay literal. No I/O or state changes; inserted values are never re-expanded.
+    """
+    runtime = globals().get("settings", {})
+    values = _profile_input_values(
+        {
+            "profile_identifiers": runtime.get("profile_identifiers"),
+            "plot_settings": runtime,
+            "reaction_basis": dict(
+                runtime,
+                gas_molar_mass=runtime.get("vdw_gas_molar_mass"),
+                starting_mass_g=runtime.get(
+                    "starting_material_mass_g", runtime.get("starting_mass")
+                ),
+            ),
+        }
     )
+    values["Batch"] = _current_batch_title_name()
+    return PROFILE_INPUT_TOKEN_PATTERN.sub(
+        lambda match: values[match[1]], str(text or "")
+    )
+
 
 def _install_profile_plot_text_resolution() -> None:
     """Install shared profile-token expansion for every Matplotlib text field.
@@ -1774,7 +1839,7 @@ def _install_profile_plot_text_resolution() -> None:
         only the artist through the original setter and preserves its exceptions.
         The fast path avoids settings lookups for ordinary labels and ticks.
         """
-        if isinstance(text, str) and ("{Batch}" in text or "{Project}" in text):
+        if isinstance(text, str) and PROFILE_INPUT_TOKEN_PATTERN.search(text):
             text = _resolve_batch_title(text)
         return original_set_text(artist, text)
 
@@ -2419,7 +2484,6 @@ import io
 import math
 import residual_quality
 import copy
-import re
 import textwrap
 
 from pathlib import Path
@@ -150949,6 +151013,71 @@ class UnifiedApp(tk.Tk):
             return None
         return listbox.get(selection[0])
 
+    def _show_profile_inputs(self, event: Any = None) -> None:
+        """Inspect the clicked profile's saved active-batch inputs without loading it.
+
+        Accepts an optional Tk selection event; returns None. Reads one profile
+        JSON document and creates or replaces a read-only popup. Missing/invalid
+        files show the existing reader error; invalid batches show an error dialog.
+        Does not mutate runtime settings, selection, or profile files.
+        """
+        name = self._selected_profile_name()
+        if not name:
+            return
+        path = self._profile_path(name)
+        if path is None:
+            return
+        document = self._read_profile_document(path)
+        if document is None:
+            return
+        parent = getattr(self, "_profile_manager_window", None) or self
+        try:
+            document = self._batch_document(document)
+        except ValueError as exc:
+            messagebox.showerror("Profile Inputs", str(exc), parent=parent)
+            return
+        batch = document["active_batch"]
+        payload = document["batches"][batch]["payload"]
+        values = _profile_input_values(payload)
+        existing = getattr(self, "_profile_inputs_window", None)
+        if existing is not None and existing.winfo_exists():
+            existing.destroy()
+        window = tk.Toplevel(parent)
+        self._profile_inputs_window = window
+        window.title(f"Profile Inputs ? {name}")
+        window.transient(parent)
+        window.columnconfigure(0, weight=1)
+        content = ttk.Frame(window, padding=12)
+        content.grid(sticky="nsew")
+        content.columnconfigure(1, weight=1)
+        ttk.Label(content, text=f"Saved profile: {name} | Active batch: {batch}").grid(
+            row=0, column=0, columnspan=3, sticky="w", pady=(0, 8)
+        )
+        for column, heading in enumerate(("Input", "Saved value", "Text command")):
+            ttk.Label(content, text=heading).grid(row=1, column=column, sticky="w", padx=4)
+        for row, (token, label, _section, _key) in enumerate(PROFILE_INPUT_FIELDS, 2):
+            ttk.Label(content, text=label).grid(
+                row=row, column=0, sticky="w", padx=4, pady=2
+            )
+            entry = ttk.Entry(content, width=38)
+            entry.insert(0, values[token] or "Not recorded")
+            entry.configure(state="readonly")
+            entry.grid(row=row, column=1, sticky="ew", padx=4, pady=2)
+            ttk.Label(content, text="{" + token + "}").grid(
+                row=row, column=2, sticky="w", padx=4
+            )
+        ttk.Label(
+            content,
+            text=(
+                "Commands use the active workspace values. "
+                "Load a profile to use its inputs."
+            ),
+            wraplength=650,
+        ).grid(row=16, column=0, columnspan=3, sticky="w", pady=8)
+        ttk.Button(content, text="Close", command=window.destroy).grid(
+            row=17, column=2, sticky="e"
+        )
+
     def _open_profile_manager(self) -> None:
         """Open the Profiles Manager dialog.
 
@@ -151158,6 +151287,8 @@ class UnifiedApp(tk.Tk):
         scroll.grid(row=0, column=1, sticky="ns", pady=4)
         listbox.configure(yscrollcommand=scroll.set)
         self._profile_manager_listbox = listbox
+        # Selection events inspect saved inputs without invoking profile restore.
+        listbox.bind("<<ListboxSelect>>", self._show_profile_inputs)
 
         button_frame = (
             ctk_module.CTkFrame(container, fg_color="transparent")
@@ -153604,6 +153735,9 @@ class UnifiedApp(tk.Tk):
         keys = {
             ADVANCED_PLOT_WIZARD_STATE_SETTINGS_KEY,
             "vessel_volume",
+            "vdw_gas",
+            "vdw_a",
+            "vdw_b",
             "plot_generation_selection",
             "axis_auto_range",
             "axis_pad_pct",
@@ -154616,6 +154750,9 @@ class UnifiedApp(tk.Tk):
         # Iterate to apply the per-item logic.
         for key, attr in (
             ("vessel_volume", "v_volume"),
+            ("vdw_gas", "v_gas"),
+            ("vdw_a", "v_a"),
+            ("vdw_b", "v_b"),
             ("min_time", "min_time"),
             ("max_time", "max_time"),
             ("min_y", "min_y"),
