@@ -19289,7 +19289,9 @@ def _render_advanced_plot_figure_from_dataframe(
         Render a validated advanced-plot specification into a ready-to-embed figure.
     Why:
         Wizard preview, custom tab creation, refresh, and export need one shared
-        deterministic renderer.
+        deterministic renderer. The suptitle follows the first axes title's
+        horizontal center through layout changes while retaining figure-relative
+        vertical spacing.
     Inputs:
         dataframe: Active dataframe source for plot values.
         spec: Raw/normalized advanced-plot specification payload.
@@ -19402,7 +19404,13 @@ def _render_advanced_plot_figure_from_dataframe(
             pass
     if suptitle:
         try:
-            fig.suptitle(suptitle, y=0.995)
+            suptitle_artist = fig.suptitle(suptitle, x=0.5, y=0.995, ha="center")
+            if fig.axes:
+                # Follow the same axes center as the title, even when asymmetric
+                # labels, colorbars, resizing, or layout fitting move the axes.
+                suptitle_artist.set_transform(
+                    blended_transform_factory(fig.axes[0].transAxes, fig.transFigure)
+                )
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
