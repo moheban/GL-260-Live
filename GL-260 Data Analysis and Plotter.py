@@ -17959,6 +17959,55 @@ def _normalize_advanced_plot_recipe_library_payload(
     }
 
 
+def _normalize_advanced_plot_wizard_state(payload: Any) -> Dict[str, Any]:
+    """Copy a saved wizard draft without coercing unfinished user input.
+
+    Accepts a JSON mapping or malformed legacy value and returns an independent
+    draft dict (empty when absent). Keeps scalar controls, layer mappings and a
+    nonnegative active-layer index. Performs no I/O; invalid entries are omitted
+    so damaged settings cannot prevent opening the wizard.
+    """
+    if not isinstance(payload, Mapping):
+        return {}
+    controls = payload.get("controls")
+    if not isinstance(controls, Mapping):
+        return {}
+    try:
+        active_layer = max(0, int(payload.get("active_layer", 0)))
+    except (TypeError, ValueError, OverflowError):
+        active_layer = 0
+    layers = payload.get("layers", [])
+    metrics = payload.get("metrics", {})
+    boolean_controls = {
+        "show_grid",
+        "facet_enabled",
+        "layer_enabled",
+        "legend_draggable",
+    }
+    return {
+        "controls": {
+            str(key): value
+            for key, value in controls.items()
+            if isinstance(value, bool if key in boolean_controls else str)
+        },
+        "layers": [
+            _normalize_advanced_plot_layer_payload(
+                row, default_source_id="sheet_active", default_family="line"
+            )
+            for row in layers
+            if isinstance(row, Mapping)
+        ]
+        if isinstance(layers, list)
+        else [],
+        "metrics": {
+            str(key): value for key, value in metrics.items() if isinstance(value, str)
+        }
+        if isinstance(metrics, Mapping)
+        else {},
+        "active_layer": active_layer,
+    }
+
+
 def _normalize_advanced_plot_profile_defaults_payload(
     payload: Optional[Mapping[str, Any]],
     *,
@@ -19868,6 +19917,10 @@ ADVANCED_PLOT_WIZARD_FAMILY_LABELS: Dict[str, str] = {
     "stem": "Stem",
 }
 ADVANCED_PLOT_WIZARD_RECIPE_LIBRARY_SETTINGS_KEY = "advanced_plot_wizard_recipe_library"
+ADVANCED_PLOT_WIZARD_STATE_SETTINGS_KEY = "advanced_plot_wizard_state"
+ADVANCED_PLOT_WIZARD_PRESENTATION_DEFAULTS_SETTINGS_KEY = (
+    "advanced_plot_wizard_presentation_defaults"
+)
 ADVANCED_PLOT_WIZARD_PROFILE_DEFAULTS_SETTINGS_KEY = (
     "advanced_plot_wizard_profile_defaults"
 )
@@ -134835,7 +134888,9 @@ class UnifiedApp(tk.Tk):
         Outputs:
             None.
         Side Effects:
-            Creates studio UI, reads/writes recipe settings, and renders custom tabs.
+            Creates studio UI, restores and captures profile-local draft inputs,
+            saves shared Text & Ticks defaults, and renders custom tabs. Drafts
+            include unfinished entries; disk writes use the settings debounce.
         Exceptions:
             User/input/render errors are surfaced via message dialogs.
         """
@@ -134886,6 +134941,12 @@ class UnifiedApp(tk.Tk):
             if str(row.get("id") or "").strip()
         }
         profile_defaults = self._advanced_plot_profile_defaults_entry()
+        settings_ref = self._settings_dict()
+        saved_draft = _normalize_advanced_plot_wizard_state(
+            settings_ref.get(ADVANCED_PLOT_WIZARD_STATE_SETTINGS_KEY)
+        )
+        # Editing a specific plot/recipe takes precedence over the last draft.
+        restore_draft = bool(saved_draft) and seed_spec is None and not seed_recipe_id
         default_recipe_id = str(profile_defaults.get("default_recipe_id") or "").strip()
         selected_recipe_id = str(seed_recipe_id or default_recipe_id).strip()
         normalized_seed = _normalize_advanced_plot_recipe_spec_payload(seed_spec)
@@ -134899,6 +134960,13 @@ class UnifiedApp(tk.Tk):
             )
         if str(normalized_seed.get("source_id") or "").strip() not in available_sources:
             normalized_seed["source_id"] = available_sources[0]
+        if restore_draft:
+            normalized_seed = _normalize_advanced_plot_recipe_spec_payload(
+                {
+                    "source_id": saved_draft["controls"].get("source", available_sources[0]),
+                    "layers": saved_draft["layers"],
+                }
+            )
 
         window = tk.Toplevel(self)
         window.title("Advanced Plot Studio")
@@ -134992,6 +135060,7 @@ class UnifiedApp(tk.Tk):
             "facet": {},
         }
         catalog_metric_ids: List[str] = []
+        capture_draft: Optional[Callable[..., None]] = None
 
         def _source_frame() -> pd.DataFrame:
             """Return the currently selected source dataframe for validation/rendering."""
@@ -135285,13 +135354,15 @@ class UnifiedApp(tk.Tk):
             _refresh_layer_list()
 
         def _refresh_layer_list() -> None:
-            """Rebuild center-panel layer stack list from normalized layer state."""
+            """Refresh the layer list and capture structural edits; return None.
+
+            Uses closure layer state and updates list selection and the draft
+            after initialization. Tk failures propagate to the invoking action.
+            """
             layer_listbox.delete(0, tk.END)
             for idx, layer in enumerate(layer_state, start=1):
                 family = str(layer.get("family") or "line").strip().lower()
-                family_label = ADVANCED_PLOT_WIZARD_FAMILY_LABELS.get(
-                    family, family.title()
-                )
+                family_label = ADVANCED_PLOT_WIZARD_FAMILY_LABELS.get(family, family.title())
                 axis_id = str(layer.get("axis_id") or "left").strip().lower()
                 enabled = bool(layer.get("enabled", True))
                 label = str(layer.get("label") or "").strip()
@@ -135311,6 +135382,8 @@ class UnifiedApp(tk.Tk):
                 layer_listbox.selection_clear(0, tk.END)
                 layer_listbox.selection_set(idx)
                 layer_listbox.activate(idx)
+            if capture_draft is not None:
+                capture_draft()
 
         def _selected_catalog_metric_id() -> str:
             """Return metric ID for current left-catalog selection."""
@@ -135520,13 +135593,19 @@ class UnifiedApp(tk.Tk):
             _load_layer_into_inspector(_safe_active_layer_index())
 
         def _on_layer_select(_event: Optional[Any] = None) -> None:
-            """Handle user layer-stack selection changes."""
+            """Commit the old layer and load the selected one; return None.
+
+            Accepts an optional Tk selection event. Snapshots selection before
+            committing because rebuilding the list restores the old selection.
+            Updates inspector, active index and draft; Tk errors propagate.
+            """
             nonlocal active_layer_index
-            _commit_inspector_layer()
             selection = list(layer_listbox.curselection() or [])
             if not selection:
                 return
+            _commit_inspector_layer()
             active_layer_index = int(selection[0])
+            _refresh_layer_list()
             _load_layer_into_inspector(active_layer_index)
 
         def _add_layer(duplicate: bool = False) -> None:
@@ -136132,6 +136211,132 @@ class UnifiedApp(tk.Tk):
             lambda _event: _apply_metric_to_target("y"),
         )
         _apply_spec(normalized_seed)
+        # Persist raw values separately from render specs: blank or partially
+        # entered numbers must survive closing without validation or rendering.
+        draft_vars = {
+            "source": source_var,
+            "title": title_var,
+            "suptitle": suptitle_var,
+            "legend": legend_var,
+            "show_grid": show_grid_var,
+            "facet_enabled": facet_enabled_var,
+            "facet_top_k": facet_topk_var,
+            "ncols": ncols_var,
+            "fig_width": fig_w_var,
+            "fig_height": fig_h_var,
+            "recipe": recipe_var,
+            "search": search_var,
+            "x_metric": x_metric_var,
+            "facet_metric": facet_metric_var,
+            "layer_family": layer_family_var,
+            "layer_axis": layer_axis_var,
+            "layer_enabled": layer_enabled_var,
+            "layer_label": layer_label_var,
+            "layer_y_metric": layer_y_metric_var,
+            "layer_error_metric": layer_error_metric_var,
+            "layer_category_metric": layer_category_metric_var,
+            "layer_value_metric": layer_value_metric_var,
+            "layer_weights_metric": layer_weights_metric_var,
+            "layer_marker": layer_marker_var,
+            "layer_color": layer_color_var,
+            "layer_linestyle": layer_linestyle_var,
+            "layer_linewidth": layer_linewidth_var,
+            "layer_alpha": layer_alpha_var,
+            "layer_bar_width": layer_bar_width_var,
+            "layer_zorder": layer_zorder_var,
+            "layer_bins": layer_bins_var,
+            "layer_aggregation": layer_aggregation_var,
+            **presentation_vars,
+            "legend_draggable": legend_draggable_var,
+        }
+        metric_vars = {
+            "x_metric": "x",
+            "facet_metric": "facet",
+            "layer_y_metric": "numeric",
+            "layer_error_metric": "numeric",
+            "layer_category_metric": "all",
+            "layer_value_metric": "numeric",
+            "layer_weights_metric": "numeric",
+        }
+        if restore_draft:
+            saved_source = saved_draft["controls"].get("source")
+            if saved_source in available_sources:
+                source_var.set(saved_source)
+                layer_state[:] = copy.deepcopy(saved_draft["layers"]) or layer_state
+            _refresh_metric_controls()
+            active_layer_index = min(saved_draft["active_layer"], len(layer_state) - 1)
+            _refresh_layer_list()
+            _load_layer_into_inspector(active_layer_index)
+            for key, value in saved_draft["controls"].items():
+                if key in draft_vars and key != "source":
+                    if key in metric_vars:
+                        metric_id = saved_draft["metrics"].get(key, "")
+                        value = _choice_from_metric_id(metric_id, metric_vars[key])
+                        if metric_id and value == "(None)":
+                            # Keep missing references explicit until the source
+                            # returns; validation still prevents invalid plots.
+                            value = f"[missing] {metric_id}"
+                            metric_option_maps[metric_vars[key]][value] = metric_id
+                    draft_vars[key].set(value)
+        elif seed_spec is None and not seed_recipe_id:
+            defaults = settings_ref.get(
+                ADVANCED_PLOT_WIZARD_PRESENTATION_DEFAULTS_SETTINGS_KEY, {}
+            )
+            if isinstance(defaults, Mapping):
+                for key in (*presentation_vars, "legend_draggable"):
+                    value = defaults.get(key)
+                    if isinstance(value, str) and key in presentation_vars:
+                        presentation_vars[key].set(value)
+                    elif isinstance(value, bool) and key == "legend_draggable":
+                        legend_draggable_var.set(value)
+
+
+        def _capture_draft(*_args: Any) -> None:
+            """Capture all control values and layers into settings; return None.
+
+            Ignores Tk trace arguments. Copies the small UI draft synchronously
+            so an immediate profile save sees current input; schedules disk I/O
+            only when it changed. Does not validate, normalize, or render inputs.
+            Tk/settings errors propagate through the invoking UI callback.
+            """
+            draft = {
+                "controls": {key: var.get() for key, var in draft_vars.items()},
+                "layers": copy.deepcopy(layer_state),
+                "metrics": {
+                    key: _metric_id_from_choice(draft_vars[key].get(), kind)
+                    for key, kind in metric_vars.items()
+                },
+                "active_layer": active_layer_index,
+            }
+            if settings_ref.get(ADVANCED_PLOT_WIZARD_STATE_SETTINGS_KEY) != draft:
+                settings_ref[ADVANCED_PLOT_WIZARD_STATE_SETTINGS_KEY] = draft
+                self._schedule_save_settings()
+
+
+        def _capture_presentation_defaults(*_args: Any) -> None:
+            """Remember Text & Ticks edits for new profiles; return None.
+
+            Ignores trace arguments, reads raw size/interval strings and legend
+            interaction state, and schedules a settings write on changes only.
+            Does not render or overwrite defaults while restoring a profile.
+            Tk/settings errors propagate through the invoking UI callback.
+            """
+            defaults = {key: var.get() for key, var in presentation_vars.items()}
+            defaults["legend_draggable"] = legend_draggable_var.get()
+            if (
+                settings_ref.get(ADVANCED_PLOT_WIZARD_PRESENTATION_DEFAULTS_SETTINGS_KEY)
+                != defaults
+            ):
+                settings_ref[ADVANCED_PLOT_WIZARD_PRESENTATION_DEFAULTS_SETTINGS_KEY] = defaults
+                self._schedule_save_settings()
+
+
+        capture_draft = _capture_draft
+        for var in draft_vars.values():
+            var.trace_add("write", _capture_draft)
+        for var in (*presentation_vars.values(), legend_draggable_var):
+            var.trace_add("write", _capture_presentation_defaults)
+        _capture_draft()
         window.protocol(
             "WM_DELETE_WINDOW",
             lambda: (
@@ -153392,9 +153597,12 @@ class UnifiedApp(tk.Tk):
 
         No inputs. Copies restorable settings into a dict without changing UI or
         source data. Includes effective gas volume so batches retain their own
-        calibration; unavailable settings are omitted, copying errors propagate.
+        calibration and the complete Advanced Plot Wizard draft. Unavailable
+        settings are omitted; copying errors propagate. Shared Text & Ticks
+        defaults remain application preferences rather than profile overrides.
         """
         keys = {
+            ADVANCED_PLOT_WIZARD_STATE_SETTINGS_KEY,
             "vessel_volume",
             "plot_generation_selection",
             "axis_auto_range",
@@ -154358,13 +154566,27 @@ class UnifiedApp(tk.Tk):
         Accepts a settings dict; returns None. Copies persisted values and updates
         corresponding Tk variables, including calibrated VDW gas volume. Invalid
         payloads are ignored and optional widget failures are handled locally.
+        Closes the old wizard and replaces its draft, clearing it for legacy/new
+        profiles while preserving application-wide Text & Ticks defaults.
         """
         if not isinstance(plot_settings, dict):
             return
 
+        # A dialog bound to the outgoing workspace must not write into the new
+        # profile. Draft traces have already captured even uncommitted inputs.
+        wizard = getattr(self, "_advanced_plot_wizard_window", None)
+        if wizard is not None:
+            wizard.destroy()
+            self._advanced_plot_wizard_window = None
+
         # Iterate over items from plot_settings to apply the per-item logic.
         for key, value in plot_settings.items():
             settings[key] = copy.deepcopy(value)
+        settings[ADVANCED_PLOT_WIZARD_STATE_SETTINGS_KEY] = (
+            _normalize_advanced_plot_wizard_state(
+                plot_settings.get(ADVANCED_PLOT_WIZARD_STATE_SETTINGS_KEY)
+            )
+        )
         settings[COMBINED_CYCLE_LEGEND_CALCULATED_ROWS_SETTINGS_KEY] = (
             _normalize_combined_cycle_legend_calculated_rows(
                 settings.get(COMBINED_CYCLE_LEGEND_CALCULATED_ROWS_SETTINGS_KEY)

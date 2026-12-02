@@ -2081,6 +2081,10 @@ Set major and minor tick intervals independently for X, left Y, and right Y. Int
 
 These settings are stored with recipes and used by preview, rendered plots, refresh, and exports. The suptitle appears above the plot title; layout fitting reserves space for both. Both headings share the horizontal center of the first plot axes, including after resizing or layout fitting. For faceted plots, this is the first panel, where the plot title appears.
 
+The wizard also remembers its latest inputs automatically, including global fields, layer order and settings, metric selections, and unfinished entries. Closing and reopening restores the draft without requiring a named recipe or a rendered plot. Save the current profile through Profiles to include this draft in its JSON; loading that profile restores its own draft. Switching profiles closes the old wizard so its controls cannot overwrite the newly loaded profile. Editing an existing plot or explicitly choosing a recipe still loads that plot or recipe.
+
+Text & Ticks edits also become application defaults for profiles without a saved wizard draft, including newly created profiles. This covers text sizes, major/minor tick intervals, and the draggable-legend option. Saved profile drafts retain their own values; loading one does not replace these shared defaults. Blank entries remain automatic. These defaults use the normal settings save mechanism; no separate recipe save is needed.
+
 Advanced plot metric discovery and X-axis date conversion use explicit per-value date parsing, avoiding pandas format-inference warnings when probing comments or category text. Numeric X values retain priority; X columns containing non-date categories retain their labels. Date strings may use mixed formats; ambiguous dates follow pandas month-first defaults.
 
 ### Profile placeholders in rendered text
