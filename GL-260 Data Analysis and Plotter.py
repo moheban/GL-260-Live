@@ -1731,22 +1731,68 @@ def _current_batch_title_name() -> str:
 
 
 def _resolve_batch_title(text: Any) -> str:
-    """Expand literal {Batch} in output text while preserving saved templates.
+    """Expand literal profile identifiers in rendered text, preserving templates.
 
-    Accepts text-like input and returns a string using the current batch name.
-    Other braces remain literal; no formatting evaluation, I/O or mutations occur.
+    Accepts any text-like value and returns a string with {Batch} and {Project}
+    replaced from active runtime profile identifiers. Batch retains its existing
+    Batch 1 fallback; an unset project becomes empty. Other braces stay literal.
+    No formatting evaluation, I/O, mutation, or exceptions occur for valid settings.
     """
-    return str(text or "").replace("{Batch}", _current_batch_title_name())
+    identifiers = globals().get("settings", {}).get("profile_identifiers") or {}
+    replacements = {
+        "{Batch}": _current_batch_title_name(),
+        "{Project}": str(identifiers.get("project_number") or ""),
+    }
+    # One pass keeps braces inside identifier values literal rather than treating
+    # profile metadata as another template to expand.
+    return re.sub(
+        r"\{(?:Batch|Project)\}", lambda match: replacements[match[0]], str(text or "")
+    )
+
+def _install_profile_plot_text_resolution() -> None:
+    """Install shared profile-token expansion for every Matplotlib text field.
+
+    Takes no arguments and returns None. Wraps Text.set_text once so all plot
+    families, annotations, tables, tick formatters, and export backends resolve
+    identifiers before text is measured. Non-template inputs are passed through
+    unchanged. Settings/UI templates are never modified. Original setter errors
+    propagate normally; repeated installation has no effect.
+    """
+    from functools import wraps
+
+    from matplotlib.text import Text
+
+    original_set_text = Text.set_text
+    if getattr(original_set_text, "_gl260_profile_tokens", False):
+        return
+
+    @wraps(original_set_text)
+    def _set_profile_text(artist: Any, text: Any) -> None:
+        """Set one rendered artist's text, expanding profile tokens when present.
+
+        Inputs are a Text artist and its new text value; returns None. Mutates
+        only the artist through the original setter and preserves its exceptions.
+        The fast path avoids settings lookups for ordinary labels and ticks.
+        """
+        if isinstance(text, str) and ("{Batch}" in text or "{Project}" in text):
+            text = _resolve_batch_title(text)
+        return original_set_text(artist, text)
+
+    _set_profile_text._gl260_profile_tokens = True
+    Text.set_text = _set_profile_text
+
+
+_install_profile_plot_text_resolution()
 
 
 def _sanitize_figure_text_artists(fig: Any) -> None:
-    """Repair mojibake and expand batch placeholders in figure output text.
+    """Repair mojibake and expand profile placeholders in figure output text.
 
     Purpose:
-        Normalize all figure/axes/legend/table text just before export.
+        Normalize figure/axes/legend/table/tick text before layout or export.
     Why:
         Saved artifacts can receive mixed UI/data strings; sanitizing text artists
-        at export boundaries ensures PNG/PDF/SVG outputs are mojibake-free even
+        at rendering boundaries ensures PNG/PDF/SVG outputs are mojibake-free even
         when upstream strings were encoded incorrectly.
     Inputs:
         fig: Matplotlib figure-like object.
@@ -1761,7 +1807,11 @@ def _sanitize_figure_text_artists(fig: Any) -> None:
         return
 
     def _repair_text_artist(text_artist: Any) -> None:
-        """Repair one text-artist payload in place when getter/setter exist."""
+        """Normalize one artist's text and profile tokens in place; return None.
+
+        Accepts a text-like artist with get_text/set_text methods. Missing methods
+        and read/write failures are ignored so one artist cannot block rendering.
+        """
         getter = getattr(text_artist, "get_text", None)
         setter = getattr(text_artist, "set_text", None)
         if not callable(getter) or not callable(setter):
@@ -1783,10 +1833,18 @@ def _sanitize_figure_text_artists(fig: Any) -> None:
         _repair_text_artist(figure_text)
     _repair_text_artist(getattr(fig, "_suptitle", None))
     for figure_legend in list(getattr(fig, "legends", []) or []):
+        _repair_text_artist(figure_legend.get_title())
         for legend_text in list(figure_legend.get_texts() or []):
             _repair_text_artist(legend_text)
     for axis in list(getattr(fig, "axes", []) or []):
         _repair_text_artist(getattr(axis, "title", None))
+        _repair_text_artist(getattr(axis, "_left_title", None))
+        _repair_text_artist(getattr(axis, "_right_title", None))
+        # Category labels and manually supplied ticks are output fields too.
+        for tick_text in axis.get_xticklabels(which="both") + axis.get_yticklabels(
+            which="both"
+        ):
+            _repair_text_artist(tick_text)
         _repair_text_artist(getattr(getattr(axis, "xaxis", None), "label", None))
         _repair_text_artist(getattr(getattr(axis, "yaxis", None), "label", None))
         for axis_text in list(getattr(axis, "texts", []) or []):
@@ -1814,7 +1872,6 @@ def _sanitize_figure_text_artists(fig: Any) -> None:
                 get_text = getattr(cell, "get_text", None)
                 if callable(get_text):
                     _repair_text_artist(get_text())
-
 
 def _compact_layer_status_text(value: Any, *, default_status: str = "clean") -> str:
     """Normalize layer-status labels into a compact, deduplicated display form.
@@ -19349,6 +19406,9 @@ def _render_advanced_plot_figure_from_dataframe(
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
+    # Resolve rendered artists only: metric IDs and saved recipe templates must
+    # retain their braces so refresh/export can use the next active profile.
+    _sanitize_figure_text_artists(fig)
     _apply_advanced_plot_presentation(fig, normalized)
     try:
         # Native suptitle participates in tight_layout above all axes titles.
@@ -176360,12 +176420,18 @@ class UnifiedApp(tk.Tk):
     def _base_auto_title_tokens(self) -> Dict[str, Any]:
         """Return safe title-template tokens before dataset dates are resolved.
 
-        No inputs; returns a mapping including the active batch name and fallback
-        date/type fields. This lets manual and automatic titles agree even before
+        No inputs; returns a mapping including active batch/project identifiers and
+        fallback date/type fields. This lets manual and automatic titles agree even before
         data loads. Reads settings only; performs no I/O or state changes.
         """
         return {
             "Batch": _current_batch_title_name(),
+            "Project": str(
+                (globals().get("settings", {}).get("profile_identifiers") or {}).get(
+                    "project_number"
+                )
+                or ""
+            ),
             "type": self._resolve_title_type_selection(),
             "day_start": 1,
             "day_end": 1,

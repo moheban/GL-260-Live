@@ -2082,3 +2082,7 @@ Set major and minor tick intervals independently for X, left Y, and right Y. Int
 These settings are stored with recipes and used by preview, rendered plots, refresh, and exports. The suptitle appears above the plot title; layout fitting reserves space for both.
 
 Advanced plot metric discovery and X-axis date conversion use explicit per-value date parsing, avoiding pandas format-inference warnings when probing comments or category text. Numeric X values retain priority; X columns containing non-date categories retain their labels. Date strings may use mixed formats; ambiguous dates follow pandas month-first defaults.
+
+### Profile placeholders in rendered text
+
+Use `{Batch}` and `{Project}` in any plotted text field to insert the active profile Batch # and Project #. This applies globally to plot families, titles, suptitles, axis labels, tick labels, legends, annotations, and table text, including previews and PNG/PDF/SVG exports. Substitution happens before text is measured for layout. Saved field and recipe templates keep their placeholders for reuse with other profiles; refresh or rerender after switching profiles. Unknown placeholders remain literal. An unset batch retains the existing `Batch 1` fallback; an unset project produces empty text.

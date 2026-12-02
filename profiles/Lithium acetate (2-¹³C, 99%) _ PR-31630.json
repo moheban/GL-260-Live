@@ -120,7 +120,7 @@
             "pk_width": 1
           },
           "trace_marker_sets": {},
-          "updated_at": "2026-12-01T12:06:44",
+          "updated_at": "2026-12-01T12:40:21",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31630 Lithium acetate (2-\u00b9\u00b3C, 99%) CLM-9865-0/Lithium Acetate Titration Data.xlsx",
@@ -216,49 +216,6 @@
           "title": "GL-260 Final Report"
         },
         "layout_profiles": {
-          "advanced_plot_preview": {
-            "display": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.12,
-                "left": 0.08,
-                "right": 0.97,
-                "top": 0.92
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "export": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.184,
-                "left": 0.08,
-                "right": 0.97,
-                "top": 0.92
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "mirror_detached_labelpad": false
-          },
           "fig_cycle_timeline": {
             "display": {
               "axis_labelpads": {},
@@ -306,7 +263,6 @@
         "multi_sheet_enabled": false,
         "per_sheet_mapping": {},
         "plot_elements": {
-          "advanced_plot_preview": [],
           "fig_cycle_timeline": []
         },
         "plot_settings": {
@@ -1252,7 +1208,7 @@
         "pk_width": 1
       },
       "trace_marker_sets": {},
-      "updated_at": "2026-12-01T12:06:44",
+      "updated_at": "2026-12-01T12:40:21",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31630 Lithium acetate (2-\u00b9\u00b3C, 99%) CLM-9865-0/Lithium Acetate Titration Data.xlsx",
@@ -1348,49 +1304,6 @@
       "title": "GL-260 Final Report"
     },
     "layout_profiles": {
-      "advanced_plot_preview": {
-        "display": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.12,
-            "left": 0.08,
-            "right": 0.97,
-            "top": 0.92
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "export": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.184,
-            "left": 0.08,
-            "right": 0.97,
-            "top": 0.92
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "mirror_detached_labelpad": false
-      },
       "fig_cycle_timeline": {
         "display": {
           "axis_labelpads": {},
@@ -1438,7 +1351,6 @@
     "multi_sheet_enabled": false,
     "per_sheet_mapping": {},
     "plot_elements": {
-      "advanced_plot_preview": [],
       "fig_cycle_timeline": []
     },
     "plot_settings": {
@@ -2264,5 +2176,5 @@
     "selected_sheets": []
   },
   "profile_version": 1,
-  "updated_at": "2026-12-01 12:06:44"
+  "updated_at": "2026-12-01 12:40:21"
 }
