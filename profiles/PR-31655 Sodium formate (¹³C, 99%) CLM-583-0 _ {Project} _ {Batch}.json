@@ -16,6 +16,7 @@
             "payload": null,
             "results": null
           },
+          "sol_analysis_last_result_v2": null,
           "sol_analysis_ph_model_key": "debye_huckel_full",
           "sol_analysis_spec_model_key": "debye_huckel_full",
           "sol_analysis_tile_dashboard_enabled": true,
@@ -62,9 +63,9 @@
             "sol_temp_source_mode_analysis": "manual",
             "sol_temp_source_mode_planning": "manual",
             "sol_temp_source_mode_reprocessing": "manual",
-            "sol_temp_trace_key_analysis": "",
-            "sol_temp_trace_key_planning": "",
-            "sol_temp_trace_key_reprocessing": "",
+            "sol_temp_trace_key_analysis": "z2",
+            "sol_temp_trace_key_planning": "z2",
+            "sol_temp_trace_key_reprocessing": "z2",
             "solution_volume_l": "",
             "temperature_c": "",
             "water_mass_g": ""
@@ -79,7 +80,7 @@
           "y2": "Reactor Pressure 1 (PSI) First Derivative Moving Average",
           "y3": "Manifold Pressure (PSI)",
           "z": "None",
-          "z2": "None"
+          "z2": "External Reactor Temperature 1"
         },
         "column_trace_legend_labels": {
           "y1::External Reactor Temperature 1": "Batch #1 Temperature (\u00b0C)",
@@ -97,8 +98,8 @@
           "y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)": "Cylinder 2 First Derivative",
           "y3::Manifold Pressure (PSI)": "Manifold Pressure (PSIg)",
           "z2::External Reactor Temperature": "External Temp (\u00b0C)",
-          "z2::External Reactor Temperature 1": "Batch #1 Water Bath (\u00b0C)",
-          "z2::External Reactor Temperature 2": "Batch #2 Water Bath (\u00b0C)",
+          "z2::External Reactor Temperature 1": "Cylinder 1 Temp (\u00b0C)",
+          "z2::External Reactor Temperature 2": "Cylinder 2 Temp (\u00b0C)",
           "z::Internal Reactor Temperature": "Internal Temp (\u00b0C)"
         },
         "cycle_markers": {
@@ -107,10 +108,10 @@
             16053
           ],
           "add_troughs": [
-            59374
+            313721
           ],
           "auto_detect_enabled": false,
-          "manual_revision": 2,
+          "manual_revision": 6,
           "rm_peaks": [],
           "rm_troughs": [],
           "schema_version": 1,
@@ -143,16 +144,16 @@
                 16053
               ],
               "add_troughs": [
-                59374
+                313721
               ],
               "auto_peaks": [],
               "auto_troughs": [],
-              "manual_revision": 2,
+              "manual_revision": 6,
               "rm_peaks": [],
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-12-11T11:24:06",
+          "updated_at": "2026-12-14T10:31:34",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -547,7 +548,8 @@
               "visible": true,
               "zorder": 12.0
             }
-          ]
+          ],
+          "fig_cycle_timeline": []
         },
         "plot_settings": {
           "advanced_plot_wizard_state": {
@@ -642,14 +644,14 @@
             "derivative": false,
             "pressure": false,
             "temperature": false,
-            "time": false
+            "time": true
           },
           "axis_pad_pct": 1.0,
           "combined_calculated_trace_extensions_enabled": false,
           "combined_center_plot_legend": false,
           "combined_cycle_legend_anchor": [
-            0.3985820543298414,
-            0.4549601824602486
+            0.40440960272535437,
+            0.3252407806153278
           ],
           "combined_cycle_legend_anchor_mode": "loc_tuple",
           "combined_cycle_legend_anchor_space": "axes",
@@ -710,8 +712,8 @@
           "combined_cycle_legend_enable_drag": true,
           "combined_cycle_legend_fontsize": 10.0,
           "combined_cycle_legend_loc": [
-            0.3985820543298414,
-            0.4549601824602486
+            0.40440960272535437,
+            0.3252407806153278
           ],
           "combined_cycle_legend_loc_choice": "upper right",
           "combined_cycle_legend_lock_position": false,
@@ -719,8 +721,8 @@
           "combined_cycle_legend_persist_position": true,
           "combined_cycle_legend_positions": {
             "index:0": [
-              0.3985820543298414,
-              0.4549601824602486
+              0.40440960272535437,
+              0.3252407806153278
             ],
             "key:y1::External Reactor Temperature 1": [
               0.2719547435333066,
@@ -1222,15 +1224,15 @@
           },
           "deriv_major_tick": 200.0,
           "deriv_minor_tick": 100.0,
-          "deriv_y_max": 200.0,
-          "deriv_y_min": -200.0,
+          "deriv_y_max": 400.0,
+          "deriv_y_min": -400.0,
           "enable_deriv_axis": true,
           "enable_temp_axis": false,
           "include_moles_in_core_plot_legend": false,
-          "max_time": 0.77,
+          "max_time": 3.77,
           "max_y": 1350.0,
           "min_cycle_drop": 10.0,
-          "min_time": -0.01,
+          "min_time": -0.04,
           "min_y": 0.0,
           "peak_distance": 15,
           "peak_prominence": 5.0,
@@ -1256,7 +1258,7 @@
               "zorder": 5.0
             },
             "y1_2": {
-              "color": "#FF8040",
+              "color": "#0000FF",
               "enabled": true,
               "linestyle": "solid",
               "linewidth": 1.0,
@@ -1284,6 +1286,9 @@
               "color": "#008000",
               "enabled": true,
               "marker": "."
+            },
+            "z2_2": {
+              "enabled": true
             }
           },
           "scatter_size": 20.0,
@@ -1315,7 +1320,7 @@
             "linewidth": 2.5,
             "show_colorbar": true
           },
-          "temperature_source": "z",
+          "temperature_source": "auto",
           "temperature_visualization": "background",
           "title_text": "Reaction Day 1-6 1/13-1/19",
           "twin_y_max": 52.18,
@@ -1461,10 +1466,12 @@
             "temperature_c": "25.0"
           }
         },
-        "selected_sheet": "Pressure Test Day 0.1",
+        "selected_sheet": "Sheet1",
         "selected_sheets": [
           "Pressure Test Day 0",
-          "Pressure Test Day 0.1"
+          "Pressure Test Day 0.1",
+          "Pressure Test Day 0.2",
+          "Pressure Test Day 0.3-3"
         ]
       }
     }
@@ -1484,6 +1491,7 @@
         "payload": null,
         "results": null
       },
+      "sol_analysis_last_result_v2": null,
       "sol_analysis_ph_model_key": "debye_huckel_full",
       "sol_analysis_spec_model_key": "debye_huckel_full",
       "sol_analysis_tile_dashboard_enabled": true,
@@ -1530,9 +1538,9 @@
         "sol_temp_source_mode_analysis": "manual",
         "sol_temp_source_mode_planning": "manual",
         "sol_temp_source_mode_reprocessing": "manual",
-        "sol_temp_trace_key_analysis": "",
-        "sol_temp_trace_key_planning": "",
-        "sol_temp_trace_key_reprocessing": "",
+        "sol_temp_trace_key_analysis": "z2",
+        "sol_temp_trace_key_planning": "z2",
+        "sol_temp_trace_key_reprocessing": "z2",
         "solution_volume_l": "",
         "temperature_c": "",
         "water_mass_g": ""
@@ -1547,7 +1555,7 @@
       "y2": "Reactor Pressure 1 (PSI) First Derivative Moving Average",
       "y3": "Manifold Pressure (PSI)",
       "z": "None",
-      "z2": "None"
+      "z2": "External Reactor Temperature 1"
     },
     "column_trace_legend_labels": {
       "y1::External Reactor Temperature 1": "Batch #1 Temperature (\u00b0C)",
@@ -1565,8 +1573,8 @@
       "y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)": "Cylinder 2 First Derivative",
       "y3::Manifold Pressure (PSI)": "Manifold Pressure (PSIg)",
       "z2::External Reactor Temperature": "External Temp (\u00b0C)",
-      "z2::External Reactor Temperature 1": "Batch #1 Water Bath (\u00b0C)",
-      "z2::External Reactor Temperature 2": "Batch #2 Water Bath (\u00b0C)",
+      "z2::External Reactor Temperature 1": "Cylinder 1 Temp (\u00b0C)",
+      "z2::External Reactor Temperature 2": "Cylinder 2 Temp (\u00b0C)",
       "z::Internal Reactor Temperature": "Internal Temp (\u00b0C)"
     },
     "cycle_markers": {
@@ -1575,10 +1583,10 @@
         16053
       ],
       "add_troughs": [
-        59374
+        313721
       ],
       "auto_detect_enabled": false,
-      "manual_revision": 2,
+      "manual_revision": 6,
       "rm_peaks": [],
       "rm_troughs": [],
       "schema_version": 1,
@@ -1611,16 +1619,16 @@
             16053
           ],
           "add_troughs": [
-            59374
+            313721
           ],
           "auto_peaks": [],
           "auto_troughs": [],
-          "manual_revision": 2,
+          "manual_revision": 6,
           "rm_peaks": [],
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-12-11T11:24:06",
+      "updated_at": "2026-12-14T10:31:34",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -2015,7 +2023,8 @@
           "visible": true,
           "zorder": 12.0
         }
-      ]
+      ],
+      "fig_cycle_timeline": []
     },
     "plot_settings": {
       "advanced_plot_wizard_state": {
@@ -2110,14 +2119,14 @@
         "derivative": false,
         "pressure": false,
         "temperature": false,
-        "time": false
+        "time": true
       },
       "axis_pad_pct": 1.0,
       "combined_calculated_trace_extensions_enabled": false,
       "combined_center_plot_legend": false,
       "combined_cycle_legend_anchor": [
-        0.3985820543298414,
-        0.4549601824602486
+        0.40440960272535437,
+        0.3252407806153278
       ],
       "combined_cycle_legend_anchor_mode": "loc_tuple",
       "combined_cycle_legend_anchor_space": "axes",
@@ -2178,8 +2187,8 @@
       "combined_cycle_legend_enable_drag": true,
       "combined_cycle_legend_fontsize": 10.0,
       "combined_cycle_legend_loc": [
-        0.3985820543298414,
-        0.4549601824602486
+        0.40440960272535437,
+        0.3252407806153278
       ],
       "combined_cycle_legend_loc_choice": "upper right",
       "combined_cycle_legend_lock_position": false,
@@ -2187,8 +2196,8 @@
       "combined_cycle_legend_persist_position": true,
       "combined_cycle_legend_positions": {
         "index:0": [
-          0.3985820543298414,
-          0.4549601824602486
+          0.40440960272535437,
+          0.3252407806153278
         ],
         "key:y1::External Reactor Temperature 1": [
           0.2719547435333066,
@@ -2690,15 +2699,15 @@
       },
       "deriv_major_tick": 200.0,
       "deriv_minor_tick": 100.0,
-      "deriv_y_max": 200.0,
-      "deriv_y_min": -200.0,
+      "deriv_y_max": 400.0,
+      "deriv_y_min": -400.0,
       "enable_deriv_axis": true,
       "enable_temp_axis": false,
       "include_moles_in_core_plot_legend": false,
-      "max_time": 0.77,
+      "max_time": 3.77,
       "max_y": 1350.0,
       "min_cycle_drop": 10.0,
-      "min_time": -0.01,
+      "min_time": -0.04,
       "min_y": 0.0,
       "peak_distance": 15,
       "peak_prominence": 5.0,
@@ -2724,7 +2733,7 @@
           "zorder": 5.0
         },
         "y1_2": {
-          "color": "#FF8040",
+          "color": "#0000FF",
           "enabled": true,
           "linestyle": "solid",
           "linewidth": 1.0,
@@ -2752,6 +2761,9 @@
           "color": "#008000",
           "enabled": true,
           "marker": "."
+        },
+        "z2_2": {
+          "enabled": true
         }
       },
       "scatter_size": 20.0,
@@ -2783,7 +2795,7 @@
         "linewidth": 2.5,
         "show_colorbar": true
       },
-      "temperature_source": "z",
+      "temperature_source": "auto",
       "temperature_visualization": "background",
       "title_text": "Reaction Day 1-6 1/13-1/19",
       "twin_y_max": 52.18,
@@ -2929,12 +2941,14 @@
         "temperature_c": "25.0"
       }
     },
-    "selected_sheet": "Pressure Test Day 0.1",
+    "selected_sheet": "Sheet1",
     "selected_sheets": [
       "Pressure Test Day 0",
-      "Pressure Test Day 0.1"
+      "Pressure Test Day 0.1",
+      "Pressure Test Day 0.2",
+      "Pressure Test Day 0.3-3"
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-11 11:24:06"
+  "updated_at": "2026-12-14 10:31:34"
 }

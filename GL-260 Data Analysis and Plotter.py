@@ -79739,6 +79739,9 @@ def _regression_test_combined_y1_manual_markers_aggregate() -> None:
         Raises AssertionError when expected marker coordinates are missing.
     """
     harness = object.__new__(UnifiedApp)
+    # No Tk interpreter is needed; optional dashboard-state lookups must raise
+    # AttributeError normally rather than recurse through an absent tk handle.
+    harness.tk = None
     harness._render_cache = RenderCacheManager()
     harness._perf_count = lambda *_args, **_kwargs: None
     harness._log_render_cache = lambda *_args, **_kwargs: None
@@ -83623,6 +83626,8 @@ def _regression_test_large_dataset_envelope_handoff() -> None:
     Why:
         Large imports must retain selected extrema and non-finite gap boundaries
         while handing only the Rust-prepared display arrays to plotting code.
+        Switching the active calculation trace must not replace the first plotted
+        Primary Y trace through a colliding legacy y1 cache key.
     Inputs:
         None; creates synthetic aligned NumPy traces and a local method harness.
     Outputs:
@@ -83640,6 +83645,7 @@ def _regression_test_large_dataset_envelope_handoff() -> None:
     y_values = np.sin(x_values / 500.0)
     y_values[spike_index] = 10_000.0
     y_values[gap_index] = np.nan
+    second_values = y_values + 500.0
     expected_indices = np.asarray(
         [0, spike_index, gap_index - 1, gap_index, gap_index + 1, row_count - 1],
         dtype=int,
@@ -83660,7 +83666,8 @@ def _regression_test_large_dataset_envelope_handoff() -> None:
             None,
             None,
             x_values,
-            {"y1": y_values},
+            {"y1": y_values, "y1_2": second_values},
+            series_arrays={"x": x_values, "y1": second_values},
             target_points=600,
         )
     finally:
@@ -83674,7 +83681,9 @@ def _regression_test_large_dataset_envelope_handoff() -> None:
         raise AssertionError("Envelope handoff did not preserve the selected gap.")
     if display_series["y1"][1] != y_values[spike_index]:
         raise AssertionError("Envelope handoff dropped the narrow synthetic spike.")
-
+    np.testing.assert_array_equal(
+        display_series["y1_2"], second_values[expected_indices]
+    )
 
 REGRESSION_TESTS: List[Tuple[str, Callable[[], None]]] = [
     (
@@ -107531,6 +107540,39 @@ def _resolve_combined_right_axis_bindings(
     return result
 
 
+def _stack_combined_cycle_legends(fig: Figure, legends: Sequence[Any]) -> None:
+    """Stack newly created per-trace cycle boxes beside the first box's edge.
+
+    Purpose/Why: Match the established trace-titled cycle summary presentation
+    without placing additional cylinders in unrelated corners of the plot.
+    Inputs: Owning Figure and ordered Matplotlib Legend objects.
+    Returns: None.
+    Side Effects: Positions additional legends in figure coordinates; existing
+    per-trace saved placement can still override these initial positions later.
+    Exceptions: If renderer geometry is unavailable, keeps the original placement.
+    """
+    if len(legends) < 2:
+        return
+    try:
+        gap = 6.0 * float(fig.dpi) / 72.0
+        inverse = fig.transFigure.inverted()
+        for previous, current in zip(legends, legends[1:], strict=False):
+            previous_box = previous.get_window_extent()
+            current_box = current.get_window_extent()
+            top = previous_box.y0 - gap
+            # Prefer a downward stack; near the bottom edge use the space above
+            # the preceding box so an initially low anchor remains visible.
+            if top - current_box.height < fig.bbox.y0:
+                anchor = inverse.transform((previous_box.x0, previous_box.y1 + gap))
+                current.set_loc("lower left")
+            else:
+                anchor = inverse.transform((previous_box.x0, top))
+                current.set_loc("upper left")
+            current.borderaxespad = 0.0
+            current.set_bbox_to_anchor(anchor, transform=fig.transFigure)
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return
+
 def _combined_active_data_error(
     data_ctx: Mapping[str, Any],
     left_key: str,
@@ -110027,6 +110069,7 @@ def build_combined_triple_axis_figure(
             _apply_combined_legend_layer(legend)
             _make_legend_draggable(legend)
             legends.append(legend)
+        _stack_combined_cycle_legends(fig, legends)
         return legends[-1] if legends else None
 
     primary_settings = _axis_settings(primary_meta, "left")
@@ -261198,6 +261241,7 @@ class UnifiedApp(tk.Tk):
         *,
         snapshot: Optional[Dict[str, Any]] = None,
         include_cycle_legends: bool = False,
+        include_marked_cycle_legends: bool = False,
     ) -> Dict[str, Any]:
         """Build an aggregate marker overlay for combined Primary Y traces.
 
@@ -261215,6 +261259,8 @@ class UnifiedApp(tk.Tk):
             snapshot: Optional worker-safe render snapshot.
             include_cycle_legends: True to also return per-trace cycle legend
                 payloads for each loaded Primary Y trace.
+            include_marked_cycle_legends: True to return named legends for traces
+                with identified markers without analyzing unmarked traces.
         Outputs:
             Overlay context copy with `combined_primary_y_marker_overlay` when
             aggregate marker points are available, plus optional per-trace legend
@@ -261226,7 +261272,14 @@ class UnifiedApp(tk.Tk):
         """
         result_ctx = dict(overlay_ctx or {})
         active_cycle_overlay = result_ctx.get("cycle_overlay")
-        y1_entries = _trace_group_entries_from_context(data_ctx, "y1")
+        # Marker indices belong to full source arrays. Display groups can be
+        # decimated and must never replace the inactive trace's analysis input.
+        source_ctx = {
+            key: value
+            for key, value in data_ctx.items()
+            if not key.startswith("combined_display")
+        }
+        y1_entries = _trace_group_entries_from_context(source_ctx, "y1")
         if len(y1_entries) <= 1:
             return result_ctx
 
@@ -261295,6 +261348,16 @@ class UnifiedApp(tk.Tk):
             has_marker_state = isinstance(
                 marker_state, Mapping
             ) and _cycle_trace_marker_state_has_markers(marker_state)
+            # Automatic detection can populate the active overlay before marker
+            # indices have been copied back into the UI-owned marker store.
+            has_marker_state = has_marker_state or (
+                trace_key == active_key
+                and isinstance(active_cycle_overlay, Mapping)
+                and bool(
+                    active_cycle_overlay.get("peak_points")
+                    or active_cycle_overlay.get("trough_points")
+                )
+            )
             if not has_marker_state and not include_cycle_legends:
                 continue
             series = trace_entry.get("series")
@@ -261313,7 +261376,9 @@ class UnifiedApp(tk.Tk):
             if not isinstance(trace_overlay, Mapping):
                 continue
             trace_label = str(trace_entry.get("label") or column_name).strip()
-            if include_cycle_legends:
+            if include_cycle_legends or (
+                include_marked_cycle_legends and has_marker_state
+            ):
                 legend_payload = dict(trace_overlay)
                 legend_payload["trace_key"] = trace_key
                 legend_payload["trace_label"] = trace_label or column_name
@@ -261341,7 +261406,9 @@ class UnifiedApp(tk.Tk):
             return result_ctx
 
         aggregate_overlay = (
-            dict(active_cycle_overlay) if isinstance(active_cycle_overlay, Mapping) else {}
+            dict(active_cycle_overlay)
+            if isinstance(active_cycle_overlay, Mapping)
+            else {}
         )
         aggregate_overlay["peak_points"] = peak_points
         aggregate_overlay["trough_points"] = trough_points
@@ -262408,7 +262475,8 @@ class UnifiedApp(tk.Tk):
             to core or combined Matplotlib figure builders.
         Why:
             Display, export, and report flows need one path that applies the same
-            prepared data, marker overlays, legends, and style settings.
+            prepared data, marker overlays, legends, and style settings. Combined
+            plots automatically name cycle legends for traces with known markers.
         Inputs:
             plot_kind: Plot key or family name to render.
             target: Render target, typically `display` or `export`.
@@ -262533,7 +262601,10 @@ class UnifiedApp(tk.Tk):
         overlay_ctx = dict(overlay_ctx or {})
         if (
             plot_kind_value in {"fig_combined", "combined"}
-            and gates_ctx.get("show_cycle_markers")
+            and (
+                gates_ctx.get("show_cycle_markers")
+                or gates_ctx.get("show_cycle_legend")
+            )
         ) or (
             gates_ctx.get("show_cycle_legend")
             and gates_ctx.get("show_all_cycle_trace_legends")
@@ -262544,6 +262615,10 @@ class UnifiedApp(tk.Tk):
                 overlay_ctx,
                 include_cycle_legends=bool(
                     gates_ctx.get("show_all_cycle_trace_legends")
+                ),
+                include_marked_cycle_legends=bool(
+                    plot_kind_value in {"fig_combined", "combined"}
+                    and gates_ctx.get("show_cycle_legend")
                 ),
             )
         cycle_overlay = overlay_ctx.get("cycle_overlay")
@@ -262560,7 +262635,10 @@ class UnifiedApp(tk.Tk):
             overlay_ctx.get("cycle_legend_overlays")
             if (
                 gates_ctx.get("show_cycle_legend")
-                and gates_ctx.get("show_all_cycle_trace_legends")
+                and (
+                    plot_kind_value in {"fig_combined", "combined"}
+                    or gates_ctx.get("show_all_cycle_trace_legends")
+                )
             )
             else None
         )
@@ -263570,6 +263648,7 @@ class UnifiedApp(tk.Tk):
         Why:
             Heavy data prep and interactive pixel-scale decimation must not block
             the UI thread or burden Preview with invisible full-resolution points.
+            Identified Primary Y traces retain independent named cycle legends.
         Inputs:
             snapshot: Snapshot of UI state and data selections.
         Outputs:
@@ -263776,10 +263855,7 @@ class UnifiedApp(tk.Tk):
                 "show_all_cycle_trace_legends",
             ):
                 gates_ctx[gate] = False
-        if gates_ctx.get("show_cycle_markers") or (
-            gates_ctx.get("show_cycle_legend")
-            and gates_ctx.get("show_all_cycle_trace_legends")
-        ):
+        if gates_ctx.get("show_cycle_markers") or gates_ctx.get("show_cycle_legend"):
             overlay_ctx = self._resolve_combined_primary_y_marker_overlay(
                 data_ctx,
                 data_fingerprint,
@@ -263788,6 +263864,7 @@ class UnifiedApp(tk.Tk):
                 include_cycle_legends=bool(
                     gates_ctx.get("show_all_cycle_trace_legends")
                 ),
+                include_marked_cycle_legends=bool(gates_ctx.get("show_cycle_legend")),
             )
         cycle_overlay = overlay_ctx.get("cycle_overlay")
         marker_overlay = (
@@ -263801,10 +263878,7 @@ class UnifiedApp(tk.Tk):
         )
         overlay_ctx["cycle_legend_overlays"] = (
             overlay_ctx.get("cycle_legend_overlays")
-            if (
-                gates_ctx.get("show_cycle_legend")
-                and gates_ctx.get("show_all_cycle_trace_legends")
-            )
+            if gates_ctx.get("show_cycle_legend")
             else None
         )
         overlay_ctx["moles_summary"] = (
@@ -266131,7 +266205,9 @@ class UnifiedApp(tk.Tk):
             canvas: Tk canvas used to infer display pixel width.
             x_values: Source x-axis values.
             series_values: Mapping of series keys to y-like values.
-            series_arrays: Optional precomputed ndarray mapping.
+            series_arrays: Optional precomputed mapping used for X fallback.
+                Explicit series_values own Y identity, since a legacy y1 cache
+                can refer to a different active calculation trace.
             series_nan_mask: Optional precomputed NaN mask mapping.
             target_points: Optional worker-safe point budget. When supplied,
                 bypasses Tk/canvas geometry reads for background preparation.
@@ -266183,10 +266259,9 @@ class UnifiedApp(tk.Tk):
         if step <= 1:
             return x_array, series_values
         aligned_series = []
-        for key, values in series_values.items():
-            candidate = series_arrays.get(key, values)
+        for values in series_values.values():
             try:
-                candidate_array = np.asarray(candidate, dtype=float).reshape(-1)
+                candidate_array = np.asarray(values, dtype=float).reshape(-1)
             except Exception:
                 continue
             if candidate_array.size == x_array.size:
@@ -266196,7 +266271,9 @@ class UnifiedApp(tk.Tk):
             aligned_series,
             target_points,
         )
-        decimation_backend = "rust_envelope" if idx is not None else "numpy_stride_fallback"
+        decimation_backend = (
+            "rust_envelope" if idx is not None else "numpy_stride_fallback"
+        )
         if idx is None:
             # Preserve the established NumPy stride fallback if the optional Rust
             # kernel cannot run; it keeps Tk responsive without changing data.
@@ -266216,7 +266293,9 @@ class UnifiedApp(tk.Tk):
                     required_mask |= ~np.isfinite(values)
                 except Exception:
                     continue
-            required_idx = np.flatnonzero(required_mask) if required_mask.any() else None
+            required_idx = (
+                np.flatnonzero(required_mask) if required_mask.any() else None
+            )
             if required_idx is not None and required_idx.size:
                 neighbor_idx = np.unique(
                     np.concatenate([required_idx - 1, required_idx + 1])
@@ -266234,13 +266313,13 @@ class UnifiedApp(tk.Tk):
             if values is None:
                 decimated[key] = None
                 continue
-            y_array = series_arrays.get(key)
-            if y_array is None:
-                try:
-                    y_array = np.asarray(values)
-                except Exception:
-                    decimated[key] = values
-                    continue
+            # NumPy arrays remain zero-copy here. A role cache with the same key
+            # may hold the active calculation trace rather than this plot trace.
+            try:
+                y_array = np.asarray(values)
+            except Exception:
+                decimated[key] = values
+                continue
             if y_array.shape[0] != x_array.shape[0]:
                 decimated[key] = values
                 continue
@@ -267716,6 +267795,7 @@ class UnifiedApp(tk.Tk):
                     if not defer_drag_enable:
                         _make_legend_draggable(legend)
                     legends.append(legend)
+                _stack_combined_cycle_legends(fig, legends)
                 return legends[-1] if legends else None
 
             marker_state = getattr(fig, "_gl260_cycle_marker_artists", None)

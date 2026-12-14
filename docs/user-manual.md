@@ -474,7 +474,7 @@ Detect cycles, compute cycle metrics/moles uptake, and support manual correction
 5. Tune smoothing and snap/refine settings.
 6. Re-run analysis and compare summary changes.
 7. Validate cycle summary metrics and conversion/moles outputs.
-8. When multiple Primary Y traces are loaded, use generated plot **Plot Settings...** to optionally show a separate cycle legend for every Primary Y trace instead of only the active calculation trace.
+8. Combined plots retain every selected Primary Y trace independently of the active Cycle Analysis trace. With cycle legends enabled, traces with identified peaks/troughs automatically receive separate cycle legends titled with their trace names. Each box includes Peak, Trough, Cycles, and Total ΔP for that trace; additional boxes initially stack along the same edge with a small gap. Existing calculated rows and optional moles summaries remain available. Use generated plot **Plot Settings...** to request legends for all Primary Y traces, including traces without saved markers.
 9. Export markers (`JSON/CSV`) and cycle results (`CSV`) when required.
 10. Push cycle payloads to Advanced Solubility workflows as needed.
 
@@ -875,7 +875,7 @@ temperature_visualization = "linecolor"  # calculation pressure trace colored by
 - The y=0 control applies consistently to combined triple-axis derivative reference lines and core Figure 2 display/export renders.
 - Data Trace Settings now guarantees that disabled traces are not plotted, including first and additional derivative traces such as `y2` and `y2_2`.
 - When multiple Cycle Analysis Primary Y traces are loaded, Plot Settings can show **Show cycle legends for all primary traces**.
-- The multi-trace cycle legend option is off by default; when off, only the active calculation trace contributes the cycle legend, preserving existing behavior.
+- The multi-trace cycle legend option is off by default. Combined plots still automatically show named cycle legends for Primary Y traces with identified markers when cycle legends are enabled. This uses each trace's full-resolution data and its own saved markers, regardless of the active calculation trace.
 - When enabled, each loaded Primary Y trace gets its own trace-labeled cycle summary legend.
 
 ### v4.15.9 Release Note (CSV Import Multi-Trace Channel Names)
