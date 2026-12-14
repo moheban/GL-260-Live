@@ -144385,7 +144385,8 @@ class UnifiedApp(tk.Tk):
         Purpose:
             Remove splash overlay after preview install/failure handling.
         Why:
-            Ensures overlay cleanup is centralized across success and error paths.
+            Dispatch the cleanup callback on success and error paths so a
+            completed preview cannot remain covered by its loading overlay.
         Inputs:
             defer: When True, hide via after_idle to allow pending UI updates first.
         Outputs:
@@ -144421,6 +144422,12 @@ class UnifiedApp(tk.Tk):
             except Exception:
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
+
+        if defer:
+            # Reveal only after the current preview-install callback has settled.
+            self.after_idle(_do_hide)
+        else:
+            _do_hide()
 
     def _teardown_combined_plot_preview_annotation_controller(
         self, *, clear_dirty_flag: bool

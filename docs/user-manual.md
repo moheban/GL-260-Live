@@ -104,6 +104,11 @@ preview when it becomes ready. Closing or rebuilding a preview commits and
 closes its editor before releasing the canvas. If no ready preview is available,
 Plot Elements continues to edit the main plot.
 
+Combined Plot Preview removes its loading overlay after the final canvas-install
+callback completes, revealing the finished plot at 100%. Reopening a ready
+preview reveals it immediately; failed builds also dismiss the overlay.
+
+
 
 
 ### Purpose

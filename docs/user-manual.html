@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="manual-source-sha256" content="4948e257359399dcd3fd8b925d12b9d2b597c35ad86ff0bc3b58af0b9c36ffe5">
+  <meta name="manual-source-sha256" content="1cc43715f679756749068c416acea7b6f1ee350b6f5027e979f03816b23d318e">
   <title>GL-260 User Manual</title>
   <style>
     :root {
@@ -266,7 +266,7 @@
     <aside class="sidebar card" aria-label="Manual navigation">
       <div class="side-head">
         <h1>GL-260 User Manual</h1>
-        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>4948e257359399dc</code></div>
+        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>1cc43715f6797567</code></div>
       </div>
       <div class="side-tools">
         <label for="toc-filter">Filter sections</label>
@@ -651,6 +651,9 @@ editor stays above its owning plot window. An existing editor transfers to the<b
 preview when it becomes ready. Closing or rebuilding a preview commits and<br>
 closes its editor before releasing the canvas. If no ready preview is available,<br>
 Plot Elements continues to edit the main plot.</p>
+<p>Combined Plot Preview removes its loading overlay after the final canvas-install<br>
+callback completes, revealing the finished plot at 100%. Reopening a ready<br>
+preview reveals it immediately; failed builds also dismiss the overlay.</p>
 <h3 id="purpose_1">Purpose<a class="headerlink" href="#purpose_1" title="Permanent link">&para;</a></h3>
 <p>Provide a high-level map of tabs, menus, and workflow order.</p>
 <h3 id="preconditions_1">Preconditions<a class="headerlink" href="#preconditions_1" title="Permanent link">&para;</a></h3>
