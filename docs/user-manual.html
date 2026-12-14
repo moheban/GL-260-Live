@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="manual-source-sha256" content="378f7bdb056125a613f9e518f7007ff26e7491e5dac79f2cfc3220b6885ece84">
+  <meta name="manual-source-sha256" content="4948e257359399dcd3fd8b925d12b9d2b597c35ad86ff0bc3b58af0b9c36ffe5">
   <title>GL-260 User Manual</title>
   <style>
     :root {
@@ -266,7 +266,7 @@
     <aside class="sidebar card" aria-label="Manual navigation">
       <div class="side-head">
         <h1>GL-260 User Manual</h1>
-        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>378f7bdb056125a6</code></div>
+        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>4948e257359399dc</code></div>
       </div>
       <div class="side-tools">
         <label for="toc-filter">Filter sections</label>
@@ -287,6 +287,7 @@
 </ul>
 </li>
 <li><a href="#application-navigation-map">Application Navigation Map</a><ul>
+<li><a href="#window-resizing-and-monitor-changes">Window resizing and monitor changes</a></li>
 <li><a href="#purpose_1">Purpose</a></li>
 <li><a href="#preconditions_1">Preconditions</a></li>
 <li><a href="#inputs_1">Inputs</a></li>
@@ -393,6 +394,10 @@
 </ul>
 </li>
 <li><a href="#advanced-speciation-and-equilibrium-workflows">Advanced Speciation and Equilibrium Workflows</a><ul>
+<li><a href="#carbonate-mode-monitoring-hub-v4190">Carbonate Mode monitoring hub (v4.19.0)</a></li>
+<li><a href="#partial-endpoint-charges-and-cylinder-pressure-decline">Partial endpoint charges and cylinder pressure decline</a></li>
+<li><a href="#planning-pdf-report">Planning PDF report</a></li>
+<li><a href="#analysis-pdf-report">Analysis PDF report</a></li>
 <li><a href="#purpose_11">Purpose</a></li>
 <li><a href="#preconditions_11">Preconditions</a></li>
 <li><a href="#inputs_11">Inputs</a></li>
@@ -519,6 +524,27 @@
 </ul>
 </li>
 <li><a href="#versioning-note">Versioning Note</a></li>
+<li><a href="#reaction-dashboard-endpoint-calibration-and-sodium-carbonate">Reaction Dashboard endpoint calibration and sodium carbonate</a><ul>
+<li><a href="#replay-real-cycles-with-measured-co2-and-a-ph-anchor">Replay real cycles with measured CO2 and a pH anchor</a></li>
+<li><a href="#vdw-and-corrected-uptake-in-analysis">VDW and corrected uptake in Analysis</a></li>
+<li><a href="#measured-ph-anchors-and-uptake">Measured pH anchors and uptake</a></li>
+</ul>
+</li>
+<li><a href="#batches-within-a-production-profile">Batches within a production profile</a><ul>
+<li><a href="#replay-derived-reaction-values-and-gas-headspace">Replay-derived reaction values and gas headspace</a></li>
+<li><a href="#cycle-speciation-timeline-axis-ranges">Cycle Speciation Timeline axis ranges</a></li>
+<li><a href="#cycle-speciation-timeline-new-tab-layout-and-saving">Cycle Speciation Timeline new-tab layout and saving</a></li>
+<li><a href="#fresh-runs-and-live-charge-plan-progress">Fresh runs and live charge-plan progress</a></li>
+<li><a href="#planning-results-in-batch-sub-profiles">Planning results in Batch sub-profiles</a></li>
+<li><a href="#cycle-transfer-target-consistency">Cycle transfer target consistency</a></li>
+<li><a href="#shared-analysis-and-planning-charge-progress">Shared Analysis and Planning charge progress</a></li>
+<li><a href="#cycle-timeline-starting-conditions-and-fixed-legend">Cycle Timeline starting conditions and fixed legend</a></li>
+<li><a href="#advanced-plot-layout-and-x-axis-types">Advanced plot layout and X-axis types</a></li>
+<li><a href="#advanced-plot-wizard-text-and-tick-settings">Advanced Plot Wizard text and tick settings</a></li>
+<li><a href="#profile-placeholders-in-rendered-text">Profile placeholders in rendered text</a></li>
+<li><a href="#inspecting-profile-inputs-and-using-text-commands">Inspecting profile inputs and using text commands</a></li>
+</ul>
+</li>
 </ul>
 </div>
 
@@ -610,6 +636,21 @@
 <hr>
 <p><a id="application-navigation-map"></a></p>
 <h2 id="application-navigation-map">Application Navigation Map<a class="headerlink" href="#application-navigation-map" title="Permanent link">&para;</a></h2>
+<h3 id="window-resizing-and-monitor-changes">Window resizing and monitor changes<a class="headerlink" href="#window-resizing-and-monitor-changes" title="Permanent link">&para;</a></h3>
+<p>UI zoom is a user preference, separate from Windows monitor scaling. The app<br>
+checks for display changes while running and fits the main window and open<br>
+dialogs within the available monitor work area after undocking. Newly opened<br>
+dialogs receive the same bounds check. Plot-tab toolbar groups wrap onto extra<br>
+rows when space is limited, and embedded plot previews follow their allocated<br>
+canvas size and current monitor DPI. Export DPI settings remain independent.<br>
+Use <strong>View ? Optimize Layout for Current Display</strong> to adjust your preferred zoom;<br>
+a previously saved zoom remains in effect when moving between monitors.</p>
+<p>Opening a dialog fits only that window and leaves hidden windows hidden.<br>
+When a ready Plot Preview is open, Plot Elements targets that preview; the<br>
+editor stays above its owning plot window. An existing editor transfers to the<br>
+preview when it becomes ready. Closing or rebuilding a preview commits and<br>
+closes its editor before releasing the canvas. If no ready preview is available,<br>
+Plot Elements continues to edit the main plot.</p>
 <h3 id="purpose_1">Purpose<a class="headerlink" href="#purpose_1" title="Permanent link">&para;</a></h3>
 <p>Provide a high-level map of tabs, menus, and workflow order.</p>
 <h3 id="preconditions_1">Preconditions<a class="headerlink" href="#preconditions_1" title="Permanent link">&para;</a></h3>
@@ -735,6 +776,18 @@
 <li>Click <strong>Rescan File</strong> when file content changes externally.</li>
 <li>Confirm imported/selected sheet now contains expected headers and row counts.</li>
 </ol>
+<p>CSV imports automatically use the available Rust parser and worksheet writer in<br>
+Auto/Rust backend mode. The native writer preserves unrelated workbook package<br>
+contents. Unsupported workbook features or unavailable native kernels use the<br>
+Python fallback; selecting Python-only mode also retains that path. Both writers<br>
+save to a temporary sibling file and validate it before replacing the destination.<br>
+An unsuccessful write or validation leaves the destination unchanged. Close the<br>
+workbook in Excel if replacement fails because the file is locked. Restart the<br>
+application after updating the Rust extension so the new kernels can load.</p>
+<p>Loading imported worksheets also uses the available Rust reader automatically in<br>
+Auto/Rust backend mode, including <strong>Load Selected Sheets</strong> in multi-sheet mode.<br>
+Unsupported text formats and unavailable kernels fall back to the Python reader.<br>
+No additional activation step is needed after restarting the application.</p>
 <h3 id="expected-outputs_3">Expected outputs<a class="headerlink" href="#expected-outputs_3" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Active file path and sheet context are set.</li>
@@ -1001,7 +1054,7 @@
 <li>Tune smoothing and snap/refine settings.</li>
 <li>Re-run analysis and compare summary changes.</li>
 <li>Validate cycle summary metrics and conversion/moles outputs.</li>
-<li>When multiple Primary Y traces are loaded, use generated plot <strong>Plot Settings...</strong> to optionally show a separate cycle legend for every Primary Y trace instead of only the active calculation trace.</li>
+<li>Combined plots retain every selected Primary Y trace independently of the active Cycle Analysis trace. With cycle legends enabled, traces with identified peaks/troughs automatically receive separate cycle legends titled with their trace names. Each box includes Peak, Trough, Cycles, and Total ΔP for that trace; additional boxes initially stack along the same edge with a small gap. Existing calculated rows and optional moles summaries remain available. Use generated plot <strong>Plot Settings...</strong> to request legends for all Primary Y traces, including traces without saved markers.</li>
 <li>Export markers (<code>JSON/CSV</code>) and cycle results (<code>CSV</code>) when required.</li>
 <li>Push cycle payloads to Advanced Solubility workflows as needed.</li>
 </ol>
@@ -1217,6 +1270,24 @@
 <hr>
 <p><a id="advanced-speciation-and-equilibrium-workflows"></a></p>
 <h2 id="advanced-speciation-and-equilibrium-workflows">Advanced Speciation and Equilibrium Workflows<a class="headerlink" href="#advanced-speciation-and-equilibrium-workflows" title="Permanent link">&para;</a></h2>
+<h3 id="carbonate-mode-monitoring-hub-v4190">Carbonate Mode monitoring hub (v4.19.0)<a class="headerlink" href="#carbonate-mode-monitoring-hub-v4190" title="Permanent link">&para;</a></h3>
+<p>In either the Planning or Analysis workflow, enable <strong>Carbonate Mode</strong> when producing sodium carbonate from NaOH and CO₂. Carbonate equivalence follows <strong>2 NaOH + CO₂ → Na₂CO₃ + H₂O</strong>: one mole of CO₂ (and one carbonate carbon) for every two moles of NaOH, never a 1:1 NaOH:CO₂ conversion. Enter a target pH within <strong>10.50–12.40</strong> and, for Planning, optionally provide a manual CO₂ cycle dose. The primary forecast is the first descending pH crossing of the requested target; the guard point is 0.10 pH above that target and is the recommended stop-and-verify point. Carbonate equivalence remains a labelled chemistry reference rather than the primary stop target.</p>
+<p>Planning uses <strong>Total Vessel Volume (L)</strong> minus liquid volume to derive headspace. When Manual CO₂ per cycle is blank, it calculates the CO₂ dose from separate high and trough absolute-pressure inventories using CO₂ Van der Waals constants; it does not apply the equation directly to ΔP. The report identifies any ideal-gas fallback. Total vessel volume must exceed liquid volume and pressure drop cannot exceed the high setpoint.</p>
+<p>The carbonate operator plan reports full cycles allowed before the configurable guard point, then a maximum final partial CO₂ dose and pressure drop. Both target acceptance limits are configurable: bicarbonate default <strong>&lt;10%</strong> and carbonate default <strong>≥90%</strong>. The endpoint displays the model-produced carbonate/bicarbonate result and marks whether both quality checks passed. Stop and verify pH at the guard before applying the partial dose. Compatible measured Analysis-run history remains a median/range comparison, and a missing trajectory crossing is reported explicitly rather than replaced with a stoichiometric endpoint.</p>
+<p>The displayed stop threshold is a conservative <strong>stop and verify</strong> prompt above the entered target because CO₂ dosing lowers pH. It is decision support only: it does not operate equipment, replace a validated plant endpoint procedure, or guarantee product composition. Review the current pH and carbonate/bicarbonate trajectory before ending a batch.</p>
+<h3 id="partial-endpoint-charges-and-cylinder-pressure-decline">Partial endpoint charges and cylinder pressure decline<a class="headerlink" href="#partial-endpoint-charges-and-cylinder-pressure-decline" title="Permanent link">&para;</a></h3>
+<p>With <strong>Carbonate Mode</strong> enabled in Planning, the final timeline row uses the charge needed to reach the requested pH. The planner solves the selected pH model within that cycle, converts the dose to a charge pressure, and recalculates the delivered CO? from that pressure down to the trough. It then recomputes the ledger, cumulative uptake, and timeline pH using that dose. A fourth charge to 550 PSIg therefore uses the 550-to-trough inventory rather than repeating the uptake of the preceding full charges. Because this evaluates the model at the endpoint instead of interpolating between full cycles, the recommended pressure can differ from older forecasts.</p>
+<p>For a cylinder whose available charge pressure declines, enter <strong>Available charge pressures (PSIg)</strong> in the Planning Carbonate Mode card. Provide one maximum per cycle, in order, such as <code>730, 715, 700, 685, 670</code> for a 15 PSIg decline. Values are available charge pressures, not pressure increments. Each listed charge is consumed down to 0 PSIg, independently of the configured high pressure and Pressure drop per cycle inputs. The final charge may be reduced to reach the target pH. Leave the list blank for constant-pressure charges, and clear manual CO? dosing when using a pressure list.</p>
+<p>Planning uses recipe-compatible measured cycle temperatures from Analysis independently of pH-anchor calibration. A changed pH model or inferred vessel volume therefore does not silently force every charge back to ambient temperature. Temperatures are shifted by the change in starting temperature; charges beyond the observed sequence retain its last temperature. The current calibrated headspace and entered pressure list still determine each charge's gas inventory. The Planning summary identifies whether measured cycle temperatures or the configured temperature were used. With no compatible thermal history, Planning uses the configured temperature, so reaction heating remains unmodeled.</p>
+<p>After a successful run, the text below the pressure list explicitly states <strong>Last completed run USED your available charge pressures</strong> and lists the full-charge setpoints plus the final cycle's available maximum. The final charge instruction separately shows the lower pressure needed at the endpoint. This summary describes the completed run; rerun Planning after changing the list.</p>
+<p>Each full cycle uses its own pressure inventory. The final charge may be below that cycle's available maximum. If the list ends before the requested pH is reached, Planning retains only the supplied cycles and reports that more pressures are needed; it does not extrapolate the cylinder decline. The saved run and PDF retain the pressure schedule. These values are user-supplied planning assumptions, so update them as measured cylinder performance becomes available.</p>
+<h3 id="planning-pdf-report">Planning PDF report<a class="headerlink" href="#planning-pdf-report" title="Permanent link">&para;</a></h3>
+<p>After a sodium carbonate Planning scenario completes, select <strong>Generate PDF Report</strong> beside <strong>Open Plot in New Tab</strong>. The first page highlights the number of full charges, their pressure setpoint, the final partial-charge pressure, and the requested pH endpoint. Final pressure comes from the completed scenario's gas-inventory calculation; it is not calculated by multiplying full pressure by the partial-dose fraction.</p>
+<p>Choose whether to include run inputs, the full-cycle forecast table, speciation, calculation details, and the forecast plot. Set portrait or landscape layout, font, font size, and row padding before saving. The plot page always uses landscape orientation, regardless of the orientation selected for the other report pages. The operating summary and run warnings are always included. Missing or inconsistent pressure instructions are explicitly marked unavailable; manual mass-dose scenarios report mass instructions instead.</p>
+<p>The report captures the completed scenario when the export dialog opens. Later form edits do not change that report. Run Planning again to report revised inputs. The button is disabled while a new scenario is pending and is hidden in other workflows. Predictions retain the scenario's guard-point verification instructions and quality-check results.</p>
+<h3 id="analysis-pdf-report">Analysis PDF report<a class="headerlink" href="#analysis-pdf-report" title="Permanent link">&para;</a></h3>
+<p>After Analysis completes with real cycle data, select <strong>Generate PDF Report</strong> beside <strong>Open Plot in New Tab</strong>. The report uses the completed Analysis results and frozen run inputs. It includes a summary and run notes, with optional inputs, measured cycle tables, gas-uptake and calibration calculations, speciation, and plots. Measured pH anchors are explicitly distinguished from calculated and calibrated pH; raw uptake is retained alongside corrected uptake.</p>
+<p>Use the same page, font, and spacing controls as Planning. Plot pages always remain landscape. Analysis and Planning retain separate report preferences. Later control edits do not change a completed report. Older saved results without frozen inputs can still be exported, but their missing input provenance is identified; rerun Analysis to capture those details. Imported pressures retain their recorded psi basis.</p>
 <h3 id="purpose_11">Purpose<a class="headerlink" href="#purpose_11" title="Permanent link">&para;</a></h3>
 <p>Perform chemistry-driven analyses including cycle-to-speciation projections, planning guidance, and equilibrium summaries.</p>
 <h3 id="preconditions_11">Preconditions<a class="headerlink" href="#preconditions_11" title="Permanent link">&para;</a></h3>
@@ -1252,6 +1323,8 @@
 <li>Use the sticky <strong>Analysis Workflow Actions</strong> bar (top of Advanced Speciation outputs) for:<br>
    - <strong>Import from Cycle Analysis</strong><br>
    - <strong>Run Analysis</strong><br>
+   - <strong>Use Planning Assumptions</strong> to explicitly copy the frozen Planning chemistry basis into editable Analysis fields; tab changes never copy values implicitly.<br>
+   - <strong>Replay Plan on Real Cycles</strong> to retain the original approved plan while replaying its chemistry against real pressure, uptake, consumption, duration, and temperature records. Missing real fields are visibly marked as Planning fallbacks.<br>
    - <strong>Refresh cycle data</strong> (toggle)<br>
    - <strong>Relearn anchors</strong> (toggle)<br>
    - <strong>Use learned anchors/history</strong> (toggle)<br>
@@ -1263,6 +1336,8 @@
 <li><strong>Use learned anchors/history</strong> includes compatible global anchors and prior history.</li>
 <li><strong>Use ML pH</strong> applies the guarded ML-corrected pH channel when available.</li>
 <li>corrected pH is constrained to non-increasing cycle order so additional CO2 dosing cannot create an unrealistic upward pH reversal.</li>
+<li>a completed Planning run is the immutable comparison baseline until Planning is run again. The cycle explorer compares <strong>Planning baseline</strong>, <strong>real identified cycles</strong>, and <strong>replay on real conditions</strong> by cycle number and cumulative CO2.</li>
+<li>headline real-cycle pH uses measured, then calibrated, then calculated pH with its source shown. NaOH-Pitzer Analysis retains the finite NaOH/carbonate ledger for pH and carbon species while the batch remains basic; fixed-pCO2 carbonic-acid output is diagnostic only.</li>
 </ul>
 </li>
 <li>Verify anchored outputs:<br>
@@ -1294,7 +1369,10 @@
    - In <strong>Plot Settings...</strong>, set optional <code>Cycle x-min</code> / <code>Cycle x-max</code> to limit the plotted cycle range; leave either field blank for automatic bounds.<br>
    - Use <strong>Center bottom legend below x-axis label (fixed)</strong> to keep the bottom subplot legend centered below the shared x-axis label while the top legend remains draggable.<br>
    - Use the top/bottom legend row and wrapping controls to match the combined triple-axis legend layout behavior without resetting Data Trace visibility.<br>
-   - Plot Preview close syncs dragged legends and Plot Elements edits back to both the Advanced Speciation timeline and the generated new-tab timeline when it is open.<br>
+   - The Advanced Speciation timeline retains the canonical plot state. The new-tab timeline is a synchronized display: completed legend and Plot Elements edits propagate between it, the embedded timeline, and an open Plot Preview without changing the active editing canvas. Preview close also commits final placement.<br>
+   - Plot Preview, <strong>Export Timeline Plot</strong>, and new-tab <strong>Save As</strong> use the same export-sized presentation. Export saves an open matching preview directly; with preview closed, it rebuilds the same presentation from canonical state. Detached-tab export does not apply a separate layout correction or overwrite canonical placement.<br>
+   - Every plot tab provides Plot Preview. Other tab types use the same shared Plot Elements store and copy preview legend placement back when preview closes; exports preserve the visible placement across canvas sizes and DPI settings.<br>
+   - New Text plot elements default to centered horizontal and vertical alignment with BBox Shadow enabled. Saved element styles are retained.<br>
    - Use <strong>Reset plot layout</strong> to clear dragged legend/textbox placement and layout-manager overrides without changing axis ranges, title, trace styles, or legend visibility.</li>
 <li>Use cycle selector tools to inspect cycle-specific behavior.</li>
 <li>Export outputs:<br>
@@ -1329,16 +1407,17 @@
 <li>Speciation/equilibrium summaries tied to cycle-level data.</li>
 <li>Timeline artifacts and dashboard metrics suitable for compare/report/ledger.</li>
 <li>Measured-pH anchor editor rows persist globally in <code>solubility_inputs</code> and restore on Analysis tab build/restart.</li>
-<li>Latest Analysis run payload restores after restart when workspace context/signatures match persisted <code>sol_analysis_last_result_v2</code> metadata.</li>
+<li>The active sub-batch saves its last completed Analysis result and the transferred cycle payload. Restart restores this completed run without recomputing chemistry. Draft input or column edits do not discard it; a later completed Analysis run replaces the displayed result. Dataset/profile ownership still prevents results from crossing workspaces. Legacy cache-only records retain strict signature checks.</li>
 <li>Measured-pH anchored learning history and measured-anchor library persist in global settings stores and are reused across profiles when chemistry/model compatibility gates pass.</li>
 </ul>
 <h3 id="v4170-release-note-temperature-visualization-modes">v4.17.0 Release Note (Temperature Visualization Modes)<a class="headerlink" href="#v4170-release-note-temperature-visualization-modes" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Plot Settings now provides <code>axis</code>, <code>background</code>, and <code>linecolor</code> temperature visualization modes. <code>axis</code> remains the default and preserves existing v4.16.x figures.</li>
+<li><strong>Enable Temperature Axis</strong> also controls temperature background shading, line colors, and their colorbar. Uncheck it to omit optional temperature visuals. An explicitly selected temperature dataset on the left axis remains the primary plotted quantity. In multi-sheet plots, temperature traces begin where measurements exist and retain gaps for sheets without temperature; background shading does not extrapolate into those gaps. External temperature can use the grouped temperature axis even when internal temperature is unselected.</li>
 <li><strong>Background</strong> mode draws a subtle temperature color field behind the pressure trace; use it when temperature context matters more than an additional scale. <strong>Line Color</strong> mode colors the calculation pressure trace by temperature; use it when pressure/temperature correlation is the primary question.</li>
 <li>Configure <code>temperature_source</code> as <code>auto</code>, <code>z</code>, or <code>z2</code>; <code>auto</code> prefers external <code>z2</code> when available. Invalid or missing temperature data safely falls back to the legacy axis.</li>
 <li><code>temperature_background</code> and <code>temperature_line</code> support colormap, opacity/linewidth, colorbar visibility, location, width, padding, and label. Use <code>viridis</code>, <code>cividis</code>, or <code>plasma</code>; avoid rainbow maps for quantitative interpretation.</li>
-<li>Colorbars are layout-aware inset axes. The Layout Health Wizard now discovers their bounds along with temperature images and LineCollections. For large datasets, Background mode uses a two-row vectorized image and Line Color mode uses one vectorized collection, avoiding one artist per sample.</li>
+<li>Colorbars use managed figure axes. The Layout Health Wizard discovers their bounds along with temperature images and LineCollections. Colorbar placement measures the plot scales and spines independently of titles and legends, so repeated layout checks and Apply to Settings rebuilds do not progressively compress the plot. Combined title centering uses the same independent scale geometry. For large datasets, Background mode uses a two-row vectorized image and Line Color mode uses one vectorized collection, avoiding one artist per sample.</li>
 </ul>
 <p>Example configuration:</p>
 <pre><code class="language-python">temperature_visualization = &quot;axis&quot;       # legacy detached temperature axis
@@ -1377,7 +1456,7 @@ temperature_visualization = &quot;linecolor&quot;  # calculation pressure trace 
 <li>The y=0 control applies consistently to combined triple-axis derivative reference lines and core Figure 2 display/export renders.</li>
 <li>Data Trace Settings now guarantees that disabled traces are not plotted, including first and additional derivative traces such as <code>y2</code> and <code>y2_2</code>.</li>
 <li>When multiple Cycle Analysis Primary Y traces are loaded, Plot Settings can show <strong>Show cycle legends for all primary traces</strong>.</li>
-<li>The multi-trace cycle legend option is off by default; when off, only the active calculation trace contributes the cycle legend, preserving existing behavior.</li>
+<li>The multi-trace cycle legend option is off by default. Combined plots still automatically show named cycle legends for Primary Y traces with identified markers when cycle legends are enabled. This uses each trace's full-resolution data and its own saved markers, regardless of the active calculation trace.</li>
 <li>When enabled, each loaded Primary Y trace gets its own trace-labeled cycle summary legend.</li>
 </ul>
 <h3 id="v4159-release-note-csv-import-multi-trace-channel-names">v4.15.9 Release Note (CSV Import Multi-Trace Channel Names)<a class="headerlink" href="#v4159-release-note-csv-import-multi-trace-channel-names" title="Permanent link">&para;</a></h3>
@@ -2365,6 +2444,168 @@ temperature_visualization = &quot;linecolor&quot;  # calculation pressure trace 
 <hr>
 <h2 id="versioning-note">Versioning Note<a class="headerlink" href="#versioning-note" title="Permanent link">&para;</a></h2>
 <p>This manual tracks application behavior for the currently active repository state and must be updated incrementally with each user-facing feature change.</p>
+<h2 id="reaction-dashboard-endpoint-calibration-and-sodium-carbonate">Reaction Dashboard endpoint calibration and sodium carbonate<a class="headerlink" href="#reaction-dashboard-endpoint-calibration-and-sodium-carbonate" title="Permanent link">&para;</a></h2>
+<p>Changing the reaction definition invalidates its previous endpoint calibration.<br>
+Running the dashboard with calibrated uptake rechecks the current charge, reaction<br>
+steps, pressure/temperature trace and endpoint settings. Completion accounts for<br>
+stoichiometric coefficients: the 2 NaOH : 1 Na2CO3 reaction reaches 100% theoretical<br>
+conversion at its defined product capacity, rather than displaying 50%.</p>
+<p>For sodium carbonate, select the NaOH/CO2/Na2CO3 definition and enter the actual<br>
+starting-material charge, carbonate liquid volume, independent gas headspace and<br>
+gas temperature. The carbonate specification fields default to pH <strong>10.5–12.40</strong>,<br>
+with an editable target of <strong>11.4</strong>. Repeated charge limits default to <strong>0–780 PSIg</strong>.<br>
+The forecast uses the pH model selected in <strong>Planning</strong>, including its existing<br>
+Python fallback. Choose a model that supports NaOH/CO2 dose-based pH prediction.</p>
+<p><strong>Suggest Endpoint</strong> reports the predicted cycle interval inside specification,<br>
+the cycles to the selected target, and predicted pH after four and five charges.<br>
+It compares those results with the previous batch's observed four-to-five cycles;<br>
+that observation is not imposed on the calculation. Missing inputs or unresolved<br>
+model predictions produce an unavailable explanation. Pressure-based cycle counts<br>
+assume ideal-gas uptake and do not account for venting or leaks.</p>
+<p>If the mapped pressure trace reaches the modeled target dose, the suggestion can<br>
+be confirmed using <strong>Use Suggested Endpoint</strong> after checking measured pH. Carbonate<br>
+headspace calibration uses the modeled pH-target demand; this is distinct from<br>
+100% stoichiometric conversion. A predicted endpoint is not a measured pH pass.<br>
+Identify the charge cycles in Cycle Analysis so calibration can sum each<br>
+temperature-corrected pressure decay while excluding recharge intervals.<br>
+Dashboard cycle results include only the calibrated interval and leave the<br>
+original Cycle Analysis measurements unchanged.</p>
+<h3 id="replay-real-cycles-with-measured-co2-and-a-ph-anchor">Replay real cycles with measured CO2 and a pH anchor<a class="headerlink" href="#replay-real-cycles-with-measured-co2-and-a-ph-anchor" title="Permanent link">&para;</a></h3>
+<p>Replay tracking is remembered within the current profile/batch. Run <strong>Replay Plan on Real Cycles</strong> once to start tracking; after adding new real-cycle data, use <strong>Run Analysis</strong> to continue. For example, replay after four cycles saves the charge recommended for cycle five. When cycle five is loaded and analyzed, Analysis shows its actual charge pressure, end pressure, and CO2 uptake against that saved recommendation, including differences, and saves guidance for cycle six if more CO2 is needed. Completed analysis values and replay timelines remain in the batch's saved history across application restarts. Repeating Analysis or Replay on the same observed cycles and inputs preserves the original issued recommendation. Changing recipe or calibration inputs before the next cycle arrives can issue revised guidance; the previous recommendation remains saved, and comparison uses the latest issued revision. If revised analysis indicates no additional CO2 is needed, the pending charge is withdrawn from current guidance and retained in history.</p>
+<p>If earlier physical cycle records change or are no longer fully loaded, the affected recommendation is retained and marked as having changed source cycles instead of silently comparing against a different basis. A new batch starts with empty replay history. Running a new Planning scenario replaces the approved baseline and resets replay tracking, as before; run Replay again to start tracking against that new plan. Measured-consumption prompts occur only for an explicit replay, not each automatic continuation.</p>
+<p>Enter the measured pH against its completed cycle (for example, cycle 4), set the target pH, and choose <strong>Replay Plan on Real Cycles</strong>. After Analysis completes, it asks whether you have a net mass of CO2 consumed over all imported cycles. Enter grams of reactor uptake, excluding vented or leaked gas and supply-line inventory. Declining or cancelling retains the current headspace.</p>
+<p>An accepted mass fits an effective gas headspace using each actual peak/trough pressure (PSIg), its mean temperature, and the shared nonideal CO2 inventory model. Analysis shows the inferred liters, updates its total vessel volume by adding the liquid volume, and recomputes cycle inventories and outputs. The original Cycle Analysis measurements and frozen Planning baseline remain available. New cycle data invalidates the prior calibration.</p>
+<p>Analysis shows the forward charge estimate under <strong>CO2 required for target pH</strong>: additional grams of CO2, full charges if necessary, and the final partial-charge pressure and drawdown pressure in PSIg. This also works with calculated or calibrated pH, without an entered measured-pH anchor. When target total and current uptake are available, their difference supplies the dose, using calibrated uptake when available. Missing target-total or uptake inputs produce an explanation instead of a pressure instruction. The pressure ceiling is the highest observed charge pressure; confirm that it remains available. An unavailable or unreachable model state produces an explanation instead of a pressure instruction. These are equilibrium-model estimates; verify pH before the final dose, particularly for a next-day measurement taken under different temperature or gas exposure. The saved Analysis PDF includes the charge recommendation and measured-mass calibration in its run notes.</p>
+<h3 id="vdw-and-corrected-uptake-in-analysis">VDW and corrected uptake in Analysis<a class="headerlink" href="#vdw-and-corrected-uptake-in-analysis" title="Permanent link">&para;</a></h3>
+<p>The charge-pressure recommendation uses the same remaining CO2 shown in dosing<br>
+guidance: target total minus current uptake (corrected uptake when available,<br>
+otherwise VDW uptake). For example, a displayed remainder of 126.24 g is the<br>
+mass passed to the pressure solver. The pH anchor is not independently inverted<br>
+into a second, conflicting dose. Full charges and the final partial charge sum<br>
+to that remainder, using the configured headspace, temperature and observed<br>
+pressure limits. If the target total or uptake is unavailable, the charge plan<br>
+reports that missing information instead of substituting another dose basis.</p>
+<p>Analysis keeps imported VDW uptake and pH-calibrated uptake as separate cases.<br>
+The cycle timeline shows adjacent <strong>VDW: consumption / pH / speciation</strong> and<br>
+<strong>Corrected: consumption / pH / speciation</strong> columns. Each case uses its own<br>
+CO2 inventory for cumulative consumption, calculated pH and carbonate/bicarbonate<br>
+fractions. The summary and PDF notes retain both cases. These estimates describe<br>
+the same gas uptake and are never added together. Without a valid correction,<br>
+the corrected case is shown as unavailable.</p>
+<p>With the focused NaOH–CO2 Pitzer model selected for both Analysis models,<br>
+carbonate-cycle saturation diagnostics use the finite calculated aqueous state.<br>
+The nahcolite (NaHCO3) diagnostic is Q/K from ion activities and the selected<br>
+database's 25 °C phase constant. Estimated salt solids remain separate from<br>
+this diagnostic; they are not a full precipitation-equilibrium calculation.<br>
+Sodium-equivalent bookkeeping mass is not treated as charged bicarbonate.</p>
+<p>Real-cycle replay accepts measured subatmospheric gauge endpoints while their<br>
+absolute pressure remains positive. For example, a 689.3 to −1.9 PSIg cycle is<br>
+included in the optional consumed-CO2 headspace fit without clamping its endpoint.<br>
+Planning pressure-entry limits remain unchanged.</p>
+<h3 id="measured-ph-anchors-and-uptake">Measured pH anchors and uptake<a class="headerlink" href="#measured-ph-anchors-and-uptake" title="Permanent link">&para;</a></h3>
+<p>Analysis learns a pH response from the entered cycle/pH anchors at the supplied cumulative CO2 uptake. It preserves that uptake: pH anchors do not rescale measured gas mass. Between anchors, it interpolates measured pH against cumulative CO2 moles; beyond the measured range it uses the chemistry model with the nearest measured-minus-model pH difference. The uncalibrated chemistry remains available as a separate diagnostic. Calibrated fractions are pH-based estimates, not a new equilibrium species solve.</p>
+<p>With anchor learning enabled, the latest response is saved and reused by Planning for the same pH model, NaOH mass, solution volume and temperature. Planning uses the response during target-pH dose solving, including partial charges. Changing those chemistry inputs prevents reuse; resetting the owning profile's learning clears its saved response. Recompute Analysis after editing anchors to update the learned response. Matching entered anchors is a calibration result; accuracy outside the measured range still needs subsequent measurements.</p>
+<p>Completed Analysis runs with measured CO2 mass and at least two pH anchors are retained as separate verified references when the last anchor reaches the target. A compatible verified reference takes precedence over the latest response from an incomplete run. Planning matches NaOH/water charge and gas molar mass (1%), nominal vessel volume when recorded (1%), and baseline temperature (5 C). Workspace profile and pH model names do not prevent reuse of physical observations. A different estimated solution volume alone does not discard a matching recipe's measurements.</p>
+<p>Planning uses the verified effective gas volume inferred from measured mass, the selected gas molar mass (including 13CO2), and the reference's per-cycle temperatures shifted by any baseline temperature difference. It sums each planned pressure-drop inventory, then solves the final partial dose and pressure against the same learned pH response. The output identifies its verified reference. Predictions therefore depend on the planned pressure schedule and expected temperatures; a fractional cycle is relative to its scheduled full charge.</p>
+<p><strong>Shared Chemistry Models</strong> and <strong>Shared Batch &amp; Model Inputs</strong> sit above the Planning, Analysis, and Reprocessing tabs. Select the speciation model there; leave “Use same model for speciation and predicted pH” checked unless you deliberately want a separate pH model. Changes apply to new runs in every workflow. Completed results and frozen Planning references retain their original model choices.</p>
+<p>The shared speciation model, separate predicted-pH model (if selected), and linking checkbox are remembered per profile/batch. Starting a valid Planning or Analysis run records that selection in the active batch, without requiring <strong>Save batch</strong>. Switching batches or reopening the profile restores its saved selection. Older batches whose workflow defaults disagree with the saved solver model restore the solver model, rather than replacing it with a default. A model that is no longer installed uses the normal available-model fallback.</p>
+<p>Enter NaOH mass, water mass, final solution volume, temperature, vessel volume, and headspace inputs in the shared panel. Analysis reads the entered water mass when importing cycle data; it does not require a separate hidden water entry. In carbonate mode, water mass and final solution volume remain independently editable: water grams describe solvent, while solution liters include dissolved material. Workflow temperature-source controls still choose manual temperature or a measured trace.</p>
+<p>The shared CO₂ molar-mass entry also uses the Cycle Analysis gas variable. Ordinary CO₂ is 44.0095 g/mol; ¹³CO₂ is approximately 45.002 g/mol. A verified ¹³CO₂ reference is intentionally not applied to an ordinary-CO₂ batch. Planning identifies the reference it used, or reports a model-only forecast when no reference matches. To compare against an earlier run, match the gas identity, NaOH/water masses, vessel volume, temperature, charge-pressure schedule, target pH, and learning setting—not just the number of cycles. A matching verified five-charge run can yield four full charges followed by a fifth partial; unrelated recipes are not forced to that count.</p>
+<p>Operator-confirmed references are restored from <code>verified_ph_reference_runs.json</code> at startup, separately from transient settings and imported traces. Resetting a learned response does not erase this confirmed experiment library. The confirmed reference preserves the saved pressure order (730, 689.3, 664.4, 480.8, 721.6 PSIg), 656.9 g of 13CO2, pH 13.01 after charge 4 and pH 11.21 after charge 5. Under that planned pressure sequence, the pH 11.4 endpoint is approximately 639.99 g and 4.90 scheduled cycles. Interpolation is an estimate between two measured endpoints, not a new measurement.</p>
+<h2 id="batches-within-a-production-profile">Batches within a production profile<a class="headerlink" href="#batches-within-a-production-profile" title="Permanent link">&para;</a></h2>
+<p>A profile represents a production job. Use the <strong>Batch</strong> selector in <strong>Data ? Current Workspace Profile</strong> to keep multiple production batches inside that job. Existing profiles become a first batch using their recorded batch number, or ?Batch 1? if none was recorded.</p>
+<ul>
+<li><strong>New batch</strong> saves the current batch and creates a named workspace. Plot and chemistry setup are inherited; workbook selection, column mappings, identified cycles, measured pH anchors and Analysis results start empty. Load the new batch?s workbook and sheets normally.</li>
+<li>Selecting another batch saves the outgoing workspace automatically and restores the selected batch?s workbook references, sheets, columns, plots, cycle edits, chemistry inputs, model choices and latest Analysis result. Wait for loading or analysis to finish before switching.</li>
+<li>Startup/profile restore stages the saved sheet mode, included-sheet order and column mappings before loading worksheet data. Each included worksheet is loaded once for the finalized stitch; normal interactive mode changes retain immediate loading.</li>
+<li><strong>Save batch</strong> saves immediately. <strong>Rename</strong> changes the batch name and identifier. Closing the app and loading another profile also save the current batch through the workspace autosave path.</li>
+<li><strong>Compare batches</strong> selects two batches from the same job and opens the existing Compare workspace. Each side uses that batch?s saved data and settings. Marker corrections saved from Compare belong to the selected batch, even when another batch is active.</li>
+<li><strong>Analysis runs</strong> shows the active batch?s retained result envelopes and save timestamps. The latest result remains the one restored into Analysis; earlier distinct successful results remain available in this read-only audit view.</li>
+</ul>
+<p>Batch workspaces are stored together in the profile JSON and travel with profile import/export. Workbook data stays in the source files: keep those files available, or relink them when prompted. Batch saving always retains workbook paths. Existing profile tools and Ledger readers continue to see the active batch. No application version change is required.</p>
+<h3 id="replay-derived-reaction-values-and-gas-headspace">Replay-derived reaction values and gas headspace<a class="headerlink" href="#replay-derived-reaction-values-and-gas-headspace" title="Permanent link">&para;</a></h3>
+<p>After <strong>Replay (real conditions)</strong>, accept measured CO? consumption and enter the net mass consumed across the input cycles. The <strong>Calculated Values for input reaction.</strong> tile sits directly beneath Analysis?s <strong>Target pH Controls</strong>. It shows calculated gas headspace, liquid reaction volume, inferred total vessel volume, measured CO? consumption, calculated consumed moles, input cycle count, and average consumption per cycle. It uses the accepted calibration and clears when its workspace is cleared.</p>
+<p>An accepted calibration replaces <strong>Plot Settings ? Gas Model (Van der Waals) ? Gas Headspace Volume (L)</strong> automatically and saves that value with the batch?s plot settings. This field contains gas headspace only. Analysis?s total vessel volume remains liquid volume plus effective gas headspace. Canceling the mass prompt or entering invalid calibration data leaves the gas setting unchanged. Rendering the tile does not override a later manual volume edit or rerun a solver.</p>
+<h3 id="cycle-speciation-timeline-axis-ranges">Cycle Speciation Timeline axis ranges<a class="headerlink" href="#cycle-speciation-timeline-axis-ranges" title="Permanent link">&para;</a></h3>
+<p>When the planning cycle timeline is opened in a new tab, choose <strong>Plot Settings</strong> and use <strong>Timeline Axis Ranges</strong> to set minimum and maximum values for the shared cycle x-axis, species percentage, Equilibrium / Corrected / Reference pH, and cycle CO2 uptake (g). Leave either field blank to retain its automatic/default bound. Choose Apply to save the ranges and refresh the plot; the same ranges are used in previews and exports. Entries must be finite numbers, and an entered minimum must be smaller than an entered maximum. If one bound crosses the default opposite bound, enter both bounds to define the desired range.</p>
+<h3 id="cycle-speciation-timeline-new-tab-layout-and-saving">Cycle Speciation Timeline new-tab layout and saving<a class="headerlink" href="#cycle-speciation-timeline-new-tab-layout-and-saving" title="Permanent link">&para;</a></h3>
+<p>In the timeline tab, select <strong>SVG</strong> beside <strong>Save As</strong> to write an SVG; select additional formats to save PNG/PDF/SVG together under the same base filename. Timeline exports show progress while the figure is built and written, and report export preparation errors.</p>
+<p>Move legends and Plot Elements in <strong>Plot Preview</strong>, then close the preview to transfer edits to the timeline display and its generated tab. Closing preserves manual legend placement after element-driven refreshes. Use <strong>Layout Wizard</strong> to check and correct excess whitespace; generated timeline tabs, their previews, and rebuilt exports allow measured local bottom and side margin corrections without rewriting saved margins. The combined triple axis workflow is unchanged.</p>
+<p>With the current Cycle Timeline Plot Preview open, timeline PNG/PDF/SVG export uses that preview's axes, Plot Elements, and legend positions without rerunning margin compaction or automatic legend anchoring. Rebuilt exports still receive normal layout preparation when no matching current preview is available.</p>
+<h3 id="fresh-runs-and-live-charge-plan-progress">Fresh runs and live charge-plan progress<a class="headerlink" href="#fresh-runs-and-live-charge-plan-progress" title="Permanent link">&para;</a></h3>
+<p>A new profile starts a fresh run: chemistry inputs, measured observations, cycle markers, processing drafts, run results and learned calibration are reset. A new batch keeps reusable recipe quantities and model choices but starts without the outgoing run's observations, results or reference learning. Saved batches retain their own calibration and analysis state.</p>
+<p>The <strong>Charge plan</strong> above <strong>Planning Actions</strong> lists cycle charge pressure, drawdown pressure and CO2 mass, identifies the <strong>GUARD</strong> checkpoint, and shows completed measured cycles with green checkmarks. Run Planning once, then assign all desired peaks and troughs in Cycle Analysis. Marker edits update only the local cycle summary and plots; they do not run Planning or Analysis. When ready, expand the Cycle Analysis advanced controls and choose <strong>Send to Advanced Speciation &amp; Equilibrium Engine</strong> to send the complete current cycle set and run Analysis. That explicit handoff also refreshes an existing Planning scenario: the measured peaks replace the corresponding entries in <strong>Available charge pressures</strong>, future entries are retained, and Planning recalculates with actual completed-cycle peak/trough pressures and temperatures. Recalculation runs in the background; stale results from an outgoing run are discarded. These explicit updates preserve the original plan used for comparison.</p>
+<p>After any completed cycle, use <strong>Enter cycle pH / verified CO2 consumption</strong> in Planning. Run Planning and load the completed Cycle Analysis data first. The dialog identifies the latest imported completed cycle: enter equilibrated solution pH after that cycle, or cumulative verified net CO2 consumption in grams over all imported completed cycles, not just the last cycle's uptake. Repeat after subsequent cycles as measurements become available. The guard checkpoint still offers an automatic reminder. Solution pH updates remaining-dose pressure recommendations through the existing pH continuation solver; verified net uptake recalibrates effective gas headspace from the measured pressure/temperature history and triggers replanning. Cancel preserves the current guidance. Exclude leaks, vented gas and supply-line inventory from a net-uptake measurement. Recheck equilibrated pH before the endpoint dose: calculation digits do not establish instrument accuracy or process precision.</p>
+<p>Endpoint-pH fields share one value across workflows and the Reaction Dashboard. Measured pH inputs, initial guesses and speciation-plot pH remain distinct because they describe different quantities. Literal <code>{Batch}</code> in plot/title templates expands to the active batch name when rendered or exported; templates remain editable.</p>
+<p>Workflow tiles reflow using their actual minimum widths. Wide controls remain reachable through horizontal scrolling on narrower windows; the notebook height follows the reflowed content. Inputs excluded by the selected model, inactive carbonate controls, manual temperature when a mapped trace is selected, and overridden pressure controls are disabled while retaining their values.</p>
+<h3 id="planning-results-in-batch-sub-profiles">Planning results in Batch sub-profiles<a class="headerlink" href="#planning-results-in-batch-sub-profiles" title="Permanent link">&para;</a></h3>
+<p>A completed Planning scenario is saved automatically to the active Batch in an existing saved profile. Saving the profile also includes the accepted Planning output and live continuation state. Reopening that Batch restores its saved Planning timeline and charge-plan output without rerunning the scenario. Each Batch retains its own plan. Profiles saved before this support was added need one successful Planning run to populate the saved output. Changing assumptions requires a new Planning run to update the accepted plan.</p>
+<p>After reopening a saved plan, <strong>Enter cycle pH / verified CO2 consumption</strong> remains available once measured cycles are loaded. The measurement updates guidance using the saved scenario's chemistry inputs, including its temperature and solution volume.</p>
+<h3 id="cycle-transfer-target-consistency">Cycle transfer target consistency<a class="headerlink" href="#cycle-transfer-target-consistency" title="Permanent link">&para;</a></h3>
+<p>After sending cycles to Advanced Speciation &amp; Equilibrium, each identified cycle<br>
+appears once in the timeline even when workflow refreshes overlap. For the NaOH–CO2<br>
+Pitzer model, Analysis computes the CO2 target using the same finite-inventory<br>
+model as its calculated pH and the selected gas molar mass, including 13CO2.<br>
+“Target total” includes CO2 already absorbed; “remaining” is the additional amount.<br>
+The dosing preview follows the same model. Restart and resend cycles after this<br>
+fix to refresh previously cached results.</p>
+<h3 id="shared-analysis-and-planning-charge-progress">Shared Analysis and Planning charge progress<a class="headerlink" href="#shared-analysis-and-planning-charge-progress" title="Permanent link">&para;</a></h3>
+<p>For an ongoing run, Planning retains the imported cycles' accepted CO2 uptake<br>
+and uses the latest measured trough for listed future charges. Fresh scenarios<br>
+without completed cycles retain the 0 PSIg trough. The final charge is solved<br>
+from the required gas inventory; a negative measured trough is supported by the<br>
+same native/Python pressure solvers used in Analysis.</p>
+<p>Both tabs display the shared charge plan and cycle tiles, including completed<br>
+cycles, recorded CO2 amounts and planned doses. An accepted Analysis charge<br>
+recommendation refreshes both displays. The cycle pH / verified consumption<br>
+action is available in either tab and uses the same measurement workflow.<br>
+Existing saved results must be recalculated after restarting to replace old<br>
+pressure assumptions. Pressure display digits do not imply measurement accuracy.</p>
+<h3 id="cycle-timeline-starting-conditions-and-fixed-legend">Cycle Timeline starting conditions and fixed legend<a class="headerlink" href="#cycle-timeline-starting-conditions-and-fixed-legend" title="Permanent link">&para;</a></h3>
+<p>The timeline plot includes <strong>Cycle 0</strong> when the accepted simulation contains its<br>
+initial chemistry snapshot. This point shows the sodium inventory and selected<br>
+model pH before cycle uptake. Its cycle uptake is zero; completed-cycle counts,<br>
+reaction totals, and forensic comparisons continue to use the real cycles only.<br>
+Re-run an older saved simulation to capture initial conditions if its plot still<br>
+starts at Cycle 1. Display, generated tabs, preview, and export use the same<br>
+plot-only baseline. Explicit axis bounds and Trace Start filters still apply.</p>
+<p>Selecting <strong>Center bottom legend below x-axis label (fixed)</strong> keeps the bottom<br>
+legend centered and fixed after layout solves and resizing. Layout health checks<br>
+its presence and visibility as well as label/tick clearance, clipping, and lower<br>
+whitespace. A hidden or detached expected legend is restored. Fixed legends use<br>
+their own placement path rather than the ordinary in-subplot fallback or wide<br>
+legend anchor probing. Profile margins remain saved settings; required safety<br>
+space is measured locally for the active figure.</p>
+<p>Fixed bottom timeline legends remain centered on the destination plot when<br>
+synchronizing between the display and preview, even when their canvas sizes<br>
+are different. Preview lower whitespace is compacted locally without changing<br>
+saved profile margins. The fixed legend respects the Layout Wizard's selected<br>
+legend-to-label gap and maximum bottom whitespace.</p>
+<p>The preview Layout Wizard follows the current preview figure after Autofix or<br>
+Apply to Settings rebuilds it. Subsequent actions inspect and redraw that visible<br>
+figure; preview legend callbacks remain independent of generated-tab callbacks.</p>
+<p>Cycle Timeline PNG, PDF, and SVG exports preserve the complete fixed bottom<br>
+legend when saving an open preview or rebuilding without a preview. Export<br>
+resolution changes preserve the preview layout and page dimensions.</p>
+<p>Startup and profile restoration silently respect disabled automatic axis<br>
+ranges. Explicit Refresh Axis Ranges actions still explain when all axes are<br>
+locked; the saved preferences and range values are unchanged by startup.</p>
+<h3 id="advanced-plot-layout-and-x-axis-types">Advanced plot layout and X-axis types<a class="headerlink" href="#advanced-plot-layout-and-x-axis-types" title="Permanent link">&para;</a></h3>
+<p>Advanced plot tabs use <strong>Layout Wizard</strong> to fit native subplot labels, legends, facets, and colorbars to the current canvas. Layout checks reclaim excess margins without moving axis-local legend anchors. Display resizing and export profile application use the same advanced subplot fitting path. If the canvas is too small, the wizard reports unresolved clipping.</p>
+<p>Numeric X columns, including numbers stored as text, use numeric ticks (for example, titrant volume in mL). Datetime columns and consistently parseable date strings use date ticks. Other text and mixed categories retain their original labels; numeric X values are never interpreted as nanoseconds since 1970.</p>
+<p>Matplotlib 3.10.9 or newer is required to avoid the upstream Agg text-coordinate binding warning that can report integer pixel positions as floats. This fix does not round or truncate scientific X values. Restart the application after updating Matplotlib so its compiled renderer is reloaded.</p>
+<h3 id="advanced-plot-wizard-text-and-tick-settings">Advanced Plot Wizard text and tick settings<a class="headerlink" href="#advanced-plot-wizard-text-and-tick-settings" title="Permanent link">&para;</a></h3>
+<p>The inspector has Global, Text &amp; Ticks, and Layer tabs. Text &amp; Ticks controls title, suptitle, X/Y tick labels, X/Y axis labels, and legend text sizes in points. Y sizes apply to both left and right axes. Blank sizes retain automatic defaults.</p>
+<p>Set major and minor tick intervals independently for X, left Y, and right Y. Intervals use the plotted axis units: date axes use days and category axes use category positions. Blank intervals retain automatic spacing; entered sizes and intervals must be positive finite numbers. The Draggable legend checkbox enables moving the legend with the mouse in the plot.</p>
+<p>These settings are stored with recipes and used by preview, rendered plots, refresh, and exports. The suptitle appears above the plot title; layout fitting reserves space for both. Both headings share the horizontal center of the first plot axes, including after resizing or layout fitting. For faceted plots, this is the first panel, where the plot title appears.</p>
+<p>The wizard also remembers its latest inputs automatically, including global fields, layer order and settings, metric selections, and unfinished entries. Closing and reopening restores the draft without requiring a named recipe or a rendered plot. Save the current profile through Profiles to include this draft in its JSON; loading that profile restores its own draft. Switching profiles closes the old wizard so its controls cannot overwrite the newly loaded profile. Editing an existing plot or explicitly choosing a recipe still loads that plot or recipe.</p>
+<p>Text &amp; Ticks edits also become application defaults for profiles without a saved wizard draft, including newly created profiles. This covers text sizes, major/minor tick intervals, and the draggable-legend option. Saved profile drafts retain their own values; loading one does not replace these shared defaults. Blank entries remain automatic. These defaults use the normal settings save mechanism; no separate recipe save is needed.</p>
+<p>Advanced plot metric discovery and X-axis date conversion use explicit per-value date parsing, avoiding pandas format-inference warnings when probing comments or category text. Numeric X values retain priority; X columns containing non-date categories retain their labels. Date strings may use mixed formats; ambiguous dates follow pandas month-first defaults.</p>
+<h3 id="profile-placeholders-in-rendered-text">Profile placeholders in rendered text<a class="headerlink" href="#profile-placeholders-in-rendered-text" title="Permanent link">&para;</a></h3>
+<p>Use <code>{Batch}</code> and <code>{Project}</code> in any plotted text field to insert the active profile Batch # and Project #. This applies globally to plot families, titles, suptitles, axis labels, tick labels, legends, annotations, and table text, including previews and PNG/PDF/SVG exports. Substitution happens before text is measured for layout. Saved field and recipe templates keep their placeholders for reuse with other profiles; refresh or rerender after switching profiles. Unknown placeholders remain literal. An unset batch retains the existing <code>Batch 1</code> fallback; an unset project produces empty text.</p>
+<h3 id="inspecting-profile-inputs-and-using-text-commands">Inspecting profile inputs and using text commands<a class="headerlink" href="#inspecting-profile-inputs-and-using-text-commands" title="Permanent link">&para;</a></h3>
+<p>Click a profile name in <strong>Process Profiles</strong> to open its saved active-batch input summary. Values are read-only; inspecting a profile does not load it or change the current workspace. Missing fields in older profiles display ?Not recorded.? Close the popup to return to the profile actions.</p>
+<p>The popup lists the corresponding case-sensitive text commands: <code>{Project}</code>, <code>{Batch}</code>, <code>{Item}</code>, <code>{Suptitle}</code>, <code>{Gas}</code>, <code>{VesselVolume}</code>, <code>{VdwA}</code>, <code>{VdwB}</code>, <code>{GasMolarMass}</code>, <code>{StartingMaterial}</code>, <code>{StartingMolarMass}</code>, <code>{StartingMass}</code>, and <code>{StoichRatio}</code>. Use these wherever existing <code>{Batch}</code> and <code>{Project}</code> text commands are supported, including plot titles, labels, annotations, and exported figure text. Values come from the applied active workspace; load the desired profile/batch first. Units appear beside the fields in the popup. Unset inputs expand to empty text, except <code>{Batch}</code>, which retains the <code>Batch 1</code> default. Unknown commands and braces within inserted values remain literal. Gas preset and van der Waals constants are retained in newly saved profile snapshots; older snapshots cannot recover values they never stored.</p>
     </main>
   </div>
   <div id="image-lightbox" role="dialog" aria-modal="true" aria-label="Screenshot viewer">

@@ -2530,7 +2530,48 @@ from typing import (
     Union,
 )
 
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+from matplotlib.backends.backend_tkagg import (
+    FigureCanvasTkAgg as _FigureCanvasTkAgg,
+)
+from matplotlib.backends.backend_tkagg import (
+    NavigationToolbar2Tk,
+)
+
+class FigureCanvasTkAgg(_FigureCanvasTkAgg):
+    """Keep every embedded preview at its own monitor DPI and allocated size."""
+
+    def _update_device_pixel_ratio(self, event=None):
+        """Refresh preview DPI without enlarging its requested widget dimensions.
+
+        Accepts an optional Tk map event and returns None. Updates only the live
+        figure and backing canvas; export settings remain independent. Destroyed
+        widgets are ignored because queued map events can outlive dialogs.
+        """
+        try:
+            widget = self.get_tk_widget()
+            ratio = _detect_windows_scale(widget.winfo_toplevel().winfo_id())
+            if ratio is None:
+                return super()._update_device_pixel_ratio(event)
+            if self._set_device_pixel_ratio(ratio):
+                self.resize(
+                    SimpleNamespace(
+                        width=widget.winfo_width(), height=widget.winfo_height()
+                    )
+                )
+        except tk.TclError:
+            pass
+
+    def resize(self, event):
+        """Resize the preview backing store using its current monitor DPI.
+
+        Takes a Tk configure event with pixel width/height; returns None. Refreshes
+        figure DPI before the backend converts pixels to inches, preventing stale
+        high-DPI text after undocking. Toolkit errors follow backend handling.
+        """
+        ratio = _detect_windows_scale(self.get_tk_widget().winfo_toplevel().winfo_id())
+        if ratio is not None:
+            self._set_device_pixel_ratio(ratio)
+        super().resize(event)
 
 from matplotlib.widgets import SpanSelector
 
@@ -22027,6 +22068,51 @@ def _detect_windows_scale(hwnd: Optional[int] = None) -> Optional[float]:
 
     return None
 
+
+
+def _display_workarea(window) -> Tuple[int, int, int, int]:
+    """Return usable monitor bounds in pixels for a Tk window.
+
+    Uses the nearest Windows monitor so undocking and negative desktop origins
+    remain valid. Takes a live Tk window and returns (x, y, width, height).
+    Queries only; native API failures fall back to Tk screen bounds.
+    """
+    if sys.platform.startswith("win") and ctypes is not None:
+        try:
+            from ctypes import wintypes
+
+            class MonitorInfo(ctypes.Structure):
+                """Describe native monitor rectangles with pointer-safe handles."""
+
+                _fields_ = [
+                    ("cbSize", wintypes.DWORD),
+                    ("rcMonitor", wintypes.RECT),
+                    ("rcWork", wintypes.RECT),
+                    ("dwFlags", wintypes.DWORD),
+                ]
+
+            user32 = ctypes.windll.user32
+            monitor_from_window = user32.MonitorFromWindow
+            monitor_from_window.restype = wintypes.HANDLE
+            monitor = monitor_from_window(wintypes.HWND(window.winfo_id()), 2)
+            info = MonitorInfo()
+            info.cbSize = ctypes.sizeof(info)
+            if user32.GetMonitorInfoW(wintypes.HANDLE(monitor), ctypes.byref(info)):
+                rect = info.rcWork
+                return (
+                    rect.left,
+                    rect.top,
+                    rect.right - rect.left,
+                    rect.bottom - rect.top,
+                )
+        except (AttributeError, OSError, TypeError, ValueError, tk.TclError):
+            pass
+    return (
+        0,
+        0,
+        max(1, window.winfo_screenwidth()),
+        max(1, window.winfo_screenheight()),
+    )
 
 _enable_windows_dpi_awareness()
 
@@ -115527,9 +115613,9 @@ class UnifiedApp(tk.Tk):
             f"GL-260 Data Analysis & Processing Engine {APP_VERSION}. Written & Maintained by Mike Moheban, M.S."
         )
 
-        self.minsize(
-            self._scale_length(1400), self._scale_length(900)
-        )  # keep buttons visible on smaller displays
+        self.bind_class("Toplevel", "<Map>", self._on_display_window_map, add="+")
+        self.after_idle(self._adapt_display_layout)
+        self.after(750, self._poll_display_layout)
         try:
             self.update_idletasks()
         except Exception:
@@ -120806,6 +120892,172 @@ class UnifiedApp(tk.Tk):
             command=self._optimize_for_current_display,
         )
 
+    def _install_responsive_toolbar(self, container, groups):
+        """Wrap ordered toolbar groups into rows as their available width changes.
+
+        Takes a Tk container and its ordered child frames. Returns None. Replaces
+        their pack layout with grid and binds a coalesced configure callback;
+        commands and child controls are retained. Destroyed containers are ignored.
+        """
+        for group in groups:
+            group.pack_forget()
+        state = {"pending": False, "positions": None}
+
+        def reflow():
+            """Measure and place toolbar groups once per idle resize burst.
+
+            No arguments or return value. Updates grid only when row assignments
+            change, avoiding configure feedback loops; ignores destroyed widgets.
+            """
+            state["pending"] = False
+            try:
+                available = max(container.winfo_width(), 1)
+                row = column = used = 0
+                positions = []
+                for group in groups:
+                    width = group.winfo_reqwidth() + 8
+                    if used and used + width > available:
+                        row += 1
+                        column = used = 0
+                    positions.append((row, column))
+                    used += width
+                    column += 1
+                positions = tuple(positions)
+                if positions != state["positions"]:
+                    state["positions"] = positions
+                    for group, (row, column) in zip(groups, positions, strict=True):
+                        group.grid(row=row, column=column, sticky="w", padx=4)
+            except tk.TclError:
+                pass
+
+        def schedule(event=None):
+            """Coalesce container configure events into one idle layout pass.
+
+            Accepts an optional Tk event; returns None. Schedules an idle callback
+            only for this container and leaves child configure events untouched.
+            """
+            if event is not None and event.widget is not container:
+                return
+            if not state["pending"]:
+                state["pending"] = True
+                container.after_idle(reflow)
+
+        container.bind("<Configure>", schedule, add="+")
+        schedule()
+
+    def _display_signature(self):
+        """Return monitor topology and root DPI for inexpensive change detection.
+
+        No inputs or mutations. Returns a tuple of work area, DPI and virtual
+        desktop bounds, so undocking is detected even when only a dialog occupied
+        the removed monitor. Unsupported native APIs use an empty topology tuple.
+        """
+        topology = ()
+        if sys.platform.startswith("win") and ctypes is not None:
+            try:
+                topology = tuple(
+                    ctypes.windll.user32.GetSystemMetrics(index)
+                    for index in (76, 77, 78, 79)
+                )
+            except (AttributeError, OSError):
+                pass
+        return (_display_workarea(self), self._detect_display_scale(), topology)
+
+    def _fit_display_window(self, window):
+        """Clamp one visible window without changing application scaling.
+
+        Takes a Tk root/toplevel and returns None. Updates minimum size and
+        geometry only. Hidden, minimized, maximized or destroyed windows remain
+        untouched to preserve preview ownership and window-manager state.
+        """
+        try:
+            if not window.winfo_exists() or window.state() != "normal":
+                return
+            if not window.winfo_ismapped():
+                return
+            x, y, width, height = _display_workarea(window)
+            max_w, max_h = max(1, width - 32), max(1, height - 64)
+            min_w, min_h = (800, 500) if window is self else window.minsize()
+            window.minsize(min(min_w, max_w), min(min_h, max_h))
+            w = min(window.winfo_width(), max_w)
+            h = min(window.winfo_height(), max_h)
+            left = max(x, min(window.winfo_x(), x + width - w - 16))
+            top = max(y, min(window.winfo_y(), y + height - h - 48))
+            if (w, h, left, top) != (
+                window.winfo_width(),
+                window.winfo_height(),
+                window.winfo_x(),
+                window.winfo_y(),
+            ):
+                window.geometry(f"{w}x{h}+{left}+{top}")
+        except tk.TclError:
+            return
+
+    def _on_display_window_map(self, event):
+        """Fit the newly mapped dialog without refreshing other windows.
+
+        Takes a Tk map event and returns None. Coalesces map events into one
+        local geometry pass. Never changes scaling, fonts or plot controllers;
+        destroyed windows are ignored by the deferred geometry helper.
+        """
+        window = event.widget
+        if not isinstance(window, tk.Toplevel):
+            return
+        if getattr(window, "_gl260_fit_pending", False):
+            return
+        window._gl260_fit_pending = True
+
+        def fit_mapped_window():
+            """Fit the captured dialog once and clear its pending-event flag.
+
+            No inputs or return value. Mutates only the captured window; toolkit
+            teardown is handled by the helper without reopening hidden windows.
+            """
+            window._gl260_fit_pending = False
+            self._fit_display_window(window)
+
+        self.after_idle(fit_mapped_window)
+
+    def _poll_display_layout(self):
+        """Check display topology periodically without traversing unchanged UI.
+
+        No inputs or return value. Adapts live windows only after monitor bounds
+        or DPI change, then schedules another check. Stops on root destruction;
+        normal resizing remains owned by existing widget layout callbacks.
+        """
+        try:
+            signature = self._display_signature()
+            if signature != getattr(self, "_display_layout_signature", None):
+                self._adapt_display_layout()
+            self.after(750, self._poll_display_layout)
+        except tk.TclError:
+            return
+
+    def _adapt_display_layout(self):
+        """Fit application windows and refresh toolbar DPI after display changes.
+
+        No inputs or return value. Traverses live Tk descendants once per display
+        transition, clamps window minima/geometry to each monitor work area, and
+        refreshes all Matplotlib toolbars. User zoom and export sizes are retained.
+        Destroyed widgets are skipped; no plot data is recomputed.
+        """
+        self._display_layout_signature = self._display_signature()
+        self._apply_tk_scaling(getattr(self, "_ui_scale", 1.0))
+        if hasattr(self, "_default_font_size"):
+            self._apply_accessible_fonts(base_size=self._resolve_base_font_size())
+        pending = [self]
+        while pending:
+            widget = pending.pop()
+            try:
+                pending.extend(widget.winfo_children())
+                if isinstance(widget, NavigationToolbar2Tk) and widget.winfo_ismapped():
+                    widget._rescale()
+                    widget.canvas._update_device_pixel_ratio()
+                if widget is self or isinstance(widget, tk.Toplevel):
+                    self._fit_display_window(widget)
+            except (tk.TclError, AttributeError):
+                continue
+
     def _initialize_ui_scaling(self) -> float:
         """Perform initialize UI scaling.
         Used to keep the workflow logic localized and testable."""
@@ -120822,23 +121074,19 @@ class UnifiedApp(tk.Tk):
         return scale
 
     def _compute_ui_scale(self, explicit: Optional[float] = None) -> float:
-        """Compute UI scale.
-        Used to derive UI scale for analysis or plotting."""
+        """Return persisted user zoom, independent of monitor DPI or resolution.
+
+        Optional explicit ratio overrides settings. Returns a bounded float;
+        does not mutate state. Missing settings use 1x so display changes cannot
+        become a second zoom factor. Invalid stored values are ignored.
+        """
 
         override = explicit
         if override is None:
             stored = settings.get("ui_scale_ratio")
             if isinstance(stored, (int, float)) and math.isfinite(stored):
                 override = float(stored)
-        detected = self._detect_display_scale()
-        try:
-            screen_w = float(self.winfo_screenwidth())
-            screen_h = float(self.winfo_screenheight())
-            base_w, base_h = 1920.0, 1080.0
-            resolution_hint = min(screen_w / base_w, screen_h / base_h)
-        except Exception:
-            resolution_hint = 1.0
-        candidate = override or detected or resolution_hint or 1.0
+        candidate = override or 1.0
         return max(MIN_UI_SCALE, min(float(candidate), MAX_UI_SCALE))
 
     def _detect_display_scale(self) -> Optional[float]:
@@ -120856,8 +121104,8 @@ class UnifiedApp(tk.Tk):
         """Apply Tk and CustomTkinter scaling to live UI state.
 
         Purpose:
-            Synchronize the root Tk scaling value and CTk global widget/window
-            scaling values from one clamped UI zoom ratio.
+            Apply user zoom once, with monitor DPI handled separately by each toolkit.
+            Tk expects pixels per point; CTk already multiplies zoom by monitor DPI.
         Why:
             GL-260 mixes plain Tk and CTk controls, so CTk must not retain a
             stale or invalid scale after the app applies display zoom.
@@ -120874,7 +121122,11 @@ class UnifiedApp(tk.Tk):
 
         clamped = max(MIN_UI_SCALE, min(scale, MAX_UI_SCALE))
         try:
-            self.tk.call("tk", "scaling", clamped)
+            self.tk.call(
+                "tk",
+                "scaling",
+                (96.0 / 72.0) * clamped * (self._detect_display_scale() or 1.0),
+            )
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
@@ -120894,15 +121146,18 @@ class UnifiedApp(tk.Tk):
         screen_w: Optional[int] = None,
         screen_h: Optional[int] = None,
     ) -> Tuple[int, int]:
-        """Predict geometry for scale.
-        Used to compute geometry for scale for planning workflows."""
+        """Return preferred pixel dimensions bounded by the current display.
+
+        Takes zoom and optional screen width/height in pixels. Queries the active
+        work area when dimensions are omitted; returns (width, height), with no
+        mutations. Tk lookup failures use a conservative 1600x900 fallback.
+        """
 
         scale = max(MIN_UI_SCALE, min(scale, MAX_UI_SCALE))
 
         if screen_w is None or screen_h is None:
             try:
-                screen_w = max(800, int(self.winfo_screenwidth()))
-                screen_h = max(600, int(self.winfo_screenheight()))
+                _, _, screen_w, screen_h = _display_workarea(self)
             except Exception:
                 screen_w, screen_h = 1600, 900
 
@@ -120923,17 +121178,22 @@ class UnifiedApp(tk.Tk):
             screen_h - _scale_len(40),
             max(_scale_len(860), int(screen_h * 0.9)),
         )
-        width = max(width, _scale_len(1100))
-        height = max(height, _scale_len(720))
+        width = max(1, min(max(width, _scale_len(1100)), screen_w - 40))
+        height = max(1, min(max(height, _scale_len(720)), screen_h - 80))
         return width, height
 
     def _resize_for_active_display(self, scale: Optional[float] = None):
-        """Perform resize for active display.
-        Used to keep the workflow logic localized and testable."""
+        """Apply a preferred window size within the active monitor work area.
+
+        Takes optional user zoom and returns None. Updates root geometry and its
+        saved normal-size state; negative monitor origins are retained. Toolkit
+        failures are ignored so manual layout optimization remains recoverable.
+        """
 
         target_scale = scale if scale is not None else getattr(self, "_ui_scale", 1.0)
         width, height = self._predict_geometry_for_scale(target_scale)
-        geometry = f"{width}x{height}+20+20"
+        x, y, _, _ = _display_workarea(self)
+        geometry = f"{width}x{height}+{x + 20}+{y + 20}"
         try:
             self.geometry(geometry)
             self._last_normal_geometry = geometry
@@ -120944,13 +121204,18 @@ class UnifiedApp(tk.Tk):
     def _set_global_scale(
         self, ratio: float, *, reflow: bool = False, persist: bool = True
     ):
-        """Set global scale.
-        Used to persist global scale into the current state."""
+        """Apply bounded user zoom and optionally persist/reflow the UI.
+
+        Takes a numeric ratio and boolean reflow/persist flags; returns None.
+        Updates toolkit scaling, fonts, toolbar sizes and optional window geometry.
+        Invalid ratios are ignored; toolkit failures remain best effort.
+        """
 
         try:
             candidate = float(ratio)
         except (TypeError, ValueError):
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            return
+        if not math.isfinite(candidate):
             return
 
         clamped = max(MIN_UI_SCALE, min(candidate, MAX_UI_SCALE))
@@ -120963,7 +121228,7 @@ class UnifiedApp(tk.Tk):
         self._ui_scale = clamped
         if persist:
             settings["ui_scale_ratio"] = round(clamped, 3)
-        self._apply_tk_scaling(clamped)
+        self._adapt_display_layout()
 
         requested_size = settings.get(
             "ui_font_size", getattr(self, "_default_font_size", 10)
@@ -129933,12 +130198,13 @@ class UnifiedApp(tk.Tk):
                 pass
 
     def _screen_font_multiplier(self):
-        """Perform screen font multiplier.
-        Used to keep the workflow logic localized and testable."""
-        scale = getattr(self, "_ui_scale", 1.0) or 1.0
-        if scale >= 1.0:
-            return min(scale * 1.1, 2.5)
-        return max(0.75, 1.0 - (1.0 - scale) * 0.4)
+        """Return the point-font multiplier, leaving DPI/zoom to Tk.
+
+        Takes no inputs and returns 1.0 without side effects or exceptions.
+        Keeps all named fonts consistent with CTk without repeated scaling.
+        """
+        # Tk scales point fonts; multiplying point sizes would apply zoom twice.
+        return 1.0
 
     def _geometry_fits_screen(self, geometry):
         """Perform geometry fits screen.
@@ -139412,13 +139678,77 @@ class UnifiedApp(tk.Tk):
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
 
+    def _plot_elements_edit_target(self, fig, canvas, plot_id):
+        """Choose the visible preview controller or the supplied display surface.
+
+        Takes a figure, canvas and persistent plot id. Returns the target
+        (figure, canvas, controller) triple without mutations. Only mapped, ready
+        previews or an explicitly supplied preview canvas qualify; unavailable
+        previews fall back to the main plot.
+        """
+        candidates = []
+        if plot_id == getattr(self, "_combined_plot_preview_plot_id", None):
+            candidates.append(
+                (
+                    getattr(self, "_combined_plot_preview_window", None),
+                    getattr(self, "_combined_plot_preview_annotation_controller", None),
+                )
+            )
+        if plot_id == "fig_cycle_timeline":
+            candidates.append(
+                (
+                    getattr(self, "_cycle_timeline_preview_window", None),
+                    getattr(self, "_cycle_timeline_preview_annotation_controller", None),
+                )
+            )
+        standard = getattr(self, "_standard_plot_previews", {}).get(plot_id)
+        if standard is not None:
+            candidates.append(
+                (standard, getattr(standard, "_preview_annotation_controller", None))
+            )
+        for window, controller in candidates:
+            try:
+                if (
+                    window is not None
+                    and controller is not None
+                    and (
+                        window.winfo_viewable()
+                        or getattr(controller, "_canvas", None) is canvas
+                    )
+                ):
+                    target_canvas = getattr(controller, "_canvas", None)
+                    target_fig = getattr(controller, "_fig", None)
+                    if target_canvas is not None and target_fig is not None:
+                        if target_canvas.get_tk_widget().winfo_exists():
+                            return target_fig, target_canvas, controller
+            except tk.TclError:
+                continue
+        return fig, canvas, self._plot_annotation_controllers.get(plot_id)
+
+    def _close_preview_elements_editor(self, controller):
+        """Commit an editor owned by a preview before its canvas is destroyed.
+
+        Takes an optional annotation controller and returns None. Calls the
+        existing close handler only when the panel owns this controller.
+        Unrelated editors and absent close callbacks remain untouched.
+        """
+        if controller is None:
+            return
+        plot_id = getattr(controller, "_plot_id", None)
+        panel = self._plot_annotation_panels.get(plot_id)
+        window = self._plot_element_windows.get(plot_id)
+        if panel is not None and getattr(panel, "_controller", None) is controller:
+            close = getattr(window, "_gl260_close_editor", None)
+            if callable(close):
+                close()
+
     def _open_plot_elements_editor(
         self, fig: Figure, canvas: FigureCanvasTkAgg, plot_id: str
     ) -> None:
         """Open the Plot Elements editor for one rendered plot.
 
         Purpose:
-            Launch the annotation/elements editor bound to a specific plot tab.
+            Bind editing to the visible ready preview, or the plot tab otherwise.
         Why:
             Users need a dedicated surface for per-plot visual elements without
             crowding the main workflow tabs.
@@ -139429,24 +139759,32 @@ class UnifiedApp(tk.Tk):
         Returns:
             None.
         Side Effects:
-            Creates or focuses a modal editor window, wires callbacks that can
+            Creates or focuses a modeless editor window, wires callbacks that can
             mutate figure annotations, and stores window references per plot.
         Exceptions:
             Best-effort guards prevent UI interruption if controller/window lookups fail.
         """
         if not plot_id:
             return
-        controller = self._plot_annotation_controllers.get(plot_id)
+        fig, canvas, controller = self._plot_elements_edit_target(fig, canvas, plot_id)
         if controller is None:
             return
         existing = self._plot_element_windows.get(plot_id)
+        if existing is not None and existing.winfo_exists():
+            panel = self._plot_annotation_panels.get(plot_id)
+            # Commit the old surface before binding the editor to a different canvas.
+            if panel is not None and getattr(panel, "_controller", None) is not controller:
+                close = getattr(existing, "_gl260_close_editor", None)
+                if callable(close):
+                    close()
+                    existing = None
         if existing is not None and existing.winfo_exists():
             try:
                 existing.deiconify()
                 existing.lift()
                 existing.focus_force()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Keep optional UI failures from interrupting editing.
                 pass
             return
 
@@ -139455,18 +139793,20 @@ class UnifiedApp(tk.Tk):
         try:
             controller.set_target(fig, canvas)
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Keep optional UI failures from interrupting editing.
             pass
         try:
             controller.update_axis_map(fig, axes_map, axis_labels)
         except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
+            # Keep optional UI failures from interrupting editing.
             pass
 
         ui_state = self._annotation_store.ui_state_for(plot_id)
-        editor = tk.Toplevel(self)
+        # Keep the editor above the exact plot surface receiving its clicks.
+        owner_window = canvas.get_tk_widget().winfo_toplevel()
+        editor = tk.Toplevel(owner_window)
         editor.title("Plot Elements")
-        editor.transient(self)
+        editor.transient(owner_window)
         editor.resizable(True, True)
         editor.minsize(int(self._scale_length(960)), int(self._scale_length(620)))
         self._plot_element_windows[plot_id] = editor
@@ -139504,15 +139844,11 @@ class UnifiedApp(tk.Tk):
         def _apply_selected() -> None:
             """Apply selected.
             Used to apply selected changes to live state."""
-            trace_signature_before = self._plot_elements_trace_behavior_signature(
-                plot_id
-            )
+            trace_signature_before = self._plot_elements_trace_behavior_signature(plot_id)
             panel.apply_selected()
             if plot_id != "fig_cycle_timeline":
                 return
-            trace_signature_after = self._plot_elements_trace_behavior_signature(
-                plot_id
-            )
+            trace_signature_after = self._plot_elements_trace_behavior_signature(plot_id)
             trace_changed = trace_signature_after != trace_signature_before
             try:
                 if trace_changed:
@@ -139532,7 +139868,7 @@ class UnifiedApp(tk.Tk):
                         sync_legends=False,
                     )
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Keep optional UI failures from interrupting editing.
                 pass
 
         def _duplicate_selected() -> None:
@@ -139555,7 +139891,7 @@ class UnifiedApp(tk.Tk):
             try:
                 controller.cancel_place_element()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Keep optional UI failures from interrupting editing.
                 pass
             self._clear_plot_elements_for_plot_id(plot_id, fig=fig)
             panel.refresh()
@@ -139571,7 +139907,7 @@ class UnifiedApp(tk.Tk):
             try:
                 controller.set_panel(None)
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Keep optional UI failures from interrupting editing.
                 pass
 
         def _close_editor() -> None:
@@ -139603,24 +139939,23 @@ class UnifiedApp(tk.Tk):
                 if panel.has_pending_apply_changes():
                     panel.apply_selected()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Keep optional UI failures from interrupting editing.
                 pass
             try:
                 controller.cancel_place_element()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Keep optional UI failures from interrupting editing.
                 pass
             try:
                 controller.set_selected_id(None)
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Keep optional UI failures from interrupting editing.
                 pass
             trace_behavior_signature_close = self._plot_elements_trace_behavior_signature(
                 plot_id
             )
-            trace_behavior_changed = (
-                trace_behavior_signature_close
-                != close_state.get("trace_behavior_signature_open", ())
+            trace_behavior_changed = trace_behavior_signature_close != close_state.get(
+                "trace_behavior_signature_open", ()
             )
             try:
                 sash_pos = panel.get_sash_pos()
@@ -139631,13 +139966,13 @@ class UnifiedApp(tk.Tk):
                 )
                 _save_settings_to_disk()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Keep optional UI failures from interrupting editing.
                 pass
             _on_destroy()
             try:
                 editor.destroy()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Keep optional UI failures from interrupting editing.
                 pass
             if not close_state["refresh_scheduled"]:
                 close_state["refresh_scheduled"] = True
@@ -139660,7 +139995,8 @@ class UnifiedApp(tk.Tk):
                         `force_full_rebuild=True` or reapplies only the
                         plot-elements layer and redraws idle.
                     Exceptions:
-                        Errors are guarded to keep close flow resilient.
+                        Destroyed preview canvases are skipped; other errors are
+                        guarded to keep close flow resilient.
                     """
                     try:
                         if trace_behavior_changed:
@@ -139684,6 +140020,11 @@ class UnifiedApp(tk.Tk):
                         # plot-elements layer to avoid unnecessary figure rebuilds.
                         active_fig = getattr(controller, "_fig", None) or fig
                         active_canvas = getattr(controller, "_canvas", None) or canvas
+                        if active_canvas is not None:
+                            # Preview close may destroy its canvas before this idle pass.
+                            get_widget = getattr(active_canvas, "get_tk_widget", None)
+                            if callable(get_widget) and not get_widget().winfo_exists():
+                                return
                         if active_fig is not None:
                             self._apply_plot_elements(active_fig, plot_id)
                         if active_canvas is not None:
@@ -139699,7 +140040,7 @@ class UnifiedApp(tk.Tk):
                                 sync_legends=False,
                             )
                     except Exception:
-                        # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                        # Keep optional UI failures from interrupting editing.
                         pass
 
                 try:
@@ -139726,6 +140067,7 @@ class UnifiedApp(tk.Tk):
             side="right", padx=(6, 0)
         )
 
+        editor._gl260_close_editor = _close_editor
         editor.protocol("WM_DELETE_WINDOW", _close_editor)
         editor.bind("<Destroy>", _on_destroy, add="+")
         panel.refresh()
@@ -142663,6 +143005,11 @@ class UnifiedApp(tk.Tk):
         topbar_save_host.pack(side="left", padx=(0, 6), pady=4)
         topbar_action_host = ttk.Frame(topbar_right)
         topbar_action_host.pack(side="right", padx=(4, 4), pady=4)
+        # Wrap control groups rather than allowing one fixed row to squeeze plots.
+        self._install_responsive_toolbar(topbar, (topbar_left, topbar_right))
+        self._install_responsive_toolbar(
+            topbar_left, (topbar_toolbar_host, topbar_save_host)
+        )
 
         plot_id = str(plot_id_override or "").strip() or self._plot_key_to_plot_id(
             plot_key, title
@@ -144075,14 +144422,6 @@ class UnifiedApp(tk.Tk):
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
 
-        if defer:
-            try:
-                self.after_idle(_do_hide)
-            except Exception:
-                _do_hide()
-        else:
-            _do_hide()
-
     def _teardown_combined_plot_preview_annotation_controller(
         self, *, clear_dirty_flag: bool
     ) -> None:
@@ -144100,18 +144439,19 @@ class UnifiedApp(tk.Tk):
         Outputs:
             None.
         Side Effects:
-            Disconnects preview controller callbacks and clears controller
+            Commits/closes the owned editor, disconnects callbacks, and clears controller
             references on `self`.
         Exceptions:
             Best-effort guards ignore disconnect errors to keep preview teardown
             resilient.
         """
         controller = getattr(self, "_combined_plot_preview_annotation_controller", None)
+        self._close_preview_elements_editor(controller)
         if controller is not None:
             try:
                 controller.disconnect()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Keep optional UI failures from interrupting editing.
                 pass
         self._combined_plot_preview_annotation_controller = None
         if clear_dirty_flag:
@@ -144139,14 +144479,6 @@ class UnifiedApp(tk.Tk):
         """
         if not plot_id:
             return
-        self._combined_plot_preview_plot_id = plot_id
-        self._combined_plot_preview_elements_changed = True
-        try:
-            self._mark_plot_elements_dirty(plot_id)
-        except Exception:
-            # Best-effort guard; ignore failures to avoid interrupting the workflow.
-            pass
-
     def _install_combined_plot_preview_annotation_controller(
         self,
         fig: Optional[Figure],
@@ -144170,13 +144502,12 @@ class UnifiedApp(tk.Tk):
             None.
         Side Effects:
             Disconnects any prior preview controller, then creates and stores a
-            new preview-only `PlotAnnotationsController`.
+            new preview-only `PlotAnnotationsController`. An existing Plot Elements
+            editor is reopened on that controller so placement follows the preview.
         Exceptions:
             Controller creation failures are swallowed to keep preview usable.
         """
-        self._teardown_combined_plot_preview_annotation_controller(
-            clear_dirty_flag=False
-        )
+        self._teardown_combined_plot_preview_annotation_controller(clear_dirty_flag=False)
         if fig is None or canvas is None or not plot_id:
             return
         try:
@@ -144207,6 +144538,9 @@ class UnifiedApp(tk.Tk):
             controller.cancel_place_element()
             self._combined_plot_preview_annotation_controller = controller
             self._combined_plot_preview_plot_id = plot_id
+            if self._plot_element_windows.get(plot_id) is not None:
+                # Reopen an existing panel on the new preview's event controller.
+                self._open_plot_elements_editor(fig, canvas, plot_id)
         except Exception:
             self._combined_plot_preview_annotation_controller = None
 
@@ -146270,9 +146604,7 @@ class UnifiedApp(tk.Tk):
             Missing or destroyed widgets and geometry-query failures are handled
             best-effort; the latch is always cleared to avoid resize loops.
         """
-        if not bool(
-            getattr(self, "_combined_plot_preview_needs_ready_geometry", False)
-        ):
+        if not bool(getattr(self, "_combined_plot_preview_needs_ready_geometry", False)):
             return
         window = getattr(self, "_combined_plot_preview_window", None)
         content = getattr(self, "_combined_plot_preview_content", None)
@@ -146283,12 +146615,11 @@ class UnifiedApp(tk.Tk):
             content.update_idletasks()
             requested_width = max(640, int(content.winfo_reqwidth()))
             requested_height = max(480, int(content.winfo_reqheight()))
-            screen_width = max(1, int(window.winfo_screenwidth()))
-            screen_height = max(1, int(window.winfo_screenheight()))
+            screen_x, screen_y, screen_width, screen_height = _display_workarea(window)
             target_width = min(requested_width, max(640, screen_width - 48))
             target_height = min(requested_height, max(480, screen_height - 96))
-            pos_x = max(0, (screen_width - target_width) // 2)
-            pos_y = max(0, (screen_height - target_height) // 2)
+            pos_x = screen_x + max(0, (screen_width - target_width) // 2)
+            pos_y = screen_y + max(0, (screen_height - target_height) // 2)
             window.geometry(f"{target_width}x{target_height}+{pos_x}+{pos_y}")
         except Exception:
             # Ready-state fitting is cosmetic and must not block preview reveal.
@@ -146336,18 +146667,12 @@ class UnifiedApp(tk.Tk):
             bounds = old.get_window_extent(renderer)
             position = old_transform.inverted().transform((bounds.x0, bounds.y0))
             # A tuple loc is the legend's lower-left corner in its anchor box.
-            # Remove border padding and custom anchors to avoid double offsets.
-            new.set_bbox_to_anchor((0, 0, 1, 1), transform=new_transform)
-            new.borderaxespad = 0
-            new.set_loc(tuple(float(value) for value in position))
-
-
     def _open_standard_plot_preview(self, plot_key: str, plot_id: str, title: str) -> None:
         """Preview any ordinary/generated/wizard tab and commit edits on close.
 
         String identifiers select the live tab and shared annotation store;
         title names the window. Returns None. Builds an export figure, owns its
-        Tk window/controller, and transfers legends and stored elements back to
+        Tk window/controller, closes its owned editor, and transfers edits back to
         the current tab on close. Unavailable data produces an information dialog;
         build or Tk errors propagate to the invoking toolbar callback.
         """
@@ -146382,7 +146707,8 @@ class UnifiedApp(tk.Tk):
         self._apply_plot_elements(fig, plot_id)
         self._transfer_plot_legend_positions(display_fig, fig)
         window = tk.Toplevel(self)
-        window.title(f"{title} — Plot Preview")
+        window.transient(self)
+        window.title(f"{title} - Plot Preview")
         windows[plot_id] = window
         window._preview_figure = fig
         for legend in _collect_gl260_legends(fig):
@@ -146402,6 +146728,9 @@ class UnifiedApp(tk.Tk):
             trace_choices=self._plot_element_trace_option_pairs(plot_id, fig=fig),
             on_elements_changed=self._mark_plot_elements_dirty,
         )
+        window._preview_annotation_controller = controller
+        if self._plot_element_windows.get(plot_id) is not None:
+            self._open_plot_elements_editor(fig, canvas, plot_id)
         controller.set_mode("select")
         controller.cancel_place_element()
         closed = False
@@ -146417,6 +146746,7 @@ class UnifiedApp(tk.Tk):
             if closed or (event is not None and event.widget is not window):
                 return
             closed = True
+            self._close_preview_elements_editor(controller)
             try:
                 _frame, current_canvas = self._find_plot_tab_canvas(plot_key)
                 current_fig = getattr(current_canvas, "figure", None)
@@ -146436,6 +146766,7 @@ class UnifiedApp(tk.Tk):
         window.protocol("WM_DELETE_WINDOW", close)
         window.bind("<Destroy>", close, add="+")
         canvas.draw_idle()
+
     def _open_plot_preview(
         self,
         plot_key: str | None,
@@ -146510,12 +146841,11 @@ class UnifiedApp(tk.Tk):
             window.transient(self)
             self._combined_plot_preview_needs_ready_geometry = True
             try:
-                screen_width = max(1, int(window.winfo_screenwidth()))
-                screen_height = max(1, int(window.winfo_screenheight()))
+                screen_x, screen_y, screen_width, screen_height = _display_workarea(window)
                 preview_width = min(1100, max(640, screen_width - 48))
                 preview_height = min(850, max(480, screen_height - 96))
-                preview_x = max(0, (screen_width - preview_width) // 2)
-                preview_y = max(0, (screen_height - preview_height) // 2)
+                preview_x = screen_x + max(0, (screen_width - preview_width) // 2)
+                preview_y = screen_y + max(0, (screen_height - preview_height) // 2)
                 # A placed overlay has no requested size of its own, so establish
                 # usable geometry before the empty content host reaches Windows.
                 window.geometry(
@@ -215263,18 +215593,18 @@ class UnifiedApp(tk.Tk):
         Outputs:
             None.
         Side Effects:
-            Disconnects controller and resets preview controller attributes.
+            Commits/closes the owned editor, disconnects its controller, and
+            resets preview controller attributes.
         Exceptions:
             Best-effort guards suppress disconnect failures.
         """
-        controller = getattr(
-            self, "_cycle_timeline_preview_annotation_controller", None
-        )
+        controller = getattr(self, "_cycle_timeline_preview_annotation_controller", None)
+        self._close_preview_elements_editor(controller)
         if controller is not None:
             try:
                 controller.disconnect()
             except Exception:
-                # Best-effort guard; ignore failures to avoid interrupting the workflow.
+                # Keep optional UI failures from interrupting editing.
                 pass
         self._cycle_timeline_preview_annotation_controller = None
         if clear_dirty_flag:
@@ -215530,7 +215860,7 @@ class UnifiedApp(tk.Tk):
         try:
             self._mark_plot_elements_dirty(plot_id)
         except Exception:
-            # Ignore optional UI failures to keep the workflow responsive.
+            # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
 
     def _install_cycle_timeline_preview_annotation_controller(
@@ -215558,9 +215888,7 @@ class UnifiedApp(tk.Tk):
         Exceptions:
             Best-effort guards keep preview usable when controller setup fails.
         """
-        self._teardown_cycle_timeline_preview_annotation_controller(
-            clear_dirty_flag=False
-        )
+        self._teardown_cycle_timeline_preview_annotation_controller(clear_dirty_flag=False)
         if fig is None or canvas is None or not plot_id:
             return
         try:
@@ -215590,6 +215918,9 @@ class UnifiedApp(tk.Tk):
             controller.set_mode("select")
             controller.cancel_place_element()
             self._cycle_timeline_preview_annotation_controller = controller
+            if self._plot_element_windows.get(plot_id) is not None:
+                # Reopen an existing panel on the new preview's event controller.
+                self._open_plot_elements_editor(fig, canvas, plot_id)
             self._cycle_timeline_preview_plot_id = plot_id
         except Exception:
             self._cycle_timeline_preview_annotation_controller = None
@@ -234353,11 +234684,9 @@ class UnifiedApp(tk.Tk):
         preview_window = getattr(self, "_final_report_preview_window", None)
         try:
             if preview_window is not None and preview_window.winfo_exists():
-                screen_width = int(preview_window.winfo_screenwidth())
-                screen_height = int(preview_window.winfo_screenheight())
+                _, _, screen_width, screen_height = _display_workarea(preview_window)
             else:
-                screen_width = int(self.winfo_screenwidth())
-                screen_height = int(self.winfo_screenheight())
+                _, _, screen_width, screen_height = _display_workarea(self)
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             screen_width = 0
@@ -234431,8 +234760,7 @@ class UnifiedApp(tk.Tk):
             )
             target_width = int(image_width + non_canvas_width)
             target_height = int(image_height + non_canvas_height)
-            screen_width = int(window.winfo_screenwidth())
-            screen_height = int(window.winfo_screenheight())
+            screen_x, screen_y, screen_width, screen_height = _display_workarea(window)
             max_width = max(
                 FINAL_REPORT_PREVIEW_MIN_WINDOW_WIDTH,
                 int(screen_width * FINAL_REPORT_PREVIEW_WINDOW_MAX_SCREEN_RATIO)
@@ -234449,8 +234777,8 @@ class UnifiedApp(tk.Tk):
             clamped_height = max(
                 FINAL_REPORT_PREVIEW_MIN_WINDOW_HEIGHT, min(target_height, max_height)
             )
-            pos_x = max(0, (screen_width - clamped_width) // 2)
-            pos_y = max(0, (screen_height - clamped_height) // 2)
+            pos_x = screen_x + max(0, (screen_width - clamped_width) // 2)
+            pos_y = screen_y + max(0, (screen_height - clamped_height) // 2)
             window.geometry(f"{clamped_width}x{clamped_height}+{pos_x}+{pos_y}")
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.

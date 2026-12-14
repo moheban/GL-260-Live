@@ -103,15 +103,33 @@
           "z::Internal Reactor Temperature": "Internal Temp (\u00b0C)"
         },
         "cycle_markers": {
-          "active_trace_key": "y1::Reactor Pressure 2 (PSI)",
+          "active_trace_key": "y1::Reactor Pressure 1 (PSI)",
           "add_peaks": [
-            16053
+            2030,
+            3791,
+            4355,
+            5807,
+            6106,
+            7339,
+            7981,
+            9430,
+            11524,
+            75326
           ],
           "add_troughs": [
-            313721
+            3733,
+            4328,
+            5785,
+            6081,
+            7310,
+            7953,
+            9403,
+            11373,
+            12430,
+            313354
           ],
           "auto_detect_enabled": false,
-          "manual_revision": 6,
+          "manual_revision": 20,
           "rm_peaks": [],
           "rm_troughs": [],
           "schema_version": 1,
@@ -139,21 +157,70 @@
               "rm_peaks": [],
               "rm_troughs": []
             },
+            "y1::Reactor Pressure 1 (PSI)": {
+              "add_peaks": [
+                2030,
+                3791,
+                4355,
+                5807,
+                6106,
+                7339,
+                7981,
+                9430,
+                11524,
+                75326
+              ],
+              "add_troughs": [
+                3733,
+                4328,
+                5785,
+                6081,
+                7310,
+                7953,
+                9403,
+                11373,
+                12430,
+                313354
+              ],
+              "auto_peaks": [],
+              "auto_troughs": [],
+              "manual_revision": 20,
+              "rm_peaks": [],
+              "rm_troughs": []
+            },
             "y1::Reactor Pressure 2 (PSI)": {
               "add_peaks": [
+                2030,
+                3791,
+                4355,
+                5807,
+                6106,
+                7339,
+                7981,
+                9430,
+                11524,
                 16053
               ],
               "add_troughs": [
+                3706,
+                4233,
+                5681,
+                6081,
+                7310,
+                7953,
+                9403,
+                11490,
+                12456,
                 313721
               ],
               "auto_peaks": [],
               "auto_troughs": [],
-              "manual_revision": 6,
+              "manual_revision": 24,
               "rm_peaks": [],
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-12-14T10:31:34",
+          "updated_at": "2026-12-14T15:31:22",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -474,7 +541,7 @@
               "coord_space": "data_x_axes_y",
               "geometry": {
                 "text": "Cylinder 1 & 2 traces overlap",
-                "wrap_width_x": 0.15600000000000003,
+                "wrap_width_x": 0.32801389565035277,
                 "x": 0.4024657837115315,
                 "y": 0.7190277756039017
               },
@@ -547,6 +614,165 @@
               "type": "arrow",
               "visible": true,
               "zorder": 12.0
+            },
+            {
+              "axes_target": "primary",
+              "coord_space": "data",
+              "geometry": {
+                "x0": 0.026035579863214652,
+                "x1": 0.028219561804919528,
+                "y0": 738.2476272290373,
+                "y1": 566.3473790826864
+              },
+              "id": "1b0b8bd7-5a86-4339-b00d-060d7c156ae1",
+              "locked": false,
+              "name": "Arrow 3",
+              "style": {
+                "alpha": 0.9,
+                "arrowstyle": "->",
+                "bbox_alpha": 0.85,
+                "bbox_boxstyle": "round",
+                "bbox_edgecolor": "none",
+                "bbox_facecolor": "white",
+                "bbox_linestyle": "solid",
+                "bbox_linewidth": 1.0,
+                "bbox_pad": 0.3,
+                "bbox_shadow": false,
+                "bbox_shadow_alpha": 0.35,
+                "bbox_shadow_color": "#000000",
+                "bbox_shadow_offset_x": 2.0,
+                "bbox_shadow_offset_y": -2.0,
+                "color": "#000000",
+                "fontfamily": "STIXGeneral",
+                "fontsize": 10.0,
+                "fontweight": "normal",
+                "linestyle": "solid",
+                "linewidth": 1.5,
+                "text_align": "left",
+                "text_valign": "bottom"
+              },
+              "type": "arrow",
+              "visible": true,
+              "zorder": 13.0
+            },
+            {
+              "axes_target": "primary",
+              "coord_space": "data",
+              "geometry": {
+                "x0": 0.11708704162519432,
+                "x1": 0.1263795776306912,
+                "y0": 753.7030019691723,
+                "y1": 364.31109522461566
+              },
+              "id": "dc8e0a7f-1649-4393-9e4b-fd678e006be0",
+              "locked": false,
+              "name": "Arrow 4",
+              "style": {
+                "alpha": 0.9,
+                "arrowstyle": "->",
+                "bbox_alpha": 0.85,
+                "bbox_boxstyle": "round",
+                "bbox_edgecolor": "none",
+                "bbox_facecolor": "white",
+                "bbox_linestyle": "solid",
+                "bbox_linewidth": 1.0,
+                "bbox_pad": 0.3,
+                "bbox_shadow": false,
+                "bbox_shadow_alpha": 0.35,
+                "bbox_shadow_color": "#000000",
+                "bbox_shadow_offset_x": 2.0,
+                "bbox_shadow_offset_y": -2.0,
+                "color": "#000000",
+                "fontfamily": "STIXGeneral",
+                "fontsize": 10.0,
+                "fontweight": "normal",
+                "linestyle": "solid",
+                "linewidth": 1.5,
+                "text_align": "left",
+                "text_valign": "bottom"
+              },
+              "type": "arrow",
+              "visible": true,
+              "zorder": 14.0
+            },
+            {
+              "axes_target": "primary",
+              "coord_space": "data_x_axes_y",
+              "geometry": {
+                "text": "Bulk transferred to recovery cylinder",
+                "wrap_width_x": 0.03,
+                "x": 0.09451136405285783,
+                "y": 0.08030234216158154
+              },
+              "id": "47a6848d-aa75-4271-bdee-32d542961deb",
+              "locked": false,
+              "name": "Text 5",
+              "style": {
+                "alpha": 0.9,
+                "bbox_alpha": 0.85,
+                "bbox_boxstyle": "round",
+                "bbox_edgecolor": "none",
+                "bbox_facecolor": "#ffffff",
+                "bbox_linestyle": "solid",
+                "bbox_linewidth": 1.0,
+                "bbox_pad": 0.3,
+                "bbox_shadow": true,
+                "bbox_shadow_alpha": 0.35,
+                "bbox_shadow_color": "#000000",
+                "bbox_shadow_offset_x": 2.0,
+                "bbox_shadow_offset_y": -2.0,
+                "color": "#000000",
+                "fontfamily": "STIXGeneral",
+                "fontsize": 10.0,
+                "fontweight": "normal",
+                "linestyle": "solid",
+                "linewidth": 1.5,
+                "text_align": "center",
+                "text_valign": "center"
+              },
+              "type": "text",
+              "visible": true,
+              "zorder": 15.0
+            },
+            {
+              "axes_target": "primary",
+              "coord_space": "data",
+              "geometry": {
+                "x0": 0.10309843159570974,
+                "x1": 0.10863847517174323,
+                "y0": 52.53535301719066,
+                "y1": 56.216023090429445
+              },
+              "id": "6bf7f80b-9439-4e68-ae76-640acf167856",
+              "locked": false,
+              "name": "Arrow 6",
+              "style": {
+                "alpha": 0.9,
+                "arrowstyle": "->",
+                "bbox_alpha": 0.85,
+                "bbox_boxstyle": "round",
+                "bbox_edgecolor": "none",
+                "bbox_facecolor": "white",
+                "bbox_linestyle": "solid",
+                "bbox_linewidth": 1.0,
+                "bbox_pad": 0.3,
+                "bbox_shadow": false,
+                "bbox_shadow_alpha": 0.35,
+                "bbox_shadow_color": "#000000",
+                "bbox_shadow_offset_x": 2.0,
+                "bbox_shadow_offset_y": -2.0,
+                "color": "#000000",
+                "fontfamily": "STIXGeneral",
+                "fontsize": 10.0,
+                "fontweight": "normal",
+                "linestyle": "solid",
+                "linewidth": 1.5,
+                "text_align": "left",
+                "text_valign": "bottom"
+              },
+              "type": "arrow",
+              "visible": true,
+              "zorder": 16.0
             }
           ],
           "fig_cycle_timeline": []
@@ -644,14 +870,14 @@
             "derivative": false,
             "pressure": false,
             "temperature": false,
-            "time": true
+            "time": false
           },
           "axis_pad_pct": 1.0,
           "combined_calculated_trace_extensions_enabled": false,
           "combined_center_plot_legend": false,
           "combined_cycle_legend_anchor": [
-            0.40440960272535437,
-            0.3252407806153278
+            0.06016854517950132,
+            0.7579511106197107
           ],
           "combined_cycle_legend_anchor_mode": "loc_tuple",
           "combined_cycle_legend_anchor_space": "axes",
@@ -712,8 +938,8 @@
           "combined_cycle_legend_enable_drag": true,
           "combined_cycle_legend_fontsize": 10.0,
           "combined_cycle_legend_loc": [
-            0.40440960272535437,
-            0.3252407806153278
+            0.06016854517950132,
+            0.7579511106197107
           ],
           "combined_cycle_legend_loc_choice": "upper right",
           "combined_cycle_legend_lock_position": false,
@@ -733,12 +959,12 @@
               0.7017694714550486
             ],
             "key:y1::Reactor Pressure 1 (PSI)": [
-              0.3645467248040881,
-              0.36402756340684017
+              0.06016854517950132,
+              0.7579511106197107
             ],
             "key:y1::Reactor Pressure 2 (PSI)": [
-              0.3639139852432116,
-              0.16437957780656268
+              0.6066093315929587,
+              0.7790512432037611
             ]
           },
           "combined_cycle_legend_ref_axis": "main",
@@ -1224,16 +1450,16 @@
           },
           "deriv_major_tick": 200.0,
           "deriv_minor_tick": 100.0,
-          "deriv_y_max": 400.0,
-          "deriv_y_min": -400.0,
+          "deriv_y_max": 6242.45,
+          "deriv_y_min": -6242.45,
           "enable_deriv_axis": true,
-          "enable_temp_axis": false,
+          "enable_temp_axis": true,
           "include_moles_in_core_plot_legend": false,
-          "max_time": 3.77,
-          "max_y": 1350.0,
+          "max_time": 0.15,
+          "max_y": 996.48,
           "min_cycle_drop": 10.0,
-          "min_time": -0.04,
-          "min_y": 0.0,
+          "min_time": -0.008,
+          "min_y": -21.88,
           "peak_distance": 15,
           "peak_prominence": 5.0,
           "peak_smoothing_window": 9,
@@ -1323,8 +1549,8 @@
           "temperature_source": "auto",
           "temperature_visualization": "background",
           "title_text": "Reaction Day 1-6 1/13-1/19",
-          "twin_y_max": 52.18,
-          "twin_y_min": 23.52,
+          "twin_y_max": 86.05,
+          "twin_y_min": 19.75,
           "vdw_a": 1.4514,
           "vdw_b": 0.03948,
           "vdw_gas": "CO (a=1.4514, b=0.03948)",
@@ -1468,10 +1694,7 @@
         },
         "selected_sheet": "Sheet1",
         "selected_sheets": [
-          "Pressure Test Day 0",
-          "Pressure Test Day 0.1",
-          "Pressure Test Day 0.2",
-          "Pressure Test Day 0.3-3"
+          "Reaction Day 1"
         ]
       }
     }
@@ -1578,15 +1801,33 @@
       "z::Internal Reactor Temperature": "Internal Temp (\u00b0C)"
     },
     "cycle_markers": {
-      "active_trace_key": "y1::Reactor Pressure 2 (PSI)",
+      "active_trace_key": "y1::Reactor Pressure 1 (PSI)",
       "add_peaks": [
-        16053
+        2030,
+        3791,
+        4355,
+        5807,
+        6106,
+        7339,
+        7981,
+        9430,
+        11524,
+        75326
       ],
       "add_troughs": [
-        313721
+        3733,
+        4328,
+        5785,
+        6081,
+        7310,
+        7953,
+        9403,
+        11373,
+        12430,
+        313354
       ],
       "auto_detect_enabled": false,
-      "manual_revision": 6,
+      "manual_revision": 20,
       "rm_peaks": [],
       "rm_troughs": [],
       "schema_version": 1,
@@ -1614,21 +1855,70 @@
           "rm_peaks": [],
           "rm_troughs": []
         },
+        "y1::Reactor Pressure 1 (PSI)": {
+          "add_peaks": [
+            2030,
+            3791,
+            4355,
+            5807,
+            6106,
+            7339,
+            7981,
+            9430,
+            11524,
+            75326
+          ],
+          "add_troughs": [
+            3733,
+            4328,
+            5785,
+            6081,
+            7310,
+            7953,
+            9403,
+            11373,
+            12430,
+            313354
+          ],
+          "auto_peaks": [],
+          "auto_troughs": [],
+          "manual_revision": 20,
+          "rm_peaks": [],
+          "rm_troughs": []
+        },
         "y1::Reactor Pressure 2 (PSI)": {
           "add_peaks": [
+            2030,
+            3791,
+            4355,
+            5807,
+            6106,
+            7339,
+            7981,
+            9430,
+            11524,
             16053
           ],
           "add_troughs": [
+            3706,
+            4233,
+            5681,
+            6081,
+            7310,
+            7953,
+            9403,
+            11490,
+            12456,
             313721
           ],
           "auto_peaks": [],
           "auto_troughs": [],
-          "manual_revision": 6,
+          "manual_revision": 24,
           "rm_peaks": [],
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-12-14T10:31:34",
+      "updated_at": "2026-12-14T15:31:22",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -1949,7 +2239,7 @@
           "coord_space": "data_x_axes_y",
           "geometry": {
             "text": "Cylinder 1 & 2 traces overlap",
-            "wrap_width_x": 0.15600000000000003,
+            "wrap_width_x": 0.32801389565035277,
             "x": 0.4024657837115315,
             "y": 0.7190277756039017
           },
@@ -2022,6 +2312,165 @@
           "type": "arrow",
           "visible": true,
           "zorder": 12.0
+        },
+        {
+          "axes_target": "primary",
+          "coord_space": "data",
+          "geometry": {
+            "x0": 0.026035579863214652,
+            "x1": 0.028219561804919528,
+            "y0": 738.2476272290373,
+            "y1": 566.3473790826864
+          },
+          "id": "1b0b8bd7-5a86-4339-b00d-060d7c156ae1",
+          "locked": false,
+          "name": "Arrow 3",
+          "style": {
+            "alpha": 0.9,
+            "arrowstyle": "->",
+            "bbox_alpha": 0.85,
+            "bbox_boxstyle": "round",
+            "bbox_edgecolor": "none",
+            "bbox_facecolor": "white",
+            "bbox_linestyle": "solid",
+            "bbox_linewidth": 1.0,
+            "bbox_pad": 0.3,
+            "bbox_shadow": false,
+            "bbox_shadow_alpha": 0.35,
+            "bbox_shadow_color": "#000000",
+            "bbox_shadow_offset_x": 2.0,
+            "bbox_shadow_offset_y": -2.0,
+            "color": "#000000",
+            "fontfamily": "STIXGeneral",
+            "fontsize": 10.0,
+            "fontweight": "normal",
+            "linestyle": "solid",
+            "linewidth": 1.5,
+            "text_align": "left",
+            "text_valign": "bottom"
+          },
+          "type": "arrow",
+          "visible": true,
+          "zorder": 13.0
+        },
+        {
+          "axes_target": "primary",
+          "coord_space": "data",
+          "geometry": {
+            "x0": 0.11708704162519432,
+            "x1": 0.1263795776306912,
+            "y0": 753.7030019691723,
+            "y1": 364.31109522461566
+          },
+          "id": "dc8e0a7f-1649-4393-9e4b-fd678e006be0",
+          "locked": false,
+          "name": "Arrow 4",
+          "style": {
+            "alpha": 0.9,
+            "arrowstyle": "->",
+            "bbox_alpha": 0.85,
+            "bbox_boxstyle": "round",
+            "bbox_edgecolor": "none",
+            "bbox_facecolor": "white",
+            "bbox_linestyle": "solid",
+            "bbox_linewidth": 1.0,
+            "bbox_pad": 0.3,
+            "bbox_shadow": false,
+            "bbox_shadow_alpha": 0.35,
+            "bbox_shadow_color": "#000000",
+            "bbox_shadow_offset_x": 2.0,
+            "bbox_shadow_offset_y": -2.0,
+            "color": "#000000",
+            "fontfamily": "STIXGeneral",
+            "fontsize": 10.0,
+            "fontweight": "normal",
+            "linestyle": "solid",
+            "linewidth": 1.5,
+            "text_align": "left",
+            "text_valign": "bottom"
+          },
+          "type": "arrow",
+          "visible": true,
+          "zorder": 14.0
+        },
+        {
+          "axes_target": "primary",
+          "coord_space": "data_x_axes_y",
+          "geometry": {
+            "text": "Bulk transferred to recovery cylinder",
+            "wrap_width_x": 0.03,
+            "x": 0.09451136405285783,
+            "y": 0.08030234216158154
+          },
+          "id": "47a6848d-aa75-4271-bdee-32d542961deb",
+          "locked": false,
+          "name": "Text 5",
+          "style": {
+            "alpha": 0.9,
+            "bbox_alpha": 0.85,
+            "bbox_boxstyle": "round",
+            "bbox_edgecolor": "none",
+            "bbox_facecolor": "#ffffff",
+            "bbox_linestyle": "solid",
+            "bbox_linewidth": 1.0,
+            "bbox_pad": 0.3,
+            "bbox_shadow": true,
+            "bbox_shadow_alpha": 0.35,
+            "bbox_shadow_color": "#000000",
+            "bbox_shadow_offset_x": 2.0,
+            "bbox_shadow_offset_y": -2.0,
+            "color": "#000000",
+            "fontfamily": "STIXGeneral",
+            "fontsize": 10.0,
+            "fontweight": "normal",
+            "linestyle": "solid",
+            "linewidth": 1.5,
+            "text_align": "center",
+            "text_valign": "center"
+          },
+          "type": "text",
+          "visible": true,
+          "zorder": 15.0
+        },
+        {
+          "axes_target": "primary",
+          "coord_space": "data",
+          "geometry": {
+            "x0": 0.10309843159570974,
+            "x1": 0.10863847517174323,
+            "y0": 52.53535301719066,
+            "y1": 56.216023090429445
+          },
+          "id": "6bf7f80b-9439-4e68-ae76-640acf167856",
+          "locked": false,
+          "name": "Arrow 6",
+          "style": {
+            "alpha": 0.9,
+            "arrowstyle": "->",
+            "bbox_alpha": 0.85,
+            "bbox_boxstyle": "round",
+            "bbox_edgecolor": "none",
+            "bbox_facecolor": "white",
+            "bbox_linestyle": "solid",
+            "bbox_linewidth": 1.0,
+            "bbox_pad": 0.3,
+            "bbox_shadow": false,
+            "bbox_shadow_alpha": 0.35,
+            "bbox_shadow_color": "#000000",
+            "bbox_shadow_offset_x": 2.0,
+            "bbox_shadow_offset_y": -2.0,
+            "color": "#000000",
+            "fontfamily": "STIXGeneral",
+            "fontsize": 10.0,
+            "fontweight": "normal",
+            "linestyle": "solid",
+            "linewidth": 1.5,
+            "text_align": "left",
+            "text_valign": "bottom"
+          },
+          "type": "arrow",
+          "visible": true,
+          "zorder": 16.0
         }
       ],
       "fig_cycle_timeline": []
@@ -2119,14 +2568,14 @@
         "derivative": false,
         "pressure": false,
         "temperature": false,
-        "time": true
+        "time": false
       },
       "axis_pad_pct": 1.0,
       "combined_calculated_trace_extensions_enabled": false,
       "combined_center_plot_legend": false,
       "combined_cycle_legend_anchor": [
-        0.40440960272535437,
-        0.3252407806153278
+        0.06016854517950132,
+        0.7579511106197107
       ],
       "combined_cycle_legend_anchor_mode": "loc_tuple",
       "combined_cycle_legend_anchor_space": "axes",
@@ -2187,8 +2636,8 @@
       "combined_cycle_legend_enable_drag": true,
       "combined_cycle_legend_fontsize": 10.0,
       "combined_cycle_legend_loc": [
-        0.40440960272535437,
-        0.3252407806153278
+        0.06016854517950132,
+        0.7579511106197107
       ],
       "combined_cycle_legend_loc_choice": "upper right",
       "combined_cycle_legend_lock_position": false,
@@ -2208,12 +2657,12 @@
           0.7017694714550486
         ],
         "key:y1::Reactor Pressure 1 (PSI)": [
-          0.3645467248040881,
-          0.36402756340684017
+          0.06016854517950132,
+          0.7579511106197107
         ],
         "key:y1::Reactor Pressure 2 (PSI)": [
-          0.3639139852432116,
-          0.16437957780656268
+          0.6066093315929587,
+          0.7790512432037611
         ]
       },
       "combined_cycle_legend_ref_axis": "main",
@@ -2699,16 +3148,16 @@
       },
       "deriv_major_tick": 200.0,
       "deriv_minor_tick": 100.0,
-      "deriv_y_max": 400.0,
-      "deriv_y_min": -400.0,
+      "deriv_y_max": 6242.45,
+      "deriv_y_min": -6242.45,
       "enable_deriv_axis": true,
-      "enable_temp_axis": false,
+      "enable_temp_axis": true,
       "include_moles_in_core_plot_legend": false,
-      "max_time": 3.77,
-      "max_y": 1350.0,
+      "max_time": 0.15,
+      "max_y": 996.48,
       "min_cycle_drop": 10.0,
-      "min_time": -0.04,
-      "min_y": 0.0,
+      "min_time": -0.008,
+      "min_y": -21.88,
       "peak_distance": 15,
       "peak_prominence": 5.0,
       "peak_smoothing_window": 9,
@@ -2798,8 +3247,8 @@
       "temperature_source": "auto",
       "temperature_visualization": "background",
       "title_text": "Reaction Day 1-6 1/13-1/19",
-      "twin_y_max": 52.18,
-      "twin_y_min": 23.52,
+      "twin_y_max": 86.05,
+      "twin_y_min": 19.75,
       "vdw_a": 1.4514,
       "vdw_b": 0.03948,
       "vdw_gas": "CO (a=1.4514, b=0.03948)",
@@ -2943,12 +3392,9 @@
     },
     "selected_sheet": "Sheet1",
     "selected_sheets": [
-      "Pressure Test Day 0",
-      "Pressure Test Day 0.1",
-      "Pressure Test Day 0.2",
-      "Pressure Test Day 0.3-3"
+      "Reaction Day 1"
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-14 10:31:34"
+  "updated_at": "2026-12-14 15:31:22"
 }

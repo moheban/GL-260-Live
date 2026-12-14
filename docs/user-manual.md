@@ -86,6 +86,26 @@ Define the operating contract for this manual so future updates remain complete 
 <a id="application-navigation-map"></a>
 ## Application Navigation Map
 
+### Window resizing and monitor changes
+
+UI zoom is a user preference, separate from Windows monitor scaling. The app
+checks for display changes while running and fits the main window and open
+dialogs within the available monitor work area after undocking. Newly opened
+dialogs receive the same bounds check. Plot-tab toolbar groups wrap onto extra
+rows when space is limited, and embedded plot previews follow their allocated
+canvas size and current monitor DPI. Export DPI settings remain independent.
+Use **View ? Optimize Layout for Current Display** to adjust your preferred zoom;
+a previously saved zoom remains in effect when moving between monitors.
+
+Opening a dialog fits only that window and leaves hidden windows hidden.
+When a ready Plot Preview is open, Plot Elements targets that preview; the
+editor stays above its owning plot window. An existing editor transfers to the
+preview when it becomes ready. Closing or rebuilding a preview commits and
+closes its editor before releasing the canvas. If no ready preview is available,
+Plot Elements continues to edit the main plot.
+
+
+
 ### Purpose
 Provide a high-level map of tabs, menus, and workflow order.
 
