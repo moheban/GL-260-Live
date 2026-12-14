@@ -89245,7 +89245,8 @@ def draw_temperature_background(ax: Axes, visual: TemperatureVisual) -> Any:
     Purpose:
         Encode temperature by color without allocating a detached y-axis.
     Why:
-        A two-row image provides continuous visual context with O(n) data storage.
+        A two-row image provides measured temperature context with O(n) storage,
+        preserving missing sheet intervals instead of extrapolating temperature.
     Inputs:
         ax: Pressure Axes. visual: Valid TemperatureVisual state.
     Outputs:
@@ -89260,15 +89261,16 @@ def draw_temperature_background(ax: Axes, visual: TemperatureVisual) -> Any:
     try:
         x0, x1 = ax.get_xlim()
         y0, y1 = ax.get_ylim()
-        finite = np.isfinite(visual.x_values) & np.isfinite(
-            visual.temperature_values
-        )
+        finite = np.isfinite(visual.x_values) & np.isfinite(visual.temperature_values)
         source_x = visual.x_values[finite]
         source_temp = visual.temperature_values[finite]
+        source_indices = np.flatnonzero(finite)
         order = np.argsort(source_x)
         source_x, source_temp = source_x[order], source_temp[order]
+        source_indices = source_indices[order]
         source_x, unique_indices = np.unique(source_x, return_index=True)
         source_temp = source_temp[unique_indices]
+        source_indices = source_indices[unique_indices]
         if source_x.size < 2:
             return None
         # Agg draws this image column-by-column. Limit the display-only field to
@@ -89278,16 +89280,34 @@ def draw_temperature_background(ax: Axes, visual: TemperatureVisual) -> Any:
             axis_width_fraction = max(float(ax.get_position().width), 0.01)
             display_width_px = max(
                 256,
-                int(float(ax.figure.get_size_inches()[0]) * float(ax.figure.dpi) * axis_width_fraction * 2.0),
+                int(
+                    float(ax.figure.get_size_inches()[0])
+                    * float(ax.figure.dpi)
+                    * axis_width_fraction
+                    * 2.0
+                ),
             )
         except Exception:
             display_width_px = 2048
-        display_count = min(source_x.size, display_width_px)
+        display_count = min(visual.x_values.size, display_width_px)
         # `imshow` spaces columns uniformly; resampling onto the displayed time
         # range prevents irregular source intervals from collapsing into stripes.
         display_x = np.linspace(float(x0), float(x1), display_count)
-        display_temp = np.interp(display_x, source_x, source_temp)
-        field = np.broadcast_to(display_temp[np.newaxis, :], (2, display_temp.size))
+        display_temp = np.interp(
+            display_x, source_x, source_temp, left=np.nan, right=np.nan
+        )
+        # Interpolate only between adjacent measured samples. Dropping NaNs
+        # before interpolation would bridge sheet gaps and invent temperatures.
+        right = np.searchsorted(source_x, display_x, side="left")
+        right = np.clip(right, 0, source_x.size - 1)
+        left = np.maximum(right - 1, 0)
+        measured = (display_x == source_x[right]) | (
+            np.abs(source_indices[right] - source_indices[left]) == 1
+        )
+        display_temp[~measured] = np.nan
+        field = np.ma.masked_invalid(
+            np.broadcast_to(display_temp[np.newaxis, :], (2, display_temp.size))
+        )
         image = ax.imshow(
             field,
             extent=(x0, x1, y0, y1),
@@ -89678,6 +89698,7 @@ def _resolve_temperature_visual_for_series(
     z2_values: Any,
     *,
     temperature_limits: Optional[Tuple[float, float]] = None,
+    enabled: bool = True,
 ) -> Tuple[str, Optional[TemperatureVisual]]:
     """Resolve the active temperature rendering mode and shared visual state.
 
@@ -89693,6 +89714,7 @@ def _resolve_temperature_visual_for_series(
         z_values/z2_values: Internal and external temperature candidates.
         temperature_limits: Optional request-scoped limits shared by the axis
             and non-axis color representations.
+        enabled: Whether temperature visuals are enabled for this render request.
     Outputs:
         `(mode, visual)` where mode is `axis` on any safe fallback.
     Side Effects:
@@ -89700,13 +89722,22 @@ def _resolve_temperature_visual_for_series(
     Exceptions:
         Invalid input returns `("axis", None)`.
     """
+    if not enabled:
+        # The axis checkbox also gates background/line colors and their colorbar.
+        return ("axis", None)
     normalized = _normalize_temperature_visualization_settings(source_settings)
     mode = normalized["temperature_visualization"]
     if mode == "axis":
         return ("axis", None)
     requested_source = normalized["temperature_source"]
-    candidates = (("z2", z2_values), ("z", z_values)) if requested_source == "auto" else ((requested_source, z2_values if requested_source == "z2" else z_values),)
-    config = normalized["temperature_background" if mode == "background" else "temperature_line"]
+    candidates = (
+        (("z2", z2_values), ("z", z_values))
+        if requested_source == "auto"
+        else ((requested_source, z2_values if requested_source == "z2" else z_values),)
+    )
+    config = normalized[
+        "temperature_background" if mode == "background" else "temperature_line"
+    ]
     if not config.get("enabled"):
         return ("axis", None)
     for source_key, values in candidates:
@@ -99721,7 +99752,8 @@ def main_plotting_function(
         coordinated plotting pass.
     Why:
         Centralizing figure generation keeps plot layering, legends, and export
-        behavior consistent across display and file outputs.
+        behavior consistent across display and file outputs. The temperature
+        enable toggle gates axis, background, and line-color representations.
     Inputs:
         Axis ranges, tick controls, title text, plot toggles, cycle controls,
         optional render context payload, requested core plot keys, and a
@@ -100389,6 +100421,7 @@ def main_plotting_function(
         z,
         z2,
         temperature_limits=(twin_y_min, twin_y_max),
+        enabled=bool(enable_temp_axis),
     )
     if temperature_render_mode != "axis" and temperature_visual is not None:
         fig_temperature_status = {
@@ -107453,7 +107486,8 @@ def _resolve_combined_right_axis_bindings(
     """Resolve selected groups into physical Combined axis bindings.
 
     Purpose/Why: Keep display, preview, and reuse consistent without replacing an
-    explicit disabled or unavailable selection with a different dataset.
+    explicit disabled selection with a different dataset. Legacy grouped axes
+    remain available when only their companion channel is selected.
     Inputs: Dataset metadata, canonical slot keys, and legacy semantic visibility
     flags for optional axes. The left axis is always eligible regardless of flags.
     Returns: Binding payloads, group keys, and semantic positions for active axes.
@@ -107466,11 +107500,22 @@ def _resolve_combined_right_axis_bindings(
         if keys:
             key = keys[0]
             meta = dataset_meta.get(key) or {}
-            entries = meta.get("entries") or ()
-            available = any(
-                isinstance(entry, Mapping) and entry.get("series") is not None
-                for entry in entries
-            ) or (meta.get("series") is not None and bool(meta.get("selected")))
+            available = False
+            # A legacy temperature slot contains z and z2; external-only
+            # workbooks still need an axis when the internal probe is unselected.
+            for candidate in keys:
+                candidate_meta = dataset_meta.get(candidate) or {}
+                entries = candidate_meta.get("entries") or ()
+                if any(
+                    isinstance(entry, Mapping) and entry.get("series") is not None
+                    for entry in entries
+                ) or (
+                    candidate_meta.get("series") is not None
+                    and bool(candidate_meta.get("selected"))
+                ):
+                    key, meta = candidate, candidate_meta
+                    available = True
+                    break
             role = str(meta.get("axis_type", "primary"))
             enabled = position == "left" or (
                 (role != "temperature" or temp_axis_active)
@@ -107499,7 +107544,8 @@ def _combined_active_data_error(
 
     Purpose/Why: Temperature-only figures must not require a pressure column, and
     errors must identify an explicitly selected empty group without letting an
-    optional legacy companion block an otherwise usable plot.
+    optional legacy companion block an otherwise usable plot. An unselected
+    anchor channel can use its selected companion, including sparse sheet data.
     Inputs: Prepared context, canonical slot keys, and optional-axis visibility.
     Returns: A user-facing error string, or None for valid aligned finite samples.
     Side Effects: None. Invalid numeric values/shapes are reported, never raised.
@@ -107530,8 +107576,28 @@ def _combined_active_data_error(
         ):
             continue
         entries = _trace_group_entries_from_context(
-            data_ctx, keys[0], fallback_series=series.get(keys[0])
+            data_ctx,
+            keys[0],
+            fallback_series=series.get(keys[0]),
+            fallback_label=(data_ctx.get("selected_columns") or {}).get(
+                keys[0], keys[0]
+            ),
         )
+        # Stitched unselected channels contain NaN placeholders, not traces.
+        # Resolve their selected companion without weakening finite-data checks
+        # for any explicitly selected channel or bridging missing sheet samples.
+        if not entries:
+            for companion in keys[1:]:
+                entries.extend(
+                    _trace_group_entries_from_context(
+                        data_ctx,
+                        companion,
+                        fallback_series=series.get(companion),
+                        fallback_label=(data_ctx.get("selected_columns") or {}).get(
+                            companion, companion
+                        ),
+                    )
+                )
         if not entries:
             return (
                 f"Select data for the {position} Y axis group ({keys[0].upper()}) "
@@ -108792,6 +108858,8 @@ def build_combined_triple_axis_figure(
         elapsed_tick_decimals: Fixed decimal places for elapsed-days x tick labels.
         left_dataset_key/right_dataset_key/third_dataset_key: Dataset group keys;
             either right key may be "none". Left data controls left limits/ticks.
+        enable_temp_axis: Gates optional temperature axes, shading, line colors,
+            and colorbars; a temperature group on the left remains primary data.
         mode: "display" or "export" to control layout solving behavior.
         fig_size: Optional (width, height) in inches for display rendering.
         render_ctx: Optional RenderContext payload for prepared data/overlays.
@@ -109298,6 +109366,7 @@ def build_combined_triple_axis_figure(
         z,
         z2,
         temperature_limits=(twin_y_min, twin_y_max),
+        enabled=bool(enable_temp_axis) or str(left_dataset_key).lower() in {"z", "z2"},
     )
     if temperature_render_mode != "axis" and temperature_visual is not None:
         fig._gl260_temperature_colorbar_status = {  # type: ignore[attr-defined]

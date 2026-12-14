@@ -835,6 +835,7 @@ Perform chemistry-driven analyses including cycle-to-speciation projections, pla
 
 ### v4.17.0 Release Note (Temperature Visualization Modes)
 - Plot Settings now provides `axis`, `background`, and `linecolor` temperature visualization modes. `axis` remains the default and preserves existing v4.16.x figures.
+- **Enable Temperature Axis** also controls temperature background shading, line colors, and their colorbar. Uncheck it to omit optional temperature visuals. An explicitly selected temperature dataset on the left axis remains the primary plotted quantity. In multi-sheet plots, temperature traces begin where measurements exist and retain gaps for sheets without temperature; background shading does not extrapolate into those gaps. External temperature can use the grouped temperature axis even when internal temperature is unselected.
 - **Background** mode draws a subtle temperature color field behind the pressure trace; use it when temperature context matters more than an additional scale. **Line Color** mode colors the calculation pressure trace by temperature; use it when pressure/temperature correlation is the primary question.
 - Configure `temperature_source` as `auto`, `z`, or `z2`; `auto` prefers external `z2` when available. Invalid or missing temperature data safely falls back to the legacy axis.
 - `temperature_background` and `temperature_line` support colormap, opacity/linewidth, colorbar visibility, location, width, padding, and label. Use `viridis`, `cividis`, or `plasma`; avoid rainbow maps for quantitative interpretation.
