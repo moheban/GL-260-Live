@@ -120910,14 +120910,19 @@ class UnifiedApp(tk.Tk):
         self._load_sheet_names()
 
     def _remember_normal_geometry(self, event=None):
-        """Perform remember normal geometry.
-        Used to keep the workflow logic localized and testable."""
+        """Remember root geometry and coalesce recovery after window changes.
 
-        # Only record geometry when not maximized
-
+        Takes an optional Tk configure event; returns None. Ignores descendant
+        events because Tk routes them through the root binding too. Records only
+        normal geometry and schedules a local monitor fit without pumping events
+        or changing user zoom. Deferred fitting tolerates destroyed windows.
+        """
+        if event is not None and event.widget is not self:
+            return
         if self.state() == "normal":
-
             self._last_normal_geometry = self.geometry()
+        # Reconnection can resize an already mapped root, so Map alone misses it.
+        self._on_display_window_map(SimpleNamespace(widget=self))
 
     def _register_menu(self, menu: tk.Menu) -> tk.Menu:
         """Perform register menu.
@@ -121084,31 +121089,42 @@ class UnifiedApp(tk.Tk):
         return (_display_workarea(self), self._detect_display_scale(), topology)
 
     def _fit_display_window(self, window):
-        """Clamp one visible window without changing application scaling.
+        """Constrain a visible window to one monitor without changing its state.
 
-        Takes a Tk root/toplevel and returns None. Updates minimum size and
-        geometry only. Hidden, minimized, maximized or destroyed windows remain
-        untouched to preserve preview ownership and window-manager state.
+        Takes a Tk root/toplevel; returns None. Maintains monitor-sized maximum
+        dimensions even for maximized windows, preventing subsequent DPI/layout
+        requests from spanning the desktop. Normal windows also receive bounded
+        minima and position/size correction. Hidden/minimized/destroyed windows
+        are skipped; Tcl teardown errors are ignored. Zoom is never changed.
         """
         try:
-            if not window.winfo_exists() or window.state() != "normal":
+            if not window.winfo_exists() or window.state() not in ("normal", "zoomed"):
                 return
             if not window.winfo_ismapped():
                 return
             x, y, width, height = _display_workarea(window)
             max_w, max_h = max(1, width - 32), max(1, height - 64)
             min_w, min_h = (800, 500) if window is self else window.minsize()
-            window.minsize(min(min_w, max_w), min(min_h, max_h))
-            w = min(window.winfo_width(), max_w)
-            h = min(window.winfo_height(), max_h)
-            left = max(x, min(window.winfo_x(), x + width - w - 16))
-            top = max(y, min(window.winfo_y(), y + height - h - 48))
-            if (w, h, left, top) != (
+            minimum = (min(min_w, max_w), min(min_h, max_h))
+            if window.minsize() != minimum:
+                window.minsize(*minimum)
+            # Tk's default maximum can cover the virtual desktop. Keep the WM
+            # limit monitor-local before later layout/DPI requests can grow it.
+            maximum = (max(1, width), max(1, height))
+            if window.maxsize() != maximum:
+                window.maxsize(*maximum)
+            if window.state() != "normal":
+                return
+            current = (
                 window.winfo_width(),
                 window.winfo_height(),
                 window.winfo_x(),
                 window.winfo_y(),
-            ):
+            )
+            w, h = min(current[0], max_w), min(current[1], max_h)
+            left = max(x, min(current[2], x + width - w - 16))
+            top = max(y, min(current[3], y + height - h - 48))
+            if (w, h, left, top) != current:
                 window.geometry(f"{w}x{h}+{left}+{top}")
         except tk.TclError:
             return
@@ -121154,26 +121170,48 @@ class UnifiedApp(tk.Tk):
             return
 
     def _adapt_display_layout(self):
-        """Fit application windows and refresh toolbar DPI after display changes.
+        """Fit windows after topology changes and update scaling only as needed.
 
-        No inputs or return value. Traverses live Tk descendants once per display
-        transition, clamps window minima/geometry to each monitor work area, and
-        refreshes all Matplotlib toolbars. User zoom and export sizes are retained.
-        Destroyed widgets are skipped; no plot data is recomputed.
+        Takes no inputs; returns None. Captures monitor/DPI topology, constrains
+        windows, and refreshes visible Matplotlib toolbars. Global Tk/CTk scaling
+        and fonts are reapplied only when root DPI or user zoom changes, avoiding
+        repeated widget-wide scaling broadcasts during monitor reconnection.
+        User zoom, window states and export sizes are retained. Destroyed widgets
+        are skipped; plot data is never recomputed.
         """
-        self._display_layout_signature = self._display_signature()
-        self._apply_tk_scaling(getattr(self, "_ui_scale", 1.0))
-        if hasattr(self, "_default_font_size"):
-            self._apply_accessible_fonts(base_size=self._resolve_base_font_size())
+        signature = self._display_signature()
+        self._display_layout_signature = signature
+        scale = getattr(self, "_ui_scale", 1.0)
+        scaling_signature = (scale, signature[1])
+        scaling_changed = scaling_signature != getattr(
+            self, "_display_scaling_signature", None
+        )
+        # Set the root's window-manager bounds before scaling invalidates layout.
+        self._fit_display_window(self)
+        if scaling_changed:
+            self._apply_tk_scaling(scale)
+            if hasattr(self, "_default_font_size"):
+                self._apply_accessible_fonts(base_size=self._resolve_base_font_size())
+            self._display_scaling_signature = scaling_signature
         pending = [self]
         while pending:
             widget = pending.pop()
             try:
                 pending.extend(widget.winfo_children())
                 if isinstance(widget, NavigationToolbar2Tk) and widget.winfo_ismapped():
-                    widget._rescale()
-                    widget.canvas._update_device_pixel_ratio()
-                if widget is self or isinstance(widget, tk.Toplevel):
+                    # A dialog may change DPI independently of the root. Only
+                    # regenerate toolbar images when its own effective DPI changes.
+                    toolbar_signature = (
+                        float(widget.tk.call("tk", "scaling")),
+                        _detect_windows_scale(widget.winfo_toplevel().winfo_id()),
+                    )
+                    if toolbar_signature != getattr(
+                        widget, "_gl260_display_signature", None
+                    ):
+                        widget._rescale()
+                        widget.canvas._update_device_pixel_ratio()
+                        widget._gl260_display_signature = toolbar_signature
+                if widget is not self and isinstance(widget, tk.Toplevel):
                     self._fit_display_window(widget)
             except (tk.TclError, AttributeError):
                 continue
