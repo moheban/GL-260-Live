@@ -223,7 +223,7 @@
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-12-15T09:21:41",
+          "updated_at": "2026-12-15T09:36:28",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -1180,6 +1180,12 @@
                 1.8457382222476937
               ]
             ],
+            "DataFingerprint(file_path='C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0\\\\Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx', sheet_key=('Reaction Day 1', 'Reaction Day 1.1', 'Reaction Day 1.2-2'), columns_key=(('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1')), cycle_temp_column='External Reactor Temperature 1', elapsed_unit='days', multi_sheet=True, prep_signature=(('column_trace_groups', (('y1', ('Reactor Pressure 1 (PSI)', 'Reactor Pressure 2 (PSI)')), ('y3', ('Manifold Pressure (PSI)',)), ('y2', ('Reactor Pressure 1 (PSI) First Derivative Moving Average',)), ('z', ()), ('z2', ('External Reactor Temperature 1', 'External Reactor Temperature 2')))), ('calculation_trace', (('column', 'Reactor Pressure 2 (PSI)'), ('role', 'y1'))), ('column_trace_legend_labels', (('y1::External Reactor Temperature 1', 'Batch #1 Temperature (\u00b0C)'), ('y1::External Reactor Temperature 2', 'Batch #2 Temperature (\u00b0C)'), ('y1::Reactor Pressure (PSI)', 'Reactor Pressure (PSIg)'), ('y1::Reactor Pressure 1 (PSI)', 'Cylinder 1 (PSIg)'), ('y1::Reactor Pressure 2 (PSI)', 'Cylinder 2 (PSIg)'), ('y2::First Derivative Moving Average', 'First Derivative Moving Average'), ('y2::Manifold Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Mike Manifold derivative'), ('y2::Reactor Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'First Derivative Moving Average (PSIg/hour)'), ('y2::Reactor Pressure (PSI) First Derivative Moving Average', 'Reactor First Derivative (PSIg/hour)'), ('y2::Reactor Pressure (PSI) Smoothed First Derivative', 'First Derivative (PSIg/hour)'), ('y2::Reactor Pressure 1 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 1 (PSI) First Derivative Moving Average', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 2 First Derivative'), ('y3::Manifold Pressure (PSI)', 'Manifold Pressure (PSIg)'), ('z2::External Reactor Temperature', 'External Temp (\u00b0C)'), ('z2::External Reactor Temperature 1', 'Cylinder 1 Temp (\u00b0C)'), ('z2::External Reactor Temperature 2', 'Cylinder 2 Temp (\u00b0C)'), ('z::Internal Reactor Temperature', 'Internal Temp (\u00b0C)'))), (('Reaction Day 1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 1.1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 1.2-2', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))))))": [
+              [
+                0.2490074545411417,
+                0.8977656862141328
+              ]
+            ],
             "DataFingerprint(file_path='C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31731 Aniline Tom A\\\\GL-260 Data PR-31731 Aniline Tom A.xlsx', sheet_key=('Day 1-3', 'Day 3.1'), columns_key=(('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature')), cycle_temp_column='External Reactor Temperature', elapsed_unit='days', multi_sheet=True, prep_signature=(('column_trace_groups', (('y1', ('Reactor Pressure (PSI)',)), ('y3', ()), ('y2', ('First Derivative Moving Average',)), ('z', ()), ('z2', ('External Reactor Temperature',)))), ('calculation_trace', (('column', 'Reactor Pressure (PSI)'), ('role', 'y1'))), ('column_trace_legend_labels', (('y1::Reactor Pressure (PSI)', 'Reactor Pressure (PSIg)'), ('y1::Reactor Pressure 1 (PSI)', 'Cylinder 1 (PSIg)'), ('y1::Reactor Pressure 2 (PSI)', 'Cylinder 2 (PSIg)'), ('y2::First Derivative Moving Average', 'First Derivative Moving Average'), ('y2::Manifold Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Mike Manifold derivative'), ('y2::Reactor Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'First Derivative Moving Average (PSIg/hour)'), ('y2::Reactor Pressure (PSI) First Derivative Moving Average', 'Reactor First Derivative (PSIg/hour)'), ('y2::Reactor Pressure 1 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 1 (PSI) First Derivative Moving Average', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 2 First Derivative'), ('y3::Manifold Pressure (PSI)', 'Manifold Pressure (PSIg)'), ('z2::External Reactor Temperature', 'External Temp (\u00b0C)'), ('z2::External Reactor Temperature 1', 'Cylinder 1 Temp'), ('z2::External Reactor Temperature 2', 'Cylinder 2 Temp'), ('z::Internal Reactor Temperature', 'Internal Temp'))), (('Day 1-3', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature'))), ('Day 3.1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature'))))))": [
               [
                 0.1619771499180647,
@@ -1320,6 +1326,12 @@
               [
                 "2026-11-11T15:11:29.697369513",
                 "2026-11-12T09:23:52.782402201"
+              ]
+            ],
+            "('C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0\\\\Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx', '__GL260_DATETIME__', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1')))": [
+              [
+                "2026-12-14T17:09:39.244072355",
+                "2026-12-15T08:43:51.955288901"
               ]
             ],
             "('C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31731 Aniline Tom A\\\\GL-260 Data PR-31731 Aniline Tom A.xlsx', '__GL260_DATETIME__', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature')))": [
@@ -1553,7 +1565,7 @@
           "temperature_visualization": "background",
           "title_text": "Reaction Day 1-6 1/13-1/19",
           "twin_y_max": 86.05,
-          "twin_y_min": 19.75,
+          "twin_y_min": 15.0,
           "vdw_a": 1.4514,
           "vdw_b": 0.03948,
           "vdw_gas": "CO (a=1.4514, b=0.03948)",
@@ -1695,7 +1707,7 @@
             "temperature_c": "25.0"
           }
         },
-        "selected_sheet": "Reaction Day 1.2-2",
+        "selected_sheet": "Sheet1",
         "selected_sheets": [
           "Reaction Day 1",
           "Reaction Day 1.1",
@@ -1926,7 +1938,7 @@
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-12-15T09:21:41",
+      "updated_at": "2026-12-15T09:36:28",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -2883,6 +2895,12 @@
             1.8457382222476937
           ]
         ],
+        "DataFingerprint(file_path='C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0\\\\Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx', sheet_key=('Reaction Day 1', 'Reaction Day 1.1', 'Reaction Day 1.2-2'), columns_key=(('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1')), cycle_temp_column='External Reactor Temperature 1', elapsed_unit='days', multi_sheet=True, prep_signature=(('column_trace_groups', (('y1', ('Reactor Pressure 1 (PSI)', 'Reactor Pressure 2 (PSI)')), ('y3', ('Manifold Pressure (PSI)',)), ('y2', ('Reactor Pressure 1 (PSI) First Derivative Moving Average',)), ('z', ()), ('z2', ('External Reactor Temperature 1', 'External Reactor Temperature 2')))), ('calculation_trace', (('column', 'Reactor Pressure 2 (PSI)'), ('role', 'y1'))), ('column_trace_legend_labels', (('y1::External Reactor Temperature 1', 'Batch #1 Temperature (\u00b0C)'), ('y1::External Reactor Temperature 2', 'Batch #2 Temperature (\u00b0C)'), ('y1::Reactor Pressure (PSI)', 'Reactor Pressure (PSIg)'), ('y1::Reactor Pressure 1 (PSI)', 'Cylinder 1 (PSIg)'), ('y1::Reactor Pressure 2 (PSI)', 'Cylinder 2 (PSIg)'), ('y2::First Derivative Moving Average', 'First Derivative Moving Average'), ('y2::Manifold Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Mike Manifold derivative'), ('y2::Reactor Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'First Derivative Moving Average (PSIg/hour)'), ('y2::Reactor Pressure (PSI) First Derivative Moving Average', 'Reactor First Derivative (PSIg/hour)'), ('y2::Reactor Pressure (PSI) Smoothed First Derivative', 'First Derivative (PSIg/hour)'), ('y2::Reactor Pressure 1 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 1 (PSI) First Derivative Moving Average', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 2 First Derivative'), ('y3::Manifold Pressure (PSI)', 'Manifold Pressure (PSIg)'), ('z2::External Reactor Temperature', 'External Temp (\u00b0C)'), ('z2::External Reactor Temperature 1', 'Cylinder 1 Temp (\u00b0C)'), ('z2::External Reactor Temperature 2', 'Cylinder 2 Temp (\u00b0C)'), ('z::Internal Reactor Temperature', 'Internal Temp (\u00b0C)'))), (('Reaction Day 1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 1.1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 1.2-2', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))))))": [
+          [
+            0.2490074545411417,
+            0.8977656862141328
+          ]
+        ],
         "DataFingerprint(file_path='C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31731 Aniline Tom A\\\\GL-260 Data PR-31731 Aniline Tom A.xlsx', sheet_key=('Day 1-3', 'Day 3.1'), columns_key=(('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature')), cycle_temp_column='External Reactor Temperature', elapsed_unit='days', multi_sheet=True, prep_signature=(('column_trace_groups', (('y1', ('Reactor Pressure (PSI)',)), ('y3', ()), ('y2', ('First Derivative Moving Average',)), ('z', ()), ('z2', ('External Reactor Temperature',)))), ('calculation_trace', (('column', 'Reactor Pressure (PSI)'), ('role', 'y1'))), ('column_trace_legend_labels', (('y1::Reactor Pressure (PSI)', 'Reactor Pressure (PSIg)'), ('y1::Reactor Pressure 1 (PSI)', 'Cylinder 1 (PSIg)'), ('y1::Reactor Pressure 2 (PSI)', 'Cylinder 2 (PSIg)'), ('y2::First Derivative Moving Average', 'First Derivative Moving Average'), ('y2::Manifold Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Mike Manifold derivative'), ('y2::Reactor Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'First Derivative Moving Average (PSIg/hour)'), ('y2::Reactor Pressure (PSI) First Derivative Moving Average', 'Reactor First Derivative (PSIg/hour)'), ('y2::Reactor Pressure 1 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 1 (PSI) First Derivative Moving Average', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 2 First Derivative'), ('y3::Manifold Pressure (PSI)', 'Manifold Pressure (PSIg)'), ('z2::External Reactor Temperature', 'External Temp (\u00b0C)'), ('z2::External Reactor Temperature 1', 'Cylinder 1 Temp'), ('z2::External Reactor Temperature 2', 'Cylinder 2 Temp'), ('z::Internal Reactor Temperature', 'Internal Temp'))), (('Day 1-3', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature'))), ('Day 3.1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature'))))))": [
           [
             0.1619771499180647,
@@ -3023,6 +3041,12 @@
           [
             "2026-11-11T15:11:29.697369513",
             "2026-11-12T09:23:52.782402201"
+          ]
+        ],
+        "('C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0\\\\Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx', '__GL260_DATETIME__', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1')))": [
+          [
+            "2026-12-14T17:09:39.244072355",
+            "2026-12-15T08:43:51.955288901"
           ]
         ],
         "('C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31731 Aniline Tom A\\\\GL-260 Data PR-31731 Aniline Tom A.xlsx', '__GL260_DATETIME__', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature')))": [
@@ -3256,7 +3280,7 @@
       "temperature_visualization": "background",
       "title_text": "Reaction Day 1-6 1/13-1/19",
       "twin_y_max": 86.05,
-      "twin_y_min": 19.75,
+      "twin_y_min": 15.0,
       "vdw_a": 1.4514,
       "vdw_b": 0.03948,
       "vdw_gas": "CO (a=1.4514, b=0.03948)",
@@ -3398,7 +3422,7 @@
         "temperature_c": "25.0"
       }
     },
-    "selected_sheet": "Reaction Day 1.2-2",
+    "selected_sheet": "Sheet1",
     "selected_sheets": [
       "Reaction Day 1",
       "Reaction Day 1.1",
@@ -3406,5 +3430,5 @@
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-15 09:21:41"
+  "updated_at": "2026-12-15 09:36:28"
 }

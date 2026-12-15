@@ -878,6 +878,9 @@ temperature_visualization = "linecolor"  # calculation pressure trace colored by
 
 ### v4.15.14 Release Note (Layout Health and Main Legend Controls)
 - Main combined legends now auto-fit no-wrap layouts by keeping labels unwrapped when one row fits and falling back to bounded rows only when needed to avoid clipping.
+- Combined plot display text follows the current Tk display scaling, including monitor changes. Configured font sizes remain in points; preview/export sizing stays independent. Final layout packs the title and suptitle with measured gaps and aligns both to the visible plot envelope, removing excess heading whitespace after resizing.
+- Plot-element arrows remain attached to their saved data values when data or axis ranges change. Their shafts are clipped to the plot viewport, so an out-of-range arrow cannot cross the headings. Elements outside the current range reappear when that range includes their coordinates.
+- Loading feedback paints window events without running nested idle draw callbacks, allowing the final Combined splash completion to return to the main UI event loop.
 - Layout Health Wizard checks now audit visible axes, titles, labels, tick labels, legends, and plot text for overlap, clipping, excessive spacing, and wasted whitespace across live plots, generated tabs, and Plot Preview windows.
 - The Advanced Speciation & Equilibrium Engine Analysis workflow Cycle Speciation Timeline includes Layout Health Wizard coverage from the embedded plot, generated tab, and preview/export surfaces.
 - Layout-health corrections can adjust the visible figure immediately while saved display/export layout changes remain explicit review/apply actions.

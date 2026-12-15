@@ -10465,6 +10465,10 @@ class AnnotationRenderer:
             )
             artist.set_zorder(zorder)
             self._arm_text_bbox_picker(artist, element_id, "label")
+            # Data arrows belong to the viewport; Annotation does not clip its
+            # shaft by default when its text/tail lies outside the axes.
+            artist.arrow_patch.set_clip_path(ax.patch)
+            artist.arrow_patch.set_clip_on(True)
             self._apply_text_shadow(artist, style)
             return artist
 
@@ -10502,6 +10506,8 @@ class AnnotationRenderer:
             if text_value:
                 self._arm_text_bbox_picker(artist, element_id, "label")
                 self._apply_text_shadow(artist, style)
+            artist.arrow_patch.set_clip_path(ax.patch)
+            artist.arrow_patch.set_clip_on(True)
             return artist
 
         if element_type == "point":
@@ -103294,7 +103300,8 @@ def _center_combined_title_to_visual_envelope(fig: Figure) -> None:
     Outputs:
         None.
     Side Effects:
-        Updates the figure-local title artist's axes-coordinate x position.
+        Updates the title's axes-coordinate x position and aligns the suptitle
+        with the same visual center in figure coordinates.
     Exceptions:
         Missing artists or unavailable renderers leave the title unchanged.
     """
@@ -103332,6 +103339,9 @@ def _center_combined_title_to_visual_envelope(fig: Figure) -> None:
         display_x = fig.transFigure.transform((center_x, 0.5))[0]
         title_x = float(title_axis.transAxes.inverted().transform((display_x, 0.5))[0])
         title_artist.set_x(title_x)
+        suptitle = getattr(fig, "_gl260_suptitle_text", None)
+        if suptitle is not None:
+            suptitle.set_x(center_x)
     except Exception:
         pass
 
@@ -108419,6 +108429,75 @@ def _resolve_combined_export_break_label_collisions(
     return result
 
 
+def _sync_combined_display_dpi(fig: Figure, widget: Any) -> None:
+    """Match live Combined text to Tk's current pixels per point.
+
+    Takes a Figure and its Tk canvas widget; returns None. Updates display DPI
+    without changing configured point sizes or export geometry. This keeps text
+    readable after monitor/zoom changes and when a worker figure is installed.
+    Missing Tk scaling leaves the existing DPI intact; no settings are written.
+    """
+    if (
+        getattr(fig, "_gl260_plot_id", None) != "fig_combined_triple_axis"
+        or getattr(fig, "_gl260_layout_mode", "display") != "display"
+        or widget is None
+    ):
+        return
+    try:
+        dpi = 72.0 * float(widget.tk.call("tk", "scaling"))
+        if math.isfinite(dpi) and dpi > 0 and abs(fig.dpi - dpi) > 0.01:
+            fig.set_dpi(dpi)
+            # TkAgg applies its monitor ratio to this baseline on later maps.
+            ratio = float(getattr(fig.canvas, "device_pixel_ratio", 1.0))
+            fig._original_dpi = dpi / max(ratio, 0.01)
+    except (AttributeError, TypeError, ValueError, tk.TclError):
+        return
+
+
+def _pack_combined_title_band(fig: Figure, axis: Axes) -> None:
+    """Pack Combined headings above the axes using rendered point-sized gaps.
+
+    Takes the rendered Figure and primary Axes; returns None. Repositions the
+    axes title, adjusts the subplot top, and updates the manager's top baseline
+    so subsequent solves preserve the measured band at any display/export size.
+    The suptitle keeps its configured anchor. Missing headings are allowed;
+    unavailable renderer geometry leaves the existing layout untouched.
+    """
+    title = getattr(fig, "_gl260_title_text", None)
+    suptitle = getattr(fig, "_gl260_suptitle_text", None)
+    if title is None or not title.get_text():
+        return
+    renderer = fig.canvas.get_renderer()
+    title_bbox = title.get_window_extent(renderer)
+    manager = getattr(fig, "_gl260_layout_manager", None)
+    gap = max(2.0, float(getattr(manager, "suptitle_pad_pts", 4.0)))
+    gap_px = gap * fig.dpi / 72.0
+    if suptitle is not None and suptitle.get_text():
+        heading_bottom = suptitle.get_window_extent(renderer).y0
+    else:
+        heading_bottom = fig.bbox.y1 - gap_px
+    desired_title_top = heading_bottom - gap_px
+    title_bottom = desired_title_top - title_bbox.height
+    axes_gap = max(2.0, float(getattr(manager, "title_pad_pts", 4.0)))
+    top = (title_bottom - axes_gap * fig.dpi / 72.0) / fig.bbox.height
+    if top <= fig.subplotpars.bottom + 0.2:
+        return
+    fig.subplots_adjust(top=min(0.99, top))
+    # The axes transform moved with the subplot. Translate the measured title
+    # after that move rather than treating its axes coordinates as figure units.
+    moved_bbox = title.get_window_extent(renderer)
+    transform = title.get_transform()
+    anchor = transform.transform(title.get_position())
+    anchor[1] += desired_title_top - moved_bbox.y1
+    # Matplotlib otherwise resets the axes title to y=1 during the next draw,
+    # undoing the manager's measured position and recreating the heading gap.
+    if title.axes is not None:
+        title.axes._autotitlepos = False
+    title.set_position(transform.inverted().transform(anchor))
+    if manager is not None:
+        manager._baseline_top = fig.subplotpars.top
+
+
 def _finalize_combined_rendered_layout(fig: Figure, axis: Axes) -> Dict[str, Any]:
     """Run one bounded geometry-aware safety pass on a rendered Combined figure.
 
@@ -108473,6 +108552,7 @@ def _finalize_combined_rendered_layout(fig: Figure, axis: Axes) -> Dict[str, Any
             str(getattr(fig, "_gl260_layout_mode", "display") or "display"),
             policy,
         )
+        _pack_combined_title_band(fig, axis)
         packing_result = _pack_combined_bottom_band(fig, axis)
         result["bottom_band"] = packing_result
         if bool(packing_result.get("applied", False)):
@@ -130971,6 +131051,7 @@ class UnifiedApp(tk.Tk):
                     pass
 
         if not keep_export_size and widget is not None:
+            _sync_combined_display_dpi(fig, widget)
             widget_w, widget_h = _measure(widget)
             try:
                 dpi = float(fig.get_dpi())
@@ -131566,16 +131647,16 @@ class UnifiedApp(tk.Tk):
             Present the latest splash or overlay state before a following phase
             can occupy the Tk event loop.
         Why:
-            `update_idletasks()` settles geometry but may leave expose events
-            pending. A full `update()` also dispatches recurring workflow timers
-            and can keep restoration trapped in a nested event loop indefinitely.
-            A bounded window-event pass paints without running those timers.
+            Progress updates also run inside Matplotlib draw completion. Pumping
+            idle tasks there can reenter canvas/layout work and prevent the
+            terminal splash update from returning. A bounded window-event pass
+            paints without dispatching idle draws or recurring workflow timers.
         Inputs:
             widget: Existing Tk widget that owns the loading feedback surface.
         Outputs:
             None.
         Side Effects:
-            Flushes idle/layout work and processes at most 32 window events on
+            Processes at most 32 window events on
             the main thread. Records a transient re-entrancy guard on the app;
             timer, input and worker callbacks remain owned by the main loop.
         Exceptions:
@@ -131593,9 +131674,7 @@ class UnifiedApp(tk.Tk):
             return
         self._loading_feedback_paint_active = True
         try:
-            widget.update_idletasks()
-            # Only expose/configure events belong to this paint. Dispatching
-            # timers here can prevent the restore caller from ever resuming.
+            # Keep idle layout/draw callbacks owned by the outer Tk main loop.
             event_flags = tk._tkinter.WINDOW_EVENTS | tk._tkinter.DONT_WAIT
             for _ in range(32):
                 if not widget.tk.dooneevent(event_flags):
@@ -132516,6 +132595,7 @@ class UnifiedApp(tk.Tk):
             """
             finalize_start = time.perf_counter()
             perf_run = getattr(frame, "_combined_perf_run", None)
+            _sync_combined_display_dpi(fig, widget)
             try:
                 dpi = float(getattr(fig, "dpi", plt.rcParams.get("figure.dpi", 100.0)))
                 if not math.isfinite(dpi) or dpi <= 0.0:
