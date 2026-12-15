@@ -72,3 +72,36 @@ The extracted Rust kernel passed `rustfmt` parsing/formatting. Compiled native e
 Real production workbooks, independent reactor-specific boundary detection, physical multi-monitor/DPI changes, existing full Combined plot exports and device-specific appearance were not comprehensively exercised. The focused Tk check verified the new workspace at 1280 × 940; it does not constitute a complete application startup or workbook acceptance test. Broad unrelated regression suites were not run because the targeted physical, state, UI and export checks directly cover this rebuild.
 
 Suggested commit message: **Rebuilt the Reaction Hub with visual chemistry setup and reactor analysis.**
+
+## v5.0.0 multi-pressure assignment correction (December 15, 2026)
+
+The cycle picker and reactor analysis previously consumed only `_cycle_last_transfer_payload`, the active pressure trace's shared transfer. They did not resolve the existing per-pressure marker contexts. Empty selections also produced the ambiguous "select unique imported cycles" message, and the status widget was below the reactor inspector, often outside the visible viewport.
+
+`ReactionHub.cycle_payload` now reuses `_final_report_reactor_cycle_contexts`, including its bounded cache and existing native/Python segmentation and metrics paths. Both the picker and analysis use the same pressure-column mapping. Trace-local cycle IDs retain their own endpoints and source provenance; chronological output IDs are unique. Pressure changes clear saved selections, including legacy records. A legacy transfer can be used only for its active pressure trace. No new gas-balance math or native kernel was introduced.
+
+Status stays above the scrolling workspace. Invalid charge opens the relevant material inspector; successful Analyze scrolls to the KPI/results section. Pressure/temperature popups request the longest trace-name width, and full selected names wrap below the fields. The main header, APP_VERSION, README and workflow manual were updated to v5.0.0; manual HTML was regenerated.
+
+Final behavioral command:
+
+```powershell
+python -X utf8 -m pytest -q tests/test_reaction_hub.py --disable-warnings --maxfail=1 --tb=short
+```
+
+Result: **6 passed, 1 skipped in 29.45 seconds** on standard Python 3.14. The installed extension predates the optional inventory kernel, so direct native parity was skipped. Physical Python balances, failed-native fallback, duplicate/overlap rejection, repeated IDs with different per-trace endpoints, pressure-source guards, source immutability, profiles, stoichiometric routing and forecasts passed. The real Tk check invoked Analyze with missing charge and valid charge, verified persistent status/results navigation, selected the second pressure trace's distinct cycle list through the production popup, exercised the actual shared cycle resolver with different manual markers, and verified long selected temperature text and popup width. Initial full-module source compilation stalled on both free-threaded and standard interpreter attempts; redundant attempts were stopped. The completed cached standard-interpreter run above is the final acceptance evidence. A temporary diagnostic loader was also tried; it used the full compiled module cache (its source-filter branch did not execute), and its same focused suite passed in 29.63 seconds.
+
+Patched-only AST extraction/dedenting, `compile(...)` and docstring inspection covered `_build`, `show_reactor`, `cycle_payload`, `assign_cycles`, `resolve_analysis`, `calculate`, `reveal_analysis`, `input_signature`, `analyze_reactors`, and the two affected test functions. The version/date/constant block was separately compiled and its values compared. The temporary directory contained only those extracted blocks. Final scoped checks:
+
+```powershell
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --ignore F821 .tmp_reaction_fix
+.\.venv-314t\Scripts\python.exe -m ruff format --target-version py312 --check .tmp_reaction_fix
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F401,F811 .tmp_reaction_fix
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 scripts/build_user_manual.py
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 scripts/build_user_manual.py --check
+```
+
+Syntax/docstrings, lint, formatting, import hygiene, whole-entry F821 and manual build/check passed. Temporary extraction artifacts were deleted and absence verified before handoff. Ruff was scoped to patched definitions except for the mandatory whole-entry F821 check.
+
+Cargo preflight: `Get-Command cargo | Select-Object Source,CommandType`, `Test-Path "$env:USERPROFILE\.cargo\bin\cargo.exe"`, and `cargo --version` resolved the usable application `C:\Users\mmoheban\.cargo\bin\cargo.exe`, confirmed it exists, and returned Cargo 1.93.1. No Rust build/test was needed: this change routes trace-specific inputs through existing segmentation and inventory kernels while preserving the Python fallback. The earlier missing-MSVC-linker limitation and optional-kernel native parity limitation remain. Full production workbook acceptance and physical DPI behavior were not exercised. No git actions were performed.
+
+Suggested commit message: **Fixed reactor-specific cycle assignment and trace visibility, and updated v5.0.0 documentation.**

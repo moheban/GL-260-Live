@@ -103,7 +103,7 @@
           "z::Internal Reactor Temperature": "Internal Temp (\u00b0C)"
         },
         "cycle_markers": {
-          "active_trace_key": "y1::Reactor Pressure 2 (PSI)",
+          "active_trace_key": "y1::Reactor Pressure 1 (PSI)",
           "add_peaks": [
             2030,
             3791,
@@ -114,27 +114,27 @@
             7981,
             9430,
             11524,
-            12545,
+            12546,
             80279,
-            80978
+            80979
           ],
           "add_troughs": [
-            3706,
-            4233,
-            5681,
+            3733,
+            4328,
+            5785,
             6081,
             7310,
             7953,
             9403,
-            11490,
-            12456,
-            14859,
-            80719,
+            11373,
+            12430,
+            15045,
+            80896,
             81702,
-            313721
+            313354
           ],
           "auto_detect_enabled": false,
-          "manual_revision": 33,
+          "manual_revision": 27,
           "rm_peaks": [],
           "rm_troughs": [],
           "schema_version": 1,
@@ -235,7 +235,7 @@
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-12-15T12:46:47",
+          "updated_at": "2026-12-15T13:48:36",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -1603,20 +1603,17 @@
                     "endpoint_target_ph": "8.0",
                     "manual_gas_mass_g": "",
                     "manual_gas_moles": "",
+                    "reaction_hub_state": "{\"reactors\": [{\"id\": \"b907400a3d8e4cbc927c1d11464f91bf\", \"name\": \"Reactor 1\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 1 (PSI)\", \"temperature\": \"External Reactor Temperature 1\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}, {\"id\": \"121e624a91844b1bb8c3134ae98d30d8\", \"name\": \"Reactor 2\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 2 (PSI)\", \"temperature\": \"External Reactor Temperature 2\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}], \"structures\": {}}",
                     "reactor_delta_p_psi": "",
                     "reactor_headspace_volume_l": "",
                     "reactor_temperature_c": ""
                   },
-                  "source_mode": "cycle_payload",
-                  "template_id": "sodium_methoxide_co_to_sodium_formate",
+                  "source_mode": "reactor_traces",
+                  "template_id": "methanol_co_methyl_formate",
                   "template_inputs": {
-                    "actual_sodium_formate_mass_g": "",
-                    "liquid_volume_l": "1.0",
-                    "methanol_mass_g": "",
-                    "methanol_water_ppm_by_mass": "",
-                    "sodium_hydroxide_mass_g": "",
-                    "sodium_metal_mass_g": "",
-                    "temperature_c": "25.0"
+                    "actual_product_mass_g": "",
+                    "catalyst_mass_g": "35.76",
+                    "methanol_mass_g": "1500"
                   },
                   "updated_at": ""
                 }
@@ -1634,20 +1631,17 @@
                 "endpoint_target_ph": "8.0",
                 "manual_gas_mass_g": "",
                 "manual_gas_moles": "",
+                "reaction_hub_state": "{\"reactors\": [{\"id\": \"b907400a3d8e4cbc927c1d11464f91bf\", \"name\": \"Reactor 1\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 1 (PSI)\", \"temperature\": \"External Reactor Temperature 1\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}, {\"id\": \"121e624a91844b1bb8c3134ae98d30d8\", \"name\": \"Reactor 2\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 2 (PSI)\", \"temperature\": \"External Reactor Temperature 2\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}], \"structures\": {}}",
                 "reactor_delta_p_psi": "",
                 "reactor_headspace_volume_l": "",
                 "reactor_temperature_c": ""
               },
-              "source_mode": "cycle_payload",
-              "template_id": "sodium_methoxide_co_to_sodium_formate",
+              "source_mode": "reactor_traces",
+              "template_id": "methanol_co_methyl_formate",
               "template_inputs": {
-                "actual_sodium_formate_mass_g": "",
-                "liquid_volume_l": "1.0",
-                "methanol_mass_g": "",
-                "methanol_water_ppm_by_mass": "",
-                "sodium_hydroxide_mass_g": "",
-                "sodium_metal_mass_g": "",
-                "temperature_c": "25.0"
+                "actual_product_mass_g": "",
+                "catalyst_mass_g": "35.76",
+                "methanol_mass_g": "1500"
               },
               "updated_at": ""
             }
@@ -1664,20 +1658,17 @@
             "endpoint_target_ph": "8.0",
             "manual_gas_mass_g": "",
             "manual_gas_moles": "",
+            "reaction_hub_state": "{\"reactors\": [{\"id\": \"b907400a3d8e4cbc927c1d11464f91bf\", \"name\": \"Reactor 1\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 1 (PSI)\", \"temperature\": \"External Reactor Temperature 1\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}, {\"id\": \"121e624a91844b1bb8c3134ae98d30d8\", \"name\": \"Reactor 2\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 2 (PSI)\", \"temperature\": \"External Reactor Temperature 2\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}], \"structures\": {}}",
             "reactor_delta_p_psi": "",
             "reactor_headspace_volume_l": "",
             "reactor_temperature_c": ""
           },
-          "source_mode": "cycle_payload",
-          "template_id": "sodium_methoxide_co_to_sodium_formate",
+          "source_mode": "reactor_traces",
+          "template_id": "methanol_co_methyl_formate",
           "template_inputs": {
-            "actual_sodium_formate_mass_g": "",
-            "liquid_volume_l": "1.0",
-            "methanol_mass_g": "",
-            "methanol_water_ppm_by_mass": "",
-            "sodium_hydroxide_mass_g": "",
-            "sodium_metal_mass_g": "",
-            "temperature_c": "25.0"
+            "actual_product_mass_g": "",
+            "catalyst_mass_g": "35.76",
+            "methanol_mass_g": "1500"
           }
         },
         "selected_sheet": "Sheet1",
@@ -1792,7 +1783,7 @@
       "z::Internal Reactor Temperature": "Internal Temp (\u00b0C)"
     },
     "cycle_markers": {
-      "active_trace_key": "y1::Reactor Pressure 2 (PSI)",
+      "active_trace_key": "y1::Reactor Pressure 1 (PSI)",
       "add_peaks": [
         2030,
         3791,
@@ -1803,27 +1794,27 @@
         7981,
         9430,
         11524,
-        12545,
+        12546,
         80279,
-        80978
+        80979
       ],
       "add_troughs": [
-        3706,
-        4233,
-        5681,
+        3733,
+        4328,
+        5785,
         6081,
         7310,
         7953,
         9403,
-        11490,
-        12456,
-        14859,
-        80719,
+        11373,
+        12430,
+        15045,
+        80896,
         81702,
-        313721
+        313354
       ],
       "auto_detect_enabled": false,
-      "manual_revision": 33,
+      "manual_revision": 27,
       "rm_peaks": [],
       "rm_troughs": [],
       "schema_version": 1,
@@ -1924,7 +1915,7 @@
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-12-15T12:46:47",
+      "updated_at": "2026-12-15T13:48:36",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -3292,20 +3283,17 @@
                 "endpoint_target_ph": "8.0",
                 "manual_gas_mass_g": "",
                 "manual_gas_moles": "",
+                "reaction_hub_state": "{\"reactors\": [{\"id\": \"b907400a3d8e4cbc927c1d11464f91bf\", \"name\": \"Reactor 1\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 1 (PSI)\", \"temperature\": \"External Reactor Temperature 1\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}, {\"id\": \"121e624a91844b1bb8c3134ae98d30d8\", \"name\": \"Reactor 2\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 2 (PSI)\", \"temperature\": \"External Reactor Temperature 2\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}], \"structures\": {}}",
                 "reactor_delta_p_psi": "",
                 "reactor_headspace_volume_l": "",
                 "reactor_temperature_c": ""
               },
-              "source_mode": "cycle_payload",
-              "template_id": "sodium_methoxide_co_to_sodium_formate",
+              "source_mode": "reactor_traces",
+              "template_id": "methanol_co_methyl_formate",
               "template_inputs": {
-                "actual_sodium_formate_mass_g": "",
-                "liquid_volume_l": "1.0",
-                "methanol_mass_g": "",
-                "methanol_water_ppm_by_mass": "",
-                "sodium_hydroxide_mass_g": "",
-                "sodium_metal_mass_g": "",
-                "temperature_c": "25.0"
+                "actual_product_mass_g": "",
+                "catalyst_mass_g": "35.76",
+                "methanol_mass_g": "1500"
               },
               "updated_at": ""
             }
@@ -3323,20 +3311,17 @@
             "endpoint_target_ph": "8.0",
             "manual_gas_mass_g": "",
             "manual_gas_moles": "",
+            "reaction_hub_state": "{\"reactors\": [{\"id\": \"b907400a3d8e4cbc927c1d11464f91bf\", \"name\": \"Reactor 1\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 1 (PSI)\", \"temperature\": \"External Reactor Temperature 1\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}, {\"id\": \"121e624a91844b1bb8c3134ae98d30d8\", \"name\": \"Reactor 2\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 2 (PSI)\", \"temperature\": \"External Reactor Temperature 2\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}], \"structures\": {}}",
             "reactor_delta_p_psi": "",
             "reactor_headspace_volume_l": "",
             "reactor_temperature_c": ""
           },
-          "source_mode": "cycle_payload",
-          "template_id": "sodium_methoxide_co_to_sodium_formate",
+          "source_mode": "reactor_traces",
+          "template_id": "methanol_co_methyl_formate",
           "template_inputs": {
-            "actual_sodium_formate_mass_g": "",
-            "liquid_volume_l": "1.0",
-            "methanol_mass_g": "",
-            "methanol_water_ppm_by_mass": "",
-            "sodium_hydroxide_mass_g": "",
-            "sodium_metal_mass_g": "",
-            "temperature_c": "25.0"
+            "actual_product_mass_g": "",
+            "catalyst_mass_g": "35.76",
+            "methanol_mass_g": "1500"
           },
           "updated_at": ""
         }
@@ -3353,20 +3338,17 @@
         "endpoint_target_ph": "8.0",
         "manual_gas_mass_g": "",
         "manual_gas_moles": "",
+        "reaction_hub_state": "{\"reactors\": [{\"id\": \"b907400a3d8e4cbc927c1d11464f91bf\", \"name\": \"Reactor 1\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 1 (PSI)\", \"temperature\": \"External Reactor Temperature 1\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}, {\"id\": \"121e624a91844b1bb8c3134ae98d30d8\", \"name\": \"Reactor 2\", \"volume_l\": \"4\", \"liquid_l\": \"1.65\", \"pressure\": \"Reactor Pressure 2 (PSI)\", \"temperature\": \"External Reactor Temperature 2\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true}], \"structures\": {}}",
         "reactor_delta_p_psi": "",
         "reactor_headspace_volume_l": "",
         "reactor_temperature_c": ""
       },
-      "source_mode": "cycle_payload",
-      "template_id": "sodium_methoxide_co_to_sodium_formate",
+      "source_mode": "reactor_traces",
+      "template_id": "methanol_co_methyl_formate",
       "template_inputs": {
-        "actual_sodium_formate_mass_g": "",
-        "liquid_volume_l": "1.0",
-        "methanol_mass_g": "",
-        "methanol_water_ppm_by_mass": "",
-        "sodium_hydroxide_mass_g": "",
-        "sodium_metal_mass_g": "",
-        "temperature_c": "25.0"
+        "actual_product_mass_g": "",
+        "catalyst_mass_g": "35.76",
+        "methanol_mass_g": "1500"
       }
     },
     "selected_sheet": "Sheet1",
@@ -3378,5 +3360,5 @@
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-15 12:46:47"
+  "updated_at": "2026-12-15 13:48:36"
 }

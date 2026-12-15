@@ -151,19 +151,19 @@ def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", nativ
 
     reactors contains geometry, unit choices and selected cycle IDs; columns maps
     Columns-tab names to row-aligned numeric arrays; cycle_payload supplies global
-    peak/trough indices. Charges represent one reaction-wide material inventory.
+    peak/trough indices, optionally in trace_cycles keyed by pressure column.
+    Charges represent one reaction-wide material inventory. Trace-scoped rows keep
+    source IDs in provenance and receive unique chronological output cycle IDs.
     Returns (cloned payload, per-reactor audit rows, warnings). Source data and
     imported cycle amounts are untouched. Invalid, overlapping, duplicated or
     missing assignments raise ValueError to prevent silent partial totals.
     """
     raw_cycles = list((cycle_payload or {}).get("cycle_transfer") or [])
-    if not raw_cycles:
+    trace_cycles = (cycle_payload or {}).get("trace_cycles")
+    if not raw_cycles and not trace_cycles:
         raise ValueError(
             "Import completed Cycle Analysis cycles before analyzing reactors."
         )
-    by_id = {str(row.get("cycle_id")): row for row in raw_cycles}
-    if len(by_id) != len(raw_cycles):
-        raise ValueError("Imported cycle IDs are not unique; re-run Cycle Analysis.")
     events, audit, warnings, claimed = {}, [], [], {}
     for reactor in reactors:
         if not reactor.get("enabled", True):
@@ -180,6 +180,18 @@ def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", nativ
                 f"{name}: liquid + internals must be less than vessel volume."
             )
         p_name, t_name = reactor.get("pressure"), reactor.get("temperature")
+        # IDs restart for each pressure trace; never resolve a reactor against
+        # another signal's cycle numbers or combine asynchronous cycle endpoints.
+        source_rows = (
+            trace_cycles.get(p_name, []) if trace_cycles is not None else raw_cycles
+        )
+        by_id = {str(row.get("cycle_id")): row for row in source_rows}
+        if len(by_id) != len(source_rows):
+            raise ValueError(f"{name}: imported cycle IDs are not unique for {p_name}.")
+        if reactor.get("cycle_pressure", p_name) != p_name:
+            raise ValueError(
+                f"{name}: pressure trace changed; assign its cycles again."
+            )
         if p_name not in columns:
             raise ValueError(f"{name}: assign a pressure trace from Columns.")
         if t_name not in columns:
@@ -204,8 +216,14 @@ def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", nativ
         elif t_unit != "K":
             raise ValueError(f"{name}: choose C, K, or F for temperature.")
         chosen = [str(value) for value in reactor.get("cycles", [])]
-        if not chosen or len(set(chosen)) != len(chosen):
-            raise ValueError(f"{name}: select unique imported cycles.")
+        if not chosen:
+            raise ValueError(
+                f"{name}: no cycles assigned. Open Assign cycles and Apply cycles."
+            )
+        if len(set(chosen)) != len(chosen):
+            raise ValueError(
+                f"{name}: duplicate cycle selections; assign cycles again."
+            )
         if any(key not in by_id for key in chosen):
             raise ValueError(
                 f"{name}: saved cycle assignments are stale. Assign current cycles."
@@ -244,11 +262,17 @@ def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", nativ
                 )
             amount = max(float(drop), 0.0)
             reactor_total += amount
-            key = str(row["cycle_id"])
+            key = (
+                (p_name, str(row["cycle_id"]))
+                if trace_cycles is not None
+                else str(row["cycle_id"])
+            )
             event = events.setdefault(
                 key,
                 {
                     **row,
+                    "source_cycle_id": row["cycle_id"],
+                    "pressure_trace": p_name,
                     "selected_moles": 0.0,
                     "reactors": [],
                     "pressure_slope_psi_per_hour": None,
@@ -315,11 +339,12 @@ def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", nativ
             raise ValueError(f"overlapping cycles reuse pressure trace '{signal}'.")
     cumulative, rows = 0.0, []
     ordered = sorted(events.values(), key=lambda row: float(row["trough_index"]))
-    for row in ordered:
+    for index, row in enumerate(ordered, start=1):
         cumulative += row["selected_moles"]
         rows.append(
             {
                 **row,
+                "cycle_id": index if trace_cycles is not None else row["cycle_id"],
                 "moles_ideal": row["selected_moles"],
                 "moles_vdw": None,
                 "cumulative_moles": cumulative,

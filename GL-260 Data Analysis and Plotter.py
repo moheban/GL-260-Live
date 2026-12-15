@@ -1,6 +1,6 @@
 ﻿# GL-260 Data Analysis and Plotter
-# Version: v4.19.0
-# Date: 2026-08-27
+# Version: v5.0.0
+# Date: 2026-12-15
 
 import os
 import re
@@ -17316,7 +17316,7 @@ class AnnotationsPanel:
 
 EXPORT_DPI = 1200
 
-APP_VERSION = "v4.19.0"
+APP_VERSION = "v5.0.0"
 
 ANALYSIS_ANCHOR_LEARNING_ENABLED_SETTINGS_KEY = "analysis_anchor_learning_enabled"
 ANALYSIS_TERMINAL_PH_RANGE_LOW_SETTINGS_KEY = "analysis_terminal_ph_range_low"

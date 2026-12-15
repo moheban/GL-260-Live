@@ -382,12 +382,10 @@ class ReactionHub(tk.Frame):
         object exposes editable fields, reducing simultaneous operator decisions.
         """
         self.columnconfigure(0, weight=1)
-        self.rowconfigure(1, weight=1)
+        self.rowconfigure(2, weight=1)
         header = tk.Frame(self, bg=WHITE, padx=20, pady=12)
         header.grid(row=0, column=0, sticky="ew")
-        label(header, "Reaction Hub", size=20, bold=True).pack(
-            side="left", padx=(0, 20)
-        )
+        label(header, "Reaction Hub", size=20, bold=True).pack(side="left", padx=(0, 20))
         self.run_combo = ttk.Combobox(
             header,
             textvariable=self.app._reaction_run_display_var,
@@ -402,15 +400,13 @@ class ReactionHub(tk.Frame):
             side="right", padx=8
         )
         self.scroll = tk.Canvas(self, bg=PAPER, highlightthickness=0)
-        self.scroll.grid(row=1, column=0, sticky="nsew")
+        self.scroll.grid(row=2, column=0, sticky="nsew")
         scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.scroll.yview)
-        scrollbar.grid(row=1, column=1, sticky="ns")
+        scrollbar.grid(row=2, column=1, sticky="ns")
         self.scroll.configure(yscrollcommand=scrollbar.set)
         self.body = tk.Frame(self.scroll, bg=PAPER, padx=20, pady=14)
         self.body.columnconfigure(0, weight=1)
-        self.window_id = self.scroll.create_window(
-            (0, 0), window=self.body, anchor="nw"
-        )
+        self.window_id = self.scroll.create_window((0, 0), window=self.body, anchor="nw")
         self.scroll.bind("<Configure>", self.resize_body)
         self.body.bind("<Configure>", self.resize_body)
         self.scheme_header = tk.Frame(self.body, bg=PAPER)
@@ -459,9 +455,7 @@ class ReactionHub(tk.Frame):
         reactor_area.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
         reactor_header = tk.Frame(reactor_area, bg=PAPER)
         reactor_header.pack(fill="x", pady=(0, 8))
-        label(reactor_header, "02   Reactor setup", size=13, bold=True).pack(
-            side="left"
-        )
+        label(reactor_header, "02   Reactor setup", size=13, bold=True).pack(side="left")
         action(reactor_header, "+ Add reactor", self.add_reactor).pack(side="right")
         self.reactor_canvas = tk.Canvas(
             reactor_area,
@@ -495,13 +489,13 @@ class ReactionHub(tk.Frame):
             self, "Define the reaction, assign traces and cycles, then analyze."
         )
         label(
-            self.body,
+            self,
             textvariable=self.status,
             color=MUTED,
             anchor="w",
             justify="left",
             wraplength=1000,
-        ).grid(row=3, column=0, sticky="ew", pady=(0, 12))
+        ).grid(row=1, column=0, sticky="ew", padx=20, pady=8)
         results_header = tk.Frame(self.body, bg=PAPER)
         results_header.grid(row=4, column=0, sticky="ew")
         label(results_header, "03   Reaction analysis", size=13, bold=True).pack(
@@ -605,15 +599,13 @@ class ReactionHub(tk.Frame):
             self.tables[title] = tree
         footer = tk.Frame(self.body, bg=PAPER)
         footer.grid(row=11, column=0, sticky="ew", pady=12)
-        action(
-            footer, "Duplicate run", self.app._duplicate_reaction_dashboard_run
-        ).pack(side="left")
+        action(footer, "Duplicate run", self.app._duplicate_reaction_dashboard_run).pack(
+            side="left"
+        )
         action(footer, "Archive run", self.app._archive_reaction_dashboard_run).pack(
             side="left", padx=6
         )
-        action(footer, "Other measurement sources…", self.open_sources).pack(
-            side="right"
-        )
+        action(footer, "Other measurement sources…", self.open_sources).pack(side="right")
         # Reuse the application's scoped wheel routing, without binding globally.
         self.app._reaction_dashboard_canvas = self.scroll
         self.app._reaction_dashboard_inner = self.body
@@ -1091,9 +1083,7 @@ class ReactionHub(tk.Frame):
             row = tk.Frame(self.inspector, bg=WHITE)
             row.pack(fill="x", pady=2)
             label(row, title, size=9).pack(side="left")
-            var = tk.StringVar(
-                self, str(reactor.get(key, REACTOR_DEFAULTS.get(key, "")))
-            )
+            var = tk.StringVar(self, str(reactor.get(key, REACTOR_DEFAULTS.get(key, ""))))
             variables[key] = var
             if values is None:
                 widget = ttk.Entry(row, textvariable=var, width=20)
@@ -1102,6 +1092,25 @@ class ReactionHub(tk.Frame):
                     row, textvariable=var, values=values, state="readonly", width=18
                 )
             widget.pack(side="right", padx=(8, 0))
+            if key in {"pressure", "temperature"}:
+                # Expose full names without forcing a wide inspector; the popup
+                # requests enough text width for the longest available trace.
+                popdown = self.tk.call("ttk::combobox::PopdownWindow", widget)
+                self.tk.call(
+                    f"{popdown}.f.l",
+                    "configure",
+                    "-width",
+                    max((len(str(value)) for value in values), default=18),
+                )
+                label(
+                    self.inspector,
+                    textvariable=var,
+                    size=9,
+                    color=MUTED,
+                    anchor="w",
+                    justify="left",
+                    wraplength=350,
+                ).pack(fill="x", pady=(0, 3))
         enabled = tk.BooleanVar(self, reactor.get("enabled", True))
         ttk.Checkbutton(
             self.inspector, text="Include in reaction balance", variable=enabled
@@ -1119,9 +1128,12 @@ class ReactionHub(tk.Frame):
                     variables["liquid_l"].get(), "Liquid + internals", minimum=0
                 )
                 if liquid >= volume:
-                    raise ValueError(
-                        "Liquid + internals must be less than vessel volume."
-                    )
+                    raise ValueError("Liquid + internals must be less than vessel volume.")
+                if reactor.get("pressure") != variables["pressure"].get():
+                    # Cycle numbers are local to a signal, including legacy runs
+                    # that predate explicit cycle-pressure provenance.
+                    reactor["cycles"] = []
+                    reactor["cycle_pressure"] = variables["pressure"].get()
                 reactor.update({key: var.get() for key, var in variables.items()})
                 reactor["enabled"] = enabled.get()
                 self.persist()
@@ -1140,9 +1152,7 @@ class ReactionHub(tk.Frame):
             """Mark inspector edits pending; invalidate estimates until applied."""
             self._reactor_dirty = True
             self.invalidate()
-            self.status.set(
-                "Reactor edits pending · Apply reactor or Analyze to commit."
-            )
+            self.status.set("Reactor edits pending · Apply reactor or Analyze to commit.")
 
         for variable in [*variables.values(), enabled]:
             variable.trace_add("write", changed)
@@ -1152,9 +1162,7 @@ class ReactionHub(tk.Frame):
         action(buttons, "Assign cycles…", lambda: self.assign_cycles(reactor)).pack(
             side="left", padx=6
         )
-        action(buttons, "Remove", lambda: self.remove_reactor(reactor)).pack(
-            side="right"
-        )
+        action(buttons, "Remove", lambda: self.remove_reactor(reactor)).pack(side="right")
         label(
             self.inspector,
             "Apply reactor before analyzing. "
@@ -1174,25 +1182,66 @@ class ReactionHub(tk.Frame):
         self.draw_reactors()
         self.show_charge()
 
+    def cycle_payload(self):
+        """Return current cycles keyed by pressure column without changing markers.
+
+        No inputs. Reuses the bounded per-trace report resolver and its Rust/Python
+        segmentation paths. Returns a private payload; no source arrays are copied.
+        Legacy imports remain usable. Resolver errors propagate rather than
+        substituting another reactor's boundaries.
+        """
+        payload = dict(getattr(self.app, "_cycle_last_transfer_payload", None) or {})
+        contexts = self.app._final_report_reactor_cycle_contexts()
+        by_trace = {
+            context["column"]: context["payload"].get("cycle_transfer") or []
+            for context in contexts
+        }
+        # A legacy import belongs only to the active calculation trace. In a
+        # multi-pressure workbook, absence of a context must not reuse its bounds.
+        if not by_trace:
+            active = self.app._cycle_primary_y_column_from_key(
+                getattr(self.app, "_cycle_active_primary_y_trace_key", "")
+            )
+            if active:
+                by_trace[active] = payload.get("cycle_transfer") or []
+        payload["trace_cycles"] = by_trace
+        return payload
+
     def assign_cycles(self, reactor):
         """Open explicit multi-selection of imported cycle IDs for one reactor.
 
-        Mutates assignments only on Apply. Missing cycles show a status instruction;
-        no new cycle detection or edits to Cycle Analysis are performed.
+        Commits pending reactor edits, then resolves that pressure trace's current
+        Cycle Analysis markers/settings without changing the active trace. Apply
+        saves IDs and pressure provenance. Missing cycles show visible instructions.
         """
-        payload = getattr(self.app, "_cycle_last_transfer_payload", None) or {}
-        rows = payload.get("cycle_transfer") or []
+        if not self.commit_reactor_edits():
+            return
+        pressure = reactor.get("pressure")
+        if not pressure:
+            self.status.set("Choose this reactor's pressure trace before assigning cycles.")
+            return
+        payload = self.cycle_payload()
+        rows = (
+            payload["trace_cycles"].get(pressure, [])
+            if "trace_cycles" in payload
+            else payload.get("cycle_transfer") or []
+        )
         if not rows:
             self.status.set(
-                "Run Cycle Analysis and import its cycles first "
-                "(Other measurement sources)."
+                f"No cycles available for {pressure}. Select that pressure trace "
+                "in Cycle Analysis and identify its cycles first."
             )
             return
         window = tk.Toplevel(self, bg=PAPER)
         window.title(f"Assign cycles · {reactor['name']}")
         window.transient(self.winfo_toplevel())
         label(
-            window, "Select the cycles observed by this reactor", size=13, bold=True
+            window,
+            f"Select cycles for {reactor['name']}\n{pressure}",
+            size=13,
+            bold=True,
+            wraplength=650,
+            justify="left",
         ).pack(padx=18, pady=14)
         listing = tk.Listbox(
             window,
@@ -1212,16 +1261,21 @@ class ReactionHub(tk.Frame):
                 f"Cycle {row.get('cycle_id')}     "
                 f"samples {row.get('peak_index')} → {row.get('trough_index')}",
             )
-            if str(row.get("cycle_id")) in reactor.get("cycles", []):
+            if reactor.get("cycle_pressure", pressure) == pressure and str(
+                row.get("cycle_id")
+            ) in reactor.get("cycles", []):
                 listing.selection_set(i)
 
         def apply():
             """Store selected IDs, clear stale results and close; source intact."""
-            reactor["cycles"] = [
-                str(rows[i]["cycle_id"]) for i in listing.curselection()
-            ]
+            reactor["cycles"] = [str(rows[i]["cycle_id"]) for i in listing.curselection()]
+            reactor["cycle_pressure"] = pressure
             self.persist()
             self.draw_reactors()
+            self.status.set(
+                f"{reactor['name']}: {len(reactor['cycles'])} cycles assigned "
+                f"to {pressure}."
+            )
             window.destroy()
 
         buttons = tk.Frame(window, bg=PAPER, padx=18, pady=12)
@@ -1248,9 +1302,7 @@ class ReactionHub(tk.Frame):
             for key in ("pressure", "temperature")
         }
         if any(name not in allowed for name in requested):
-            raise ValueError(
-                "Assign current Columns-tab traces to every enabled reactor."
-            )
+            raise ValueError("Assign current Columns-tab traces to every enabled reactor.")
         # Applied Columns arrays preserve the stitched-sheet separator rows used
         # by global cycle indices. Reading only self.df would misalign later sheets.
         applied = {
@@ -1285,7 +1337,7 @@ class ReactionHub(tk.Frame):
             except Exception:
                 # Incompatible or absent extensions cannot disable Python analysis.
                 native = None
-        payload = getattr(self.app, "_cycle_last_transfer_payload", None)
+        payload = self.cycle_payload()
         x_label = str(self.api.get("selected_columns", {}).get("x") or "Cycle")
         self._analysis = analyze_reactors(
             self.reactors, columns, payload, x_label=x_label, native=native
@@ -1308,13 +1360,11 @@ class ReactionHub(tk.Frame):
                 if not text and not field.required:
                     continue
                 amount = finite_number(text, field.label, minimum=0)
-                if (
-                    field.required
-                    and field.quantity in {"mass_g", "moles"}
-                    and amount <= 0
-                ):
+                if field.required and field.quantity in {"mass_g", "moles"} and amount <= 0:
                     raise ValueError(f"{field.label}: enter a positive charge.")
         except ValueError as exc:
+            self.show_charge(field.target_species_id)
+            self.scroll.yview_moveto(0)
             self.status.set(str(exc))
             return
         self.app._reaction_source_mode_var.set("reactor_traces")
@@ -1322,8 +1372,20 @@ class ReactionHub(tk.Frame):
         result = self.app._reaction_dashboard_last_result
         if isinstance(result, dict):
             self.render_result(result)
+            self.after_idle(self.reveal_analysis)
         else:
             self.status.set(self.app._reaction_warnings_var.get())
+
+    def reveal_analysis(self):
+        """Scroll to completed KPI results after Tk lays out the workspace.
+
+        No inputs or return. Changes only the canvas viewport; destroyed widgets
+        follow normal Tk error reporting. Idle scheduling avoids nested event loops.
+        """
+        self.resize_body()
+        self.scroll.yview_moveto(
+            max(0, self.kpis.winfo_y() - 40) / max(self.body.winfo_height(), 1)
+        )
 
     def render_result(self, result):
         """Display one successful app result and its provenance; no recomputation.
@@ -1522,7 +1584,8 @@ class ReactionHub(tk.Frame):
 
         No inputs or mutations. Applied arrays are immutable app snapshots; their
         identities detect Columns refresh without hashing/copying whole workbooks.
-        Cycle rows and typed inputs are included to catch marker/setup changes.
+        Cycle rows, per-trace markers, detection controls and typed inputs catch
+        setup changes without rerunning segmentation during visibility callbacks.
         """
         arrays = tuple(
             (entry.get("column"), id(entry.get("series")))
@@ -1530,19 +1593,54 @@ class ReactionHub(tk.Frame):
             for entry in entries
         )
         payload = getattr(self.app, "_cycle_last_transfer_payload", None)
+        cycle_state = {
+            "store": getattr(self.app, "_cycle_trace_marker_store", {}),
+            "active": getattr(self.app, "_cycle_active_primary_y_trace_key", ""),
+            "live": {
+                key: sorted(getattr(self.app, key, set()))
+                for key in (
+                    "_auto_peaks",
+                    "_auto_troughs",
+                    "_add_peaks",
+                    "_add_troughs",
+                    "_rm_peaks",
+                    "_rm_troughs",
+                )
+            },
+            "controls": {
+                key: variable.get()
+                for key in (
+                    "auto_detect_cycles",
+                    "cycle_use_auto_markers_in_manual_edit_mode",
+                    "pk_prominence",
+                    "pk_distance",
+                    "pk_width",
+                    "min_cycle_drop",
+                    "pk_smoothing_window",
+                    "cycle_auto_refine_radius",
+                )
+                if (variable := getattr(self.app, key, None)) is not None
+            },
+            "settings": {
+                key: self.api.get("settings", {}).get(key)
+                for key in (
+                    "peak_smoothing_window",
+                    "cycle_auto_refine_radius",
+                    "cycle_auto_detect_enabled",
+                    "cycle_use_auto_markers_in_manual_mode",
+                )
+            },
+        }
         return (
             self.state_var.get(),
             self.app._reaction_template_var.get(),
-            tuple(
-                (key, var.get()) for key, var in self.app._reaction_input_vars.items()
-            ),
+            tuple((key, var.get()) for key, var in self.app._reaction_input_vars.items()),
             self.app._reaction_source_mode_var.get(),
-            tuple(
-                (key, var.get()) for key, var in self.app._reaction_source_vars.items()
-            ),
+            tuple((key, var.get()) for key, var in self.app._reaction_source_vars.items()),
             id(getattr(self.app, "df", None)),
             arrays,
             json.dumps(payload or {}, sort_keys=True, default=str),
+            json.dumps(cycle_state, sort_keys=True, default=str),
         )
 
     def check_freshness(self, _event=None):

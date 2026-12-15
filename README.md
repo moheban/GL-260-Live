@@ -1,9 +1,16 @@
-# GL-260 Data Analysis and Plotter (v4.18.0)
+# GL-260 Data Analysis and Plotter (v5.0.0)
 
 ## Overview
 GL-260 Data Analysis and Plotter is a desktop Tkinter + Matplotlib application for GL-260 pressure/temperature analysis, cycle detection and moles calculations, advanced speciation workflows, compare/ledger review, and final report generation.
 
-Current application: `v4.18.0`. Documentation refreshed September 8, 2026. The following summarizes the current implementation, including changes since the previous README; it does not assign new release versions.
+Current application: `v5.0.0`. Documentation refreshed December 15, 2026.
+
+### v5.0.0 — Reaction Hub
+
+- Added the visual reaction workspace with editable chemistry, structures, reactor setup, temperature-corrected uptake, progress charts and analysis exports.
+- Fixed multi-reactor cycle assignment: each reactor lists cycles for its selected pressure trace using the existing per-trace Cycle Analysis resolver. Repeated cycle numbers across traces retain independent endpoints and provenance. Changing pressure traces requires reassignment.
+- Kept analysis status visible above the scrolling workspace; invalid charge opens its material inputs, and successful analysis scrolls to results.
+- Expanded pressure/temperature dropdowns and displayed the full selected trace names beneath their fields.
 
 Latest workflow highlights:
 
@@ -41,8 +48,8 @@ Previously documented highlights:
 - `v4.15.0`: Preserved startup performance hardening, bounded caching, and heavy-tab optimization baseline.
 
 The canonical application version is defined in `GL-260 Data Analysis and Plotter.py` as:
-- `# Version: v4.18.0`
-- `APP_VERSION = "v4.18.0"`
+- `# Version: v5.0.0`
+- `APP_VERSION = "v5.0.0"`
 
 ## Codex Context Continuity Workflow
 Use the context updater in two modes to avoid post-compaction restart churn:

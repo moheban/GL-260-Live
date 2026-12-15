@@ -133,6 +133,40 @@ def test_multi_reactor_provenance_and_duplicate_rejection():
         analyze_reactors([reactor], {**columns, "P1": [3, 4, 3, 4]}, cycles)
 
 
+def test_trace_scoped_cycles_keep_independent_endpoints():
+    """Check repeated IDs on different pressures retain their own chronology.
+
+    Local fixtures only; returns None. Assertions reject cross-trace endpoint reuse,
+    lost provenance, changed-source assignments and silent empty selections.
+    """
+    cycles, columns, reactor = fixture_data()
+    second = {**reactor, "id": "r2", "name": "R2", "pressure": "P2", "cycles": ["1"]}
+    columns["P2"] = np.array([9.0, 8.0, 7.0, 5.0])
+    payload = {
+        "trace_cycles": {
+            "P1": cycles["cycle_transfer"],
+            "P2": [{**cycles["cycle_transfer"][1], "cycle_id": 1}],
+        }
+    }
+    original = copy.deepcopy(payload)
+    result, audit, _ = analyze_reactors([reactor, second], columns, payload)
+    assert result["total_moles_ideal"] == pytest.approx(4 / (R_L_ATM * 300))
+    assert audit[1]["observations"][0]["peak_index"] == 2
+    assert len(result["cycle_transfer"]) == 3
+    assert [r["cycle_id"] for r in result["cycle_transfer"]] == [1, 2, 3]
+    assert result["cycle_transfer"][-1]["source_cycle_id"] == 1
+    assert result["cycle_transfer"][-1]["pressure_trace"] == "P2"
+    assert payload == original
+    with pytest.raises(ValueError, match="pressure trace changed"):
+        analyze_reactors([{**second, "cycle_pressure": "P1"}], columns, payload)
+    with pytest.raises(ValueError, match="no cycles assigned"):
+        analyze_reactors([{**reactor, "cycles": []}], columns, payload)
+    with pytest.raises(ValueError, match="stale"):
+        analyze_reactors(
+            [second], columns, {"trace_cycles": {"P1": cycles["cycle_transfer"]}}
+        )
+
+
 def test_methyl_formate_stoichiometry_and_profile_state(app):
     """Exercise actual template parser/core routing and JSON state normalizer.
 
@@ -220,6 +254,7 @@ def test_real_tk_workspace_and_sketch(app, tmp_path):
     Screenshot is written only to pytest temp storage. Tk errors fail the test.
     """
     import tkinter as tk
+    from contextlib import nullcontext
     from tkinter import ttk
 
     from reaction_hub import SchemeEditor, StructureEditor
@@ -301,6 +336,9 @@ def test_real_tk_workspace_and_sketch(app, tmp_path):
         root.columns = {"y1": "P1", "z": "T1"}
         root._get_column_trace_groups = lambda: {"y1": ["P1", "P2"], "z": ["T1", "T2"]}
         root._cycle_last_transfer_payload = cycles
+        root._final_report_reactor_cycle_contexts = lambda: [
+            {"column": name, "payload": cycles} for name in ("P1", "P2")
+        ]
         root._find_plot_tab_canvas = lambda _key: (None, None)
         app.trace_groups = {}
         app.x = np.arange(4)
@@ -315,6 +353,55 @@ def test_real_tk_workspace_and_sketch(app, tmp_path):
         hub.persist()
         hub.draw_reactors()
         root.update()
+        # Invoke the real button with missing charge, then repair via existing vars.
+        analyze_button = next(
+            w
+            for w in hub.winfo_children()[0].winfo_children()
+            if isinstance(w, tk.Button) and w.cget("text") == "Analyze reaction"
+        )
+        root._reaction_input_vars["methanol_mass_g"].set("")
+        analyze_button.invoke()
+        root.update()
+        assert hub.result is None
+        assert "Methanol" in hub.status.get()
+        status_widget = next(
+            w
+            for w in hub.winfo_children()
+            if isinstance(w, tk.Label)
+            and str(w.cget("textvariable")) == str(hub.status)
+        )
+        assert status_widget.winfo_y() < hub.scroll.winfo_y()
+        root._reaction_input_vars["methanol_mass_g"].set("32.042")
+        # The second trace deliberately has a different number of cycles.
+        root._final_report_reactor_cycle_contexts = lambda: [
+            {"column": "P1", "payload": cycles},
+            {
+                "column": "P2",
+                "payload": {"cycle_transfer": cycles["cycle_transfer"][1:]},
+            },
+        ]
+        second = {**reactor, "id": "r2", "name": "R2", "pressure": "P2", "cycles": []}
+        hub.reactors.append(second)
+        hub.show_reactor(second)
+        hub.assign_cycles(second)
+        popup = next(w for w in hub.winfo_children() if isinstance(w, tk.Toplevel))
+        listing = next(w for w in popup.winfo_children() if isinstance(w, tk.Listbox))
+        assert listing.size() == 1
+        assert "Cycle 2" in listing.get(0)
+        listing.selection_set(0)
+        buttons = [
+            w
+            for frame in popup.winfo_children()
+            for w in frame.winfo_children()
+            if isinstance(w, tk.Button)
+        ]
+        next(w for w in buttons if w.cget("text") == "Apply cycles").invoke()
+        assert second["cycles"] == ["2"] and second["cycle_pressure"] == "P2"
+        hub.reactors.remove(second)
+        hub.show_charge()
+        analyze_button.invoke()
+        root.update()
+        assert hub.scroll.yview()[0] > 0
         hub.calculate()
         assert hub.result is not None, hub.status.get()
         assert hub.result["core"]["gas_uptake_mol"] == pytest.approx(
@@ -397,6 +484,48 @@ def test_real_tk_workspace_and_sketch(app, tmp_path):
         root._reaction_input_vars["methanol_mass_g"].set("64.084")
         root._reaction_input_vars["catalyst_mass_g"].set("1")
         hub.calculate()
+        # Exercise the actual shared resolver with different manual marker sets.
+        del root._final_report_reactor_cycle_contexts
+        root._debug_enabled = False
+        root._perf_noop = nullcontext()
+        root._cycle_primary_y_trace_choices = lambda: [
+            {"key": f"y1::{name}", "column": name, "display": name}
+            for name in ("P1", "P2")
+        ]
+        root._get_cycle_temp_series = lambda: columns["T1"]
+        root._final_report_reactor_cycle_trace_series = lambda name: columns[name]
+        root._cycle_trace_marker_store = {
+            "y1::P1": {"add_peaks": [0, 2], "add_troughs": [1, 3]},
+            "y1::P2": {"add_peaks": [2], "add_troughs": [3]},
+        }
+        root._cycle_active_primary_y_trace_key = ""
+        root.auto_detect_cycles = tk.BooleanVar(root, False)
+        root.pk_prominence = tk.DoubleVar(root, 0.1)
+        root.pk_distance = tk.IntVar(root, 1)
+        root.pk_width = tk.IntVar(root, 1)
+        root.min_cycle_drop = tk.DoubleVar(root, 0.1)
+        resolved = hub.cycle_payload()["trace_cycles"]
+        assert len(resolved["P1"]) == 2 and len(resolved["P2"]) == 1
+        assert resolved["P2"][0]["peak_index"] == 2
+        # Full selected temperature text and dropdown width survive long names.
+        long_name = "External Reactor Temperature 2 (Probe in liquid, degrees C)"
+        root.df[long_name] = columns["T1"]
+        root._get_column_trace_groups = lambda: {"y1": ["P1", "P2"], "z": [long_name]}
+        hub.show_reactor({**reactor, "temperature": long_name})
+        assert any(
+            isinstance(w, tk.Label)
+            and w.cget("textvariable")
+            and root.getvar(str(w.cget("textvariable"))) == long_name
+            for w in hub.inspector.winfo_children()
+        )
+        temperature_picker = next(
+            w
+            for row in hub.inspector.winfo_children()
+            for w in row.winfo_children()
+            if isinstance(w, ttk.Combobox) and w.get() == long_name
+        )
+        popdown = root.tk.call("ttk::combobox::PopdownWindow", temperature_picker)
+        assert int(root.tk.call(f"{popdown}.f.l", "cget", "-width")) >= len(long_name)
         from PIL import ImageGrab
 
         hwnd = root.winfo_id()
