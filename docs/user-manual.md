@@ -109,6 +109,10 @@ editor stays above its owning plot window. An existing editor transfers to the
 preview when it becomes ready. Closing or rebuilding a preview commits and
 closes its editor before releasing the canvas. If no ready preview is available,
 Plot Elements continues to edit the main plot.
+Closing Combined Plot Preview applies committed element positions to the main
+plot immediately, including both arrow endpoints; no extra selection is needed.
+The export splash paints its message and progress bar before rendering or writing
+files. Progress advances between export stages and selected file formats.
 
 Combined Plot Preview removes its loading overlay after the final canvas-install
 callback completes, revealing the finished plot at 100%. Reopening a ready

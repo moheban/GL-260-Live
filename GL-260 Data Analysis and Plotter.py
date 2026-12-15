@@ -131725,7 +131725,9 @@ class UnifiedApp(tk.Tk):
             f"| Update {update_number}"
         )
 
-    def _paint_loading_feedback(self, widget: Optional[tk.Misc]) -> None:
+    def _paint_loading_feedback(
+        self, widget: Optional[tk.Misc], *, settle_idle: bool = False
+    ) -> None:
         """Flush one guarded paint cycle for a loading widget.
 
         Purpose:
@@ -131738,12 +131740,18 @@ class UnifiedApp(tk.Tk):
             paints without dispatching idle draws or recurring workflow timers.
         Inputs:
             widget: Existing Tk widget that owns the loading feedback surface.
+            settle_idle: True only for operation-stage updates outside canvas draw
+                completion. Tk labels/bars redraw on idle; synchronous operations
+                must present those controls before occupying the event loop.
+                False preserves isolation for plot draw-completion feedback.
         Outputs:
             None.
         Side Effects:
             Processes at most 32 window events on
             the main thread. Records a transient re-entrancy guard on the app;
             timer, input and worker callbacks remain owned by the main loop.
+            With settle_idle=True, also settles Tk geometry/widget redraws and
+            pending idle callbacks before the bounded window-event pass.
         Exceptions:
             Missing, destroyed, non-main-thread, or Tk update failures are
             ignored so status feedback never interrupts the owning workflow.
@@ -131759,7 +131767,12 @@ class UnifiedApp(tk.Tk):
             return
         self._loading_feedback_paint_active = True
         try:
-            # Keep idle layout/draw callbacks owned by the outer Tk main loop.
+            if settle_idle:
+                # Operation stages run outside canvas draw callbacks. Tk needs
+                # idle layout/redraws here to avoid an empty splash during export.
+                widget.update_idletasks()
+            # Draw-completion callers retain the window-only path to avoid
+            # recursively entering Matplotlib layout while a paint is finishing.
             event_flags = tk._tkinter.WINDOW_EVENTS | tk._tkinter.DONT_WAIT
             for _ in range(32):
                 if not widget.tk.dooneevent(event_flags):
@@ -144782,26 +144795,27 @@ class UnifiedApp(tk.Tk):
             self._combined_plot_preview_elements_changed = False
 
     def _on_combined_plot_preview_elements_changed(self, plot_id: str) -> None:
-        """Track plot-element edits made from Combined Plot Preview.
+        """Queue committed Combined preview edits for display sync on close.
 
-        Purpose:
-            Mark preview annotation edits so display sync can run when preview
-            closes.
-        Why:
-            Preview should not push element edits live until the window closes,
-            but changes still need to be persisted and queued for propagation.
-        Inputs:
-            plot_id: Plot identifier passed by preview annotation controller.
-        Outputs:
-            None.
-        Side Effects:
-            Marks preview element-change flags and records dirty state for the
-            updated plot.
-        Exceptions:
-            Best-effort guards suppress dirty-flag update failures.
+        Takes the controller's plot identifier; returns None. Records the edited
+        plot and pending-change flag so preview teardown re-renders saved arrow,
+        text and other element geometry on the main canvas without another click.
+        Marks the normal elements layer dirty for later refresh/export. Empty
+        identifiers are ignored; dirty-layer failures leave close-time sync armed.
+        No drawing or data recomputation occurs while the preview is being edited.
         """
         if not plot_id:
             return
+        # The close handler uses these flags to apply the already shared store;
+        # persisting geometry alone leaves the main canvas's artists unchanged.
+        self._combined_plot_preview_plot_id = plot_id
+        self._combined_plot_preview_elements_changed = True
+        try:
+            self._mark_plot_elements_dirty(plot_id)
+        except Exception:
+            # Retain close-time sync even if optional dirty tracking is unavailable.
+            pass
+
     def _install_combined_plot_preview_annotation_controller(
         self,
         fig: Optional[Figure],
@@ -235678,7 +235692,9 @@ class UnifiedApp(tk.Tk):
         Returns:
             None.
         Side Effects:
-            Updates splash widgets and heartbeat timer state.
+            Updates splash widgets and heartbeat timer state, and flushes idle
+            widget redraws before the next synchronous workflow phase. Calls
+            belong to operation stages outside Matplotlib draw-completion hooks.
         Exceptions:
             Widget update failures are suppressed best-effort.
         """
@@ -235723,9 +235739,7 @@ class UnifiedApp(tk.Tk):
                 candidate_value = max(0.0, min(100.0, float(progress)))
             except Exception:
                 candidate_value = 0.0
-            target_value = (
-                candidate_value if reset else max(current_value, candidate_value)
-            )
+            target_value = candidate_value if reset else max(current_value, candidate_value)
             if progress_var is not None:
                 try:
                     progress_var.set(target_value)
@@ -235734,9 +235748,7 @@ class UnifiedApp(tk.Tk):
                     # Best-effort guard; ignore failures to avoid interrupting the workflow.
                     pass
         detail_label = getattr(self, "_operation_splash_detail_label", None)
-        detail_base = str(
-            getattr(self, "_operation_splash_detail_base", "") or ""
-        ).strip()
+        detail_base = str(getattr(self, "_operation_splash_detail_base", "") or "").strip()
         started_at = getattr(self, "_operation_splash_started_at", None)
         if not isinstance(started_at, (int, float)):
             started_at = time.monotonic()
@@ -235772,7 +235784,7 @@ class UnifiedApp(tk.Tk):
             self._stop_operation_splash_heartbeat()
         else:
             self._start_operation_splash_heartbeat()
-        self._paint_loading_feedback(window)
+        self._paint_loading_feedback(window, settle_idle=True)
 
     def _hide_operation_splash(self, *, context: Optional[str] = None) -> None:
         """Hide and tear down the shared operation splash safely.

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="manual-source-sha256" content="7009cb5a132747511414b929742330e6b637fb84bb91e33029408b3243e64066">
+  <meta name="manual-source-sha256" content="289051993bd7e25c3595824640ba8c4264178b47270c0b0c1009bdb105e005b3">
   <title>GL-260 User Manual</title>
   <style>
     :root {
@@ -266,7 +266,7 @@
     <aside class="sidebar card" aria-label="Manual navigation">
       <div class="side-head">
         <h1>GL-260 User Manual</h1>
-        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>7009cb5a13274751</code></div>
+        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>289051993bd7e25c</code></div>
       </div>
       <div class="side-tools">
         <label for="toc-filter">Filter sections</label>
@@ -656,7 +656,11 @@ When a ready Plot Preview is open, Plot Elements targets that preview; the<br>
 editor stays above its owning plot window. An existing editor transfers to the<br>
 preview when it becomes ready. Closing or rebuilding a preview commits and<br>
 closes its editor before releasing the canvas. If no ready preview is available,<br>
-Plot Elements continues to edit the main plot.</p>
+Plot Elements continues to edit the main plot.<br>
+Closing Combined Plot Preview applies committed element positions to the main<br>
+plot immediately, including both arrow endpoints; no extra selection is needed.<br>
+The export splash paints its message and progress bar before rendering or writing<br>
+files. Progress advances between export stages and selected file formats.</p>
 <p>Combined Plot Preview removes its loading overlay after the final canvas-install<br>
 callback completes, revealing the finished plot at 100%. Reopening a ready<br>
 preview reveals it immediately; failed builds also dismiss the overlay.</p>
