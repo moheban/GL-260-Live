@@ -105,3 +105,35 @@ Syntax/docstrings, lint, formatting, import hygiene, whole-entry F821 and manual
 Cargo preflight: `Get-Command cargo | Select-Object Source,CommandType`, `Test-Path "$env:USERPROFILE\.cargo\bin\cargo.exe"`, and `cargo --version` resolved the usable application `C:\Users\mmoheban\.cargo\bin\cargo.exe`, confirmed it exists, and returned Cargo 1.93.1. No Rust build/test was needed: this change routes trace-specific inputs through existing segmentation and inventory kernels while preserving the Python fallback. The earlier missing-MSVC-linker limitation and optional-kernel native parity limitation remain. Full production workbook acceptance and physical DPI behavior were not exercised. No git actions were performed.
 
 Suggested commit message: **Fixed reactor-specific cycle assignment and trace visibility, and updated v5.0.0 documentation.**
+
+## Independent reactor views and per-cycle uptake (December 15, 2026)
+
+BUG FIX MODE. The balance already calculated independent vessel inventories but the UI exposed only the aggregate chemistry result. A shared bulk supply cylinder does not connect the reactor inventories. No gas-sharing model, version change or git action was introduced.
+
+The View selector defaults to All reactors and distinguishes individual vessels by ordinal, name and pressure trace, with stable internal IDs. Reactor views use cached endpoint observations, retain trace-local cycle IDs and show uptake only. Reaction-wide chemistry, material inventories and forecasts remain in All reactors because separate vessel chemistry charges are not defined. Total and latest-cycle uptake appear together; the cycle table adds cycle uptake, source cycle and pressure trace, with horizontal scrolling. Switching scopes does not rerun the balance. Unsupported chemistry metric controls are disabled in reactor views. Generated reactor plot tabs use the selected uptake metric. Scoped PDF/CSV/JSON exports identify the view and retain the canonical audit separately in JSON. Setup edits invalidate cached views.
+
+`analyze_reactors` now retains original cycle coordinates, labels, pressure trace, vessel identity and pressure rates in each existing endpoint observation. The inventory kernel and native/fallback routing are unchanged; no Rust expansion or Cargo build/test was necessary for this presentation/provenance change. The installed optional native kernel remains unavailable; Python physical balances and unhealthy-native fallback were exercised.
+
+Behavioral commands:
+
+```powershell
+python -X utf8 -m pytest -q tests/test_reaction_hub.py --disable-warnings --maxfail=1 --tb=short
+python -X utf8 -m pytest -q tests/test_reaction_hub.py::test_real_tk_workspace_and_sketch --disable-warnings --maxfail=1 --tb=short
+```
+
+The first development run passed 6 checks and skipped the absent optional kernel in 124.22 seconds, including initial module compilation. After extending plot/export coverage, the full run passed the five physical/model checks and skipped native parity; its UI check caught an omitted pair of required keyword arguments in the new test's generated-figure call. That test invocation was corrected. The final affected real-Tk check passed in 15.58 seconds. It verified independent totals, unequal cycle selections, repeated IDs, duplicate vessel names, scope changes without canonical-result mutation, original pressure provenance, disabled chemistry outputs, generated-plot values, actual scoped multipage PDF/CSV/JSON output, zero thermal-corrected uptake, removed-reactor scope reset, and the existing profile/sketch/stale-data workflow. The resulting 1280 by 940 workspace screenshot was visually inspected. Production workbooks, physical DPI behavior and broad unrelated regressions remain unverified.
+
+Static scope: `ReactionHub.__init__`, `_build`, `clear_results`, `render_result`, `prepare_views`, `view_result`, `change_scope`, `available_metrics`, `plot_metric`, `export`, `reveal_analysis`; `analyze_reactors`; the modified Tk test; and only the added conditional block in the main generated-figure builder. Python AST extraction/dedenting, `compile(...)` and docstring inspection passed. All final extracted snippets compiled. Checks used temporary files only for those blocks:
+
+```powershell
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --ignore F821 .tmp_scope_validation
+.\.venv-314t\Scripts\python.exe -m ruff format --target-version py312 --check .tmp_scope_validation
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F401,F811 .tmp_scope_validation
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 scripts/build_user_manual.py
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 scripts/build_user_manual.py --check
+```
+
+All passed after wrapping two new long explanation strings. The final test-only edit was re-extracted and passed the same three scoped Ruff checks using `.tmp_scope_validation/test_reaction_hub_test_real_tk_workspace_and_sketch.py`. Formatting was applied only to extracted patched functions and synchronized back to those functions. The main file received only its required whole-file F821 check, plus syntax/lint checks of its extracted patch. Temporary snippet artifacts were removed and absence checked before handoff. User manual Markdown and generated HTML were updated.
+
+Suggested commit message: **Added independent reactor views and per-cycle uptake reporting.**

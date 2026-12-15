@@ -197594,6 +197594,18 @@ class UnifiedApp(tk.Tk):
         if not core:
             return None
         size = fig_size or ((11.0, 8.5) if mode == "export" else (9.0, 6.0))
+        hub = getattr(self, "_reaction_hub", None)
+        if (
+            hub is not None
+            and hub.result is result
+            and hub.view_result().get("reactor_id") is not None
+        ):
+            # Vessel tabs use the selected uptake metric; shared-charge chemistry
+            # remains confined to the whole-reaction dashboard.
+            fig = Figure(figsize=size, dpi=100)
+            hub.plot_metric(fig, hub.metric.get())
+            fig._gl260_plot_id = REACTION_DASHBOARD_PLOT_ID
+            return fig
         fig = Figure(figsize=size, dpi=100)
         fig._gl260_plot_id = REACTION_DASHBOARD_PLOT_ID  # type: ignore[attr-defined]
         trace_configs = self._trace_settings_store_for_plot_id(

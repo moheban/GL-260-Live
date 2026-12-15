@@ -303,7 +303,13 @@ def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", nativ
                 event["pressure_slope_psi_per_hour"] = None
             observations.append(
                 {
+                    **row,
                     "cycle_id": row["cycle_id"],
+                    "pressure_trace": p_name,
+                    "reactor_id": reactor.get("id"),
+                    "reactor": name,
+                    "uptake_rate_psi_per_hour": rate,
+                    "pressure_slope_psi_per_hour": -rate if rate is not None else None,
                     "peak_index": start,
                     "trough_index": end,
                     "start_pressure_atm": pressure[start],

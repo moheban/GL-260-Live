@@ -256,6 +256,7 @@ def test_real_tk_workspace_and_sketch(app, tmp_path):
     import tkinter as tk
     from contextlib import nullcontext
     from tkinter import ttk
+    from unittest.mock import patch
 
     from reaction_hub import SchemeEditor, StructureEditor
 
@@ -411,6 +412,89 @@ def test_real_tk_workspace_and_sketch(app, tmp_path):
             200 / (R_L_ATM * 300)
         )
         assert hub.kpi_vars["Product estimate"].get() != "—"
+        # Independent vessels share only their supply source. Repeated cycle IDs
+        # must resolve against each vessel's own trace, never the combined series.
+        second = {
+            **reactor,
+            "id": "r2",
+            "name": "R1",
+            "pressure": "P2",
+            "temperature": "T1",
+            "cycles": ["2"],
+        }
+        hub.reactors.append(second)
+        hub.calculate()
+        combined = hub.result
+        unit = 1 / (R_L_ATM * 300)
+        assert combined["core"]["gas_uptake_mol"] == pytest.approx(3 * unit)
+        assert "cycle_gas_delta_mol" in hub.tables["Cycles"]["columns"]
+        names = list(hub._scope_ids)
+        assert len(names) == 3 and names[1] != names[2]
+        hub.scope.set(names[2])
+        hub.scope_picker.event_generate("<<ComboboxSelected>>")
+        root.update()
+        vessel = hub.view_result()
+        assert vessel["core"]["gas_uptake_mol"] == pytest.approx(unit)
+        assert [row["cycle_id"] for row in vessel["cycle_series"]] == [2]
+        assert vessel["cycle_series"][0]["cycle_gas_delta_mol"] == pytest.approx(unit)
+        assert vessel["cycle_series"][0]["pressure_trace"] == "P2"
+        assert hub.kpi_vars["Completion estimate"].get() == "—"
+        assert hub.kpi_vars["Product estimate"].get() == "—"
+        assert not hub.tables["Materials"].get_children()
+        assert "Shared-charge" in hub.scope_note.get()
+        assert (
+            hub.result is combined and root._reaction_dashboard_last_result is combined
+        )
+        hub.metric.set("Cycle uptake")
+        axis = hub.plot_metric(hub.figure, "Cycle uptake")
+        np.testing.assert_allclose(axis.lines[0].get_ydata(), [unit])
+        assert "P2" in axis.get_title(loc="left")
+        tab_figure = root._build_reaction_dashboard_plot_tab_figure(
+            mode="display", fig_size=None
+        )
+        np.testing.assert_allclose(tab_figure.axes[0].lines[0].get_ydata(), [unit])
+        tab_figure.clear()
+        folder = tmp_path / "reactor-export"
+        folder.mkdir()
+        with patch("reaction_hub.filedialog.askdirectory", return_value=str(folder)):
+            hub.export()
+            popup = next(w for w in hub.winfo_children() if isinstance(w, tk.Toplevel))
+            next(
+                w
+                for w in popup.winfo_children()
+                if isinstance(w, tk.Button)
+                and w.cget("text") == "All metric plots + audit bundle"
+            ).invoke()
+        exported = json.loads((folder / "reaction-analysis.json").read_text())
+        assert exported["analysis_scope"] == names[2]
+        assert exported["analysis"]["core"]["gas_uptake_mol"] == pytest.approx(unit)
+        assert exported["whole_reaction_analysis"]["core"][
+            "gas_uptake_mol"
+        ] == pytest.approx(3 * unit)
+        csv_text = (folder / "reaction-cycles.csv").read_text(encoding="utf-8-sig")
+        assert "cycle_gas_delta_mol" in csv_text and len(csv_text.splitlines()) == 2
+        assert (folder / "reaction-metrics.pdf").stat().st_size > 1000
+        hub.scope.set(names[1])
+        hub.change_scope()
+        assert hub.view_result()["core"]["gas_uptake_mol"] == pytest.approx(2 * unit)
+        assert len(hub.view_result()["cycle_series"]) == 2
+        hub.scope.set("All reactors")
+        hub.change_scope()
+        assert hub.kpi_vars["Product estimate"].get() != "—"
+        assert hub.view_result()["core"]["gas_uptake_mol"] == pytest.approx(3 * unit)
+        assert hub.kpi_vars["Latest cycle uptake"].get() != "—"
+        second["temperature"] = "T2"
+        hub.calculate()
+        hub.scope.set(names[2])
+        hub.change_scope()
+        assert hub.view_result()["core"]["gas_uptake_mol"] == pytest.approx(0)
+        assert hub.view_result()["cycle_series"][0][
+            "cycle_gas_delta_mol"
+        ] == pytest.approx(0)
+        hub.reactors.remove(second)
+        hub.calculate()
+        assert hub.scope.get() == "All reactors"
+        assert len(hub._scope_ids) == 2
         hub.show_reactor(reactor)
         for row in hub.inspector.winfo_children():
             widgets = row.winfo_children()

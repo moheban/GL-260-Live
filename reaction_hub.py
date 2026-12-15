@@ -370,6 +370,10 @@ class ReactionHub(tk.Frame):
         app._reaction_source_vars["reaction_hub_state"] = self.state_var
         self.state_var.trace_add("write", self.schedule_restore)
         self.metric = tk.StringVar(app, "Cumulative uptake")
+        self.scope = tk.StringVar(app, "All reactors")
+        self.scope_note = tk.StringVar(app, "Analyze to compare independent reactors.")
+        self._scope_ids = {"All reactors": None}
+        self._views = {}
         self.template_name = tk.StringVar(app, "")
         self._build()
         self.restore()
@@ -469,7 +473,7 @@ class ReactionHub(tk.Frame):
         self.reactor_canvas.bind("<Button-1>", self.select_reactor)
         label(
             reactor_area,
-            "One reaction-wide charge • uptake summed across enabled reactors\n"
+            "Independent gas inventories • all-reactor uptake is their sum\n"
             "Select a vessel to assign Columns traces and imported cycles.",
             color=MUTED,
             size=9,
@@ -497,7 +501,7 @@ class ReactionHub(tk.Frame):
             wraplength=1000,
         ).grid(row=1, column=0, sticky="ew", padx=20, pady=8)
         results_header = tk.Frame(self.body, bg=PAPER)
-        results_header.grid(row=4, column=0, sticky="ew")
+        results_header.grid(row=3, column=0, sticky="ew")
         label(results_header, "03   Reaction analysis", size=13, bold=True).pack(
             side="left"
         )
@@ -507,6 +511,25 @@ class ReactionHub(tk.Frame):
             "Open plot tab",
             self.open_plot,
         ).pack(side="right", padx=6)
+        scope_bar = tk.Frame(self.body, bg=PAPER)
+        scope_bar.grid(row=4, column=0, sticky="ew", pady=(8, 0))
+        label(scope_bar, "View", bold=True).pack(side="left", padx=(0, 8))
+        self.scope_picker = ttk.Combobox(
+            scope_bar,
+            textvariable=self.scope,
+            values=["All reactors"],
+            state="disabled",
+            width=30,
+        )
+        self.scope_picker.pack(side="left")
+        self.scope_picker.bind("<<ComboboxSelected>>", self.change_scope)
+        label(
+            scope_bar,
+            textvariable=self.scope_note,
+            color=MUTED,
+            justify="left",
+            wraplength=550,
+        ).pack(side="left", padx=12)
         self.kpis = tk.Frame(self.body, bg=WHITE, padx=12, pady=14)
         self.kpis.grid(row=5, column=0, sticky="ew", pady=10)
         self.kpi_vars = {}
@@ -514,6 +537,7 @@ class ReactionHub(tk.Frame):
             (
                 "Completion estimate",
                 "Total uptake",
+                "Latest cycle uptake",
                 "Product estimate",
                 "Time to completion",
             )
@@ -531,23 +555,26 @@ class ReactionHub(tk.Frame):
         self.progress.grid(row=6, column=0, sticky="ew", pady=(0, 10))
         chart_header = tk.Frame(self.body, bg=PAPER)
         chart_header.grid(row=7, column=0, sticky="ew", pady=(4, 8))
+        self.metric_buttons = {}
         for text in list(METRICS)[:4]:
-            ttk.Radiobutton(
+            button = ttk.Radiobutton(
                 chart_header,
                 text=text,
                 value=text,
                 variable=self.metric,
                 command=self.draw_chart,
-            ).pack(side="left", padx=(0, 9))
-        metric_picker = ttk.Combobox(
+            )
+            button.pack(side="left", padx=(0, 9))
+            self.metric_buttons[text] = button
+        self.metric_picker = ttk.Combobox(
             chart_header,
             textvariable=self.metric,
             values=list(METRICS),
             state="readonly",
             width=20,
         )
-        metric_picker.pack(side="right")
-        metric_picker.bind("<<ComboboxSelected>>", self.draw_chart)
+        self.metric_picker.pack(side="right")
+        self.metric_picker.bind("<<ComboboxSelected>>", self.draw_chart)
         plot_host = tk.Frame(self.body, bg=WHITE)
         plot_host.grid(row=8, column=0, sticky="ew")
         self.figure = Figure(figsize=(10, 3.2), dpi=100, facecolor=WHITE)
@@ -571,6 +598,9 @@ class ReactionHub(tk.Frame):
         table_specs = {
             "Cycles": (
                 "cycle_id",
+                "source_cycle_id",
+                "pressure_trace",
+                "cycle_gas_delta_mol",
                 "cumulative_gas_mol",
                 "completion_pct",
                 "product_mass_g",
@@ -592,10 +622,16 @@ class ReactionHub(tk.Frame):
                     "product_mass_g": "Product estimate (g)",
                     "completion_pct": "Completion estimate (%)",
                     "cumulative_gas_mol": "Total uptake (mol)",
+                    "cycle_gas_delta_mol": "Cycle uptake (mol)",
+                    "source_cycle_id": "Source cycle",
+                    "pressure_trace": "Pressure trace",
                 }.get(key, key.replace("_", " ").title())
                 tree.heading(key, text=heading)
-                tree.column(key, width=150, stretch=True)
+                tree.column(key, width=150, minwidth=110, stretch=True)
             tree.pack(fill="x")
+            horizontal = ttk.Scrollbar(host, orient="horizontal", command=tree.xview)
+            horizontal.pack(fill="x")
+            tree.configure(xscrollcommand=horizontal.set)
             self.tables[title] = tree
         footer = tk.Frame(self.body, bg=PAPER)
         footer.grid(row=11, column=0, sticky="ew", pady=12)
@@ -726,7 +762,14 @@ class ReactionHub(tk.Frame):
         self.clear_results()
 
     def clear_results(self):
-        """Clear displayed estimates/tables after setup changes; no inputs or errors."""
+        """Clear estimates, scope caches and tables after setup changes.
+
+        No inputs/return or source mutations. Disables scope selection until a
+        successful analysis; Tk errors propagate as widget lifecycle defects.
+        """
+        self._views = {}
+        self.scope_picker.configure(state="disabled")
+        self.scope_note.set("Analyze to compare independent reactors.")
         for var in self.kpi_vars.values():
             var.set("—")
         self.progress["value"] = 0
@@ -1384,7 +1427,8 @@ class ReactionHub(tk.Frame):
         """
         self.resize_body()
         self.scroll.yview_moveto(
-            max(0, self.kpis.winfo_y() - 40) / max(self.body.winfo_height(), 1)
+            max(0, self.scope_picker.master.winfo_y() - 40)
+            / max(self.body.winfo_height(), 1)
         )
 
     def render_result(self, result):
@@ -1399,6 +1443,118 @@ class ReactionHub(tk.Frame):
             return
         self.result = result
         self._result_signature = signature
+        self.prepare_views(result)
+        self.change_scope()
+
+    def prepare_views(self, result):
+        """Cache display projections of a successful result by stable reactor ID.
+
+        result is the canonical dashboard mapping. Copies cycle mappings, keeps
+        trace-local IDs and sorts each reactor's observations by endpoint once.
+        Updates only display caches/selector; never reruns gas balance or chemistry.
+        Missing historical observations produce empty views; malformed data errors
+        propagate. Shared-charge chemistry is intentionally absent in vessel views.
+        """
+        previous_id = self._scope_ids.get(self.scope.get())
+        combined_rows = [dict(row) for row in result.get("cycle_series") or []]
+        if self._analysis is not None:
+            for row, source in zip(
+                combined_rows, self._analysis[0].get("cycle_transfer") or [], strict=False
+            ):
+                row["source_cycle_id"] = source.get("source_cycle_id", source["cycle_id"])
+                row["pressure_trace"] = (
+                    "Multiple reactors"
+                    if len(source.get("reactors") or []) > 1
+                    else source.get("pressure_trace")
+                )
+        self._views = {
+            None: {
+                **result,
+                "analysis_scope": "All reactors",
+                "cycle_series": combined_rows,
+            }
+        }
+        self._scope_ids = {"All reactors": None}
+        for index, reactor in enumerate(result.get("reactor_analysis") or [], 1):
+            reactor_id = reactor.get("id") or f"reactor-{index}"
+            # Include ordinal and trace so duplicate vessel names remain distinct.
+            title = (
+                f"{index}. {reactor.get('name', 'Reactor')} ({reactor.get('pressure', '')})"
+            )
+            self._scope_ids[title] = reactor_id
+            cumulative, rows = 0.0, []
+            for observation in sorted(
+                reactor.get("observations") or [],
+                key=lambda row: float(row["trough_index"]),
+            ):
+                amount = observation["uptake_mol"]
+                cumulative += amount
+                rows.append(
+                    {
+                        **observation,
+                        "source_cycle_id": observation["cycle_id"],
+                        "x": observation.get("end_x")
+                        if observation.get("end_x") is not None
+                        else observation["cycle_id"],
+                        "x_label": observation.get("x_label")
+                        if observation.get("end_x") is not None
+                        else "Cycle",
+                        "cycle_gas_delta_mol": amount,
+                        "cumulative_gas_mol": cumulative,
+                    }
+                )
+            self._views[reactor_id] = {
+                "template_name": result.get("template_name", "Reaction"),
+                "analysis_scope": title,
+                "reactor_id": reactor_id,
+                "core": {"gas_uptake_mol": reactor.get("uptake_mol")},
+                "cycle_series": rows,
+                "reactor_analysis": [reactor],
+                "warnings": list(result.get("warnings") or []),
+            }
+        self.scope.set(
+            next(
+                (name for name, key in self._scope_ids.items() if key == previous_id),
+                "All reactors",
+            )
+        )
+        self.scope_picker.configure(values=list(self._scope_ids), state="readonly")
+
+    def view_result(self):
+        """Return the cached selected scope mapping, or an empty mapping if stale.
+
+        No inputs, side effects or exceptions. Canonical reaction data stays
+        separate from reactor uptake views so saving a run retains the full audit.
+        """
+        if self.result is None:
+            return {}
+        return self._views.get(self._scope_ids.get(self.scope.get()), {})
+
+    def change_scope(self, _event=None):
+        """Refresh all visible outputs from the selected cached uptake scope.
+
+        Optional Tk event is ignored; returns None. Changes metrics/tables/chart
+        and scope explanation, without changing setup, balances or saved runs.
+        Vessel views switch unsupported chemistry metrics to cumulative uptake.
+        Tk lifecycle errors propagate.
+        """
+        result = self.view_result()
+        if not result:
+            return
+        individual = result.get("reactor_id") is not None
+        self.scope_note.set(
+            "Independent vessel uptake only. "
+            "Shared-charge chemistry estimates are in All reactors."
+            if individual
+            else "Sum of independent vessel uptakes. "
+            "Chemistry uses the reaction-wide charge."
+        )
+        metrics = self.available_metrics()
+        self.metric_picker.configure(values=metrics)
+        for metric, button in self.metric_buttons.items():
+            button.configure(state="normal" if metric in metrics else "disabled")
+        if self.metric.get() not in metrics:
+            self.metric.set("Cumulative uptake")
         core, summary = result.get("core", {}), result.get("visual_summary", {})
         completion = core.get("completion_pct")
         uptake, product = core.get("gas_uptake_mol"), core.get("theoretical_yield_g")
@@ -1406,6 +1562,10 @@ class ReactionHub(tk.Frame):
         remaining = forecast.get("remaining_time")
         self.kpi_vars["Completion estimate"].set(self.format_value(completion, "%"))
         self.kpi_vars["Total uptake"].set(self.format_value(uptake, "mol"))
+        rows = result.get("cycle_series") or []
+        self.kpi_vars["Latest cycle uptake"].set(
+            self.format_value(rows[-1].get("cycle_gas_delta_mol") if rows else None, "mol")
+        )
         self.kpi_vars["Product estimate"].set(self.format_value(product, "g"))
         # Axis labels describe plotted data; use a compact duration unit in the
         # estimate so labels such as 'Elapsed Time (minutes)' do not fill the KPI.
@@ -1425,7 +1585,7 @@ class ReactionHub(tk.Frame):
         self.interpretation.set(assessment + "\n" + note + "\n" + " ".join(warnings))
         self.status.set(
             f"{result.get('template_name', 'Reaction')} · analysis current · "
-            "product and completion are stoichiometric estimates"
+            f"{self.scope.get()}"
         )
         self._fill_table("Cycles", result.get("cycle_series") or [])
         self._fill_table("Reactors", result.get("reactor_analysis") or [])
@@ -1439,14 +1599,22 @@ class ReactionHub(tk.Frame):
                 "material": s.name,
                 "initial": initial.get(s.species_id, 0),
                 "remaining": final.get(s.species_id, 0),
-                "formed": max(
-                    final.get(s.species_id, 0) - initial.get(s.species_id, 0), 0
-                ),
+                "formed": max(final.get(s.species_id, 0) - initial.get(s.species_id, 0), 0),
             }
             for s in template.species
         ]
-        self._fill_table("Materials", materials)
+        self._fill_table("Materials", [] if individual else materials)
         self.draw_chart()
+
+    def available_metrics(self):
+        """Return chart/export metric names appropriate to the selected scope.
+
+        No inputs, mutations or exceptions. Vessel views expose uptake quantities
+        only because the setup has no separately defined vessel chemistry charges.
+        """
+        if self.view_result().get("reactor_id") is not None:
+            return ["Cumulative uptake", "Cycle uptake", "Uptake rate", "Pressure slope"]
+        return list(METRICS)
 
     @staticmethod
     def format_value(value, units=""):
@@ -1486,7 +1654,7 @@ class ReactionHub(tk.Frame):
         figure.clear()
         axis = figure.add_subplot(111)
         key, ylabel = METRICS[metric]
-        rows = (self.result or {}).get("cycle_series") or []
+        rows = self.view_result().get("cycle_series") or []
         pairs = [(row.get("x"), row.get(key)) for row in rows]
         values = [
             (float(x), float(y) if y is not None else float("nan"))
@@ -1507,7 +1675,10 @@ class ReactionHub(tk.Frame):
             axis.text(
                 0.5,
                 0.5,
-                "No cycle data for this metric",
+                "Chemistry estimates are available in All reactors"
+                if self.view_result().get("reactor_id") is not None
+                and metric in {"Completion", "Product mass", "Product amount"}
+                else "No cycle data for this metric",
                 ha="center",
                 va="center",
                 transform=axis.transAxes,
@@ -1515,7 +1686,9 @@ class ReactionHub(tk.Frame):
             )
             axis.set_xlabel("Cycle", color=MUTED)
         axis.set_ylabel(ylabel, color=MUTED)
-        axis.set_title(metric, loc="left", color=INK, fontsize=12, pad=16)
+        axis.set_title(
+            f"{metric} · {self.scope.get()}", loc="left", color=INK, fontsize=12, pad=16
+        )
         axis.spines[["top", "right"]].set_visible(False)
         axis.spines[["bottom", "left"]].set_color(LINE)
         axis.tick_params(colors=MUTED)
@@ -1673,9 +1846,11 @@ class ReactionHub(tk.Frame):
         window = tk.Toplevel(self, bg=PAPER)
         window.title("Export reaction analysis")
         window.transient(self.winfo_toplevel())
+        window.grab_set()
         label(window, "Save reaction analysis", size=16, bold=True).pack(
             padx=24, pady=(20, 12)
         )
+        label(window, f"View: {self.scope.get()}", color=MUTED).pack(padx=24, pady=(0, 8))
 
         def current():
             """Save selected metric in chosen image/vector format; report I/O errors."""
@@ -1720,7 +1895,7 @@ class ReactionHub(tk.Frame):
                 return
             try:
                 with PdfPages(targets[0]) as pdf:
-                    for metric in METRICS:
+                    for metric in self.available_metrics():
                         figure = Figure(figsize=(10, 5), facecolor=WHITE)
                         self.plot_metric(figure, metric)
                         figure.suptitle(
@@ -1730,7 +1905,7 @@ class ReactionHub(tk.Frame):
                         )
                         pdf.savefig(figure)
                         figure.clear()
-                rows = self.result.get("cycle_series") or []
+                rows = self.view_result().get("cycle_series") or []
                 keys = list(dict.fromkeys(key for row in rows for key in row))
                 with targets[1].open("w", newline="", encoding="utf-8-sig") as stream:
                     writer = csv.DictWriter(stream, fieldnames=keys)
@@ -1740,7 +1915,9 @@ class ReactionHub(tk.Frame):
                     "setup": json.loads(self.state_var.get()),
                     "definition": asdict(self.app._reaction_active_template()),
                     "inputs": self.app._reaction_dashboard_current_run_fields(),
-                    "analysis": self.result,
+                    "analysis_scope": self.scope.get(),
+                    "analysis": self.view_result(),
+                    "whole_reaction_analysis": self.result,
                 }
                 targets[2].write_text(
                     json.dumps(payload, indent=2, default=str), encoding="utf-8"
