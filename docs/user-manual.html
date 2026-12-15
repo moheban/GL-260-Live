@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="manual-source-sha256" content="cf2b82b5a924d5d30e118f841db30e23376fb0a2dcf2812c43a0546457a79568">
+  <meta name="manual-source-sha256" content="e8da2af8dfa26ca64237da85090ab6251a793a1107b2a265cb1c8416f8643d05">
   <title>GL-260 User Manual</title>
   <style>
     :root {
@@ -266,7 +266,7 @@
     <aside class="sidebar card" aria-label="Manual navigation">
       <div class="side-head">
         <h1>GL-260 User Manual</h1>
-        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>cf2b82b5a924d5d3</code></div>
+        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>e8da2af8dfa26ca6</code></div>
       </div>
       <div class="side-tools">
         <label for="toc-filter">Filter sections</label>
@@ -1435,7 +1435,7 @@ temperature_visualization = &quot;linecolor&quot;  # calculation pressure trace 
 <li>Main combined legends now auto-fit no-wrap layouts by keeping labels unwrapped when one row fits and falling back to bounded rows only when needed to avoid clipping.</li>
 <li>Combined plot display text follows the current Tk display scaling, including monitor changes. Configured font sizes remain in points; preview/export sizing stays independent. Final layout packs the title and suptitle with measured gaps and aligns both to the visible plot envelope, removing excess heading whitespace after resizing.</li>
 <li>Plot-element arrows remain attached to their saved data values when data or axis ranges change. Their shafts are clipped to the plot viewport, so an out-of-range arrow cannot cross the headings. Elements outside the current range reappear when that range includes their coordinates.</li>
-<li>Loading feedback paints window events without running nested idle draw callbacks, allowing the final Combined splash completion to return to the main UI event loop.</li>
+<li>Loading feedback paints window events without running nested idle draw callbacks, allowing the final Combined splash completion to return to the main UI event loop. The Combined splash remains visible until the final canvas has been painted and queued layout/legend work has finished; measurement draws cannot dismiss it. Final packing reuses measured text/legend transforms to avoid unnecessary full-data redraws.</li>
 <li>Layout Health Wizard checks now audit visible axes, titles, labels, tick labels, legends, and plot text for overlap, clipping, excessive spacing, and wasted whitespace across live plots, generated tabs, and Plot Preview windows.</li>
 <li>The Advanced Speciation &amp; Equilibrium Engine Analysis workflow Cycle Speciation Timeline includes Layout Health Wizard coverage from the embedded plot, generated tab, and preview/export surfaces.</li>
 <li>Layout-health corrections can adjust the visible figure immediately while saved display/export layout changes remain explicit review/apply actions.</li>

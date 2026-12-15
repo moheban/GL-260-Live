@@ -2540,6 +2540,26 @@ from matplotlib.backends.backend_tkagg import (
 class FigureCanvasTkAgg(_FigureCanvasTkAgg):
     """Keep every embedded preview at its own monitor DPI and allocated size."""
 
+    def draw(self):
+        """Rasterize and blit before recording a figure as ready for reveal.
+
+        Takes no arguments and returns None. Tracks nested backend draws so a
+        draw_event, emitted before TkAgg blits, cannot acknowledge screen paint.
+        Updates canvas paint state only after a successful outer draw; backend
+        errors propagate and leave the figure unacknowledged.
+        """
+        painted_figure = self.figure
+        depth = getattr(self, "_gl260_draw_depth", 0)
+        self._gl260_draw_depth = depth + 1
+        self._gl260_painted_figure = None
+        try:
+            super().draw()
+            if depth == 0 and self.figure is painted_figure:
+                self._gl260_painted_figure = painted_figure
+        finally:
+            self._gl260_draw_depth = depth
+
+
     def _update_device_pixel_ratio(self, event=None):
         """Refresh preview DPI without enlarging its requested widget dimensions.
 
@@ -108516,7 +108536,8 @@ def _finalize_combined_rendered_layout(fig: Figure, axis: Axes) -> Dict[str, Any
         Draws the figure, hides only colliding x tick labels, applies general
         health corrections, then packs the axes annotations, x label, and main
         legend into one compact ordered bottom band. Records non-destructive
-        layout suggestions on the figure.
+        layout suggestions on the figure. Intermediate draw events are blocked
+        so presentation callbacks cannot reveal unfinished layout.
     Exceptions:
         Failures return a diagnostic result and leave the existing figure usable.
     """
@@ -108543,22 +108564,25 @@ def _finalize_combined_rendered_layout(fig: Figure, axis: Axes) -> Dict[str, Any
     try:
         if fig.canvas is None:
             FigureCanvasAgg(fig)
-        fig.canvas.draw()
-        _suppress_combined_break_tick_label_collisions(axis)
-        fig._gl260_layout_health_active = True  # type: ignore[attr-defined]
-        result = layout_health_autofix(
-            fig,
-            "fig_combined_triple_axis",
-            str(getattr(fig, "_gl260_layout_mode", "display") or "display"),
-            policy,
-        )
-        _pack_combined_title_band(fig, axis)
-        packing_result = _pack_combined_bottom_band(fig, axis)
-        result["bottom_band"] = packing_result
-        if bool(packing_result.get("applied", False)):
-            result["applied"] = True
-        _center_combined_title_to_visual_envelope(fig)
-        fig.canvas.draw()
+        # Measurement passes may draw repeatedly; suppress completion handlers
+        # until the caller requests the final presentation draw.
+        with fig.canvas.callbacks.blocked(signal="draw_event"):
+            fig.canvas.draw()
+            _suppress_combined_break_tick_label_collisions(axis)
+            fig._gl260_layout_health_active = True  # type: ignore[attr-defined]
+            result = layout_health_autofix(
+                fig,
+                "fig_combined_triple_axis",
+                str(getattr(fig, "_gl260_layout_mode", "display") or "display"),
+                policy,
+            )
+            _pack_combined_title_band(fig, axis)
+            packing_result = _pack_combined_bottom_band(fig, axis)
+            result["bottom_band"] = packing_result
+            if bool(packing_result.get("applied", False)):
+                result["applied"] = True
+            _center_combined_title_to_visual_envelope(fig)
+            fig.canvas.draw()
         fig._gl260_last_layout_health_result = result  # type: ignore[attr-defined]
     except Exception as exc:
         result["issues"] = [f"combined_final_layout_check_failed_{type(exc).__name__}"]
@@ -108699,7 +108723,8 @@ def _pack_combined_bottom_band(
                 pass
 
         try:
-            canvas.draw()
+            # Legend extents use their current transform and the existing renderer;
+            # moving an anchor does not require repainting every data sample.
             renderer = canvas.get_renderer()
             legend_bbox = (
                 _combined_snapped_legend_bbox(fig, renderer)
@@ -108728,7 +108753,7 @@ def _pack_combined_bottom_band(
             pass
 
         try:
-            canvas.draw()
+            # Text extents reflect the new position without a full canvas draw.
             renderer = canvas.get_renderer()
             xlabel_bbox = _layout_health_bbox_in_fig(fig, xlabel, renderer)
             annotations_bbox = _combined_lower_xaxis_annotations_bbox(
@@ -131161,6 +131186,7 @@ class UnifiedApp(tk.Tk):
             except Exception:
                 pass
 
+
     def _refresh_canvas_display(self, frame, canvas, *, trigger_resize=True, activate=True):
         """Refresh a plot explicitly or synchronize a passive canvas resize.
 
@@ -131884,11 +131910,21 @@ class UnifiedApp(tk.Tk):
             None.
         Side Effects:
             Stops heartbeat timers, destroys overlay widgets, and clears stored
-            references and pending overlay metadata.
+            references and pending overlay metadata. Successful Combined clears
+            are deferred until backend paint and pending layout work complete.
         Exceptions:
             Overlay removal errors are guarded to keep the UI responsive.
         """
         if frame is None:
+            return
+        if (
+            getattr(frame, "_plot_key", None) == "fig_combined"
+            and getattr(frame, "_plot_loading_overlay", None) is not None
+            and getattr(frame, "_plot_loading_stage_key", "") != "failed"
+            and getattr(frame, "_combined_real_figure_installed", False)
+            and not getattr(frame, "_combined_reveal_paint_confirmed", False)
+        ):
+            self._schedule_combined_painted_reveal(frame)
             return
         self._stop_plot_loading_overlay_heartbeat(frame)
         overlay = getattr(frame, "_plot_loading_overlay", None)
@@ -131915,6 +131951,85 @@ class UnifiedApp(tk.Tk):
         frame._plot_loading_detail_base = ""
         frame._plot_loading_pending_message = None
         frame._plot_loading_pending_detail = None
+
+
+    def _schedule_combined_painted_reveal(self, frame) -> None:
+        """Reveal a Combined tab only after its final pixels have reached Tk.
+
+        Takes the owning tab frame and returns None. Coalesces pending requests
+        and polls paint/layout/legend state without forcing extra draws or
+        pumping Tk events. Records click-to-reveal milliseconds on the frame.
+        Destroyed tabs, replaced overlays and failed renders cancel the request;
+        missing or failed draws retain the splash instead of exposing white.
+        """
+        if getattr(frame, "_combined_painted_reveal_after_id", None) is not None:
+            return
+        overlay = getattr(frame, "_plot_loading_overlay", None)
+
+        def _reveal() -> None:
+            """Check the captured overlay's paint barrier and clear it when ready.
+
+            No inputs or return value. Reschedules on the Tk timer while work is
+            pending, records elapsed milliseconds and removes the captured splash
+            on success. Toolkit destruction cancels polling without raising.
+            """
+            frame._combined_painted_reveal_after_id = None
+            try:
+                if not frame.winfo_exists():
+                    return
+                if getattr(frame, "_plot_loading_overlay", None) is not overlay:
+                    return
+                _, canvas = self._find_plot_tab_canvas("fig_combined")
+                fig = getattr(canvas, "figure", None)
+                pending_legend = bool(
+                    getattr(self, "_combined_cycle_legend_pending_apply", False)
+                    and getattr(self, "_combined_cycle_legend_pending_fig_id", None)
+                    == id(fig)
+                )
+                # draw_event precedes TkAgg.blit; only the backend's returned
+                # outer draw acknowledges paint. Layout draws are intermediate.
+                ready = (
+                    fig is not None
+                    and getattr(canvas, "_gl260_painted_figure", None) is fig
+                    and not getattr(canvas, "_gl260_draw_depth", 0)
+                    and not getattr(canvas, "_idle_draw_id", None)
+                    and not fig.stale
+                    and not getattr(fig, "_gl260_layout_health_active", False)
+                    and not getattr(frame, "_combined_display_finalizing", False)
+                    and not getattr(self, "_combined_render_busy", False)
+                    and not getattr(frame, "_post_first_draw_refresh_hold_overlay", False)
+                    and not getattr(
+                        frame, "_combined_overlay_completion_draw_pending", False
+                    )
+                    and not getattr(frame, "_plot_auto_refresh_after_id", None)
+                    and not getattr(fig, "_cycle_legend_redraw_queued", False)
+                    and not pending_legend
+                )
+                if not ready:
+                    frame._combined_painted_reveal_after_id = frame.after(25, _reveal)
+                    return
+                started = getattr(frame, "_plot_loading_started_at", None)
+                if isinstance(started, (int, float)):
+                    frame._combined_click_to_reveal_ms = (
+                        time.monotonic() - started
+                    ) * 1000.0
+                    self._log_plot_tab_debug(
+                        "Combined painted reveal: "
+                        f"{frame._combined_click_to_reveal_ms:.1f} ms."
+                    )
+                frame._plot_auto_refresh_state = "done"
+                frame._plot_auto_refresh_in_progress = False
+                frame._plot_auto_refresh_phase = None
+                frame._combined_reveal_paint_confirmed = True
+                try:
+                    self._clear_plot_loading_overlay(frame)
+                finally:
+                    frame._combined_reveal_paint_confirmed = False
+            except tk.TclError:
+                return
+
+        frame._combined_painted_reveal_after_id = frame.after(0, _reveal)
+
 
     def _update_plot_loading_overlay_progress(
         self,
@@ -132576,6 +132691,8 @@ class UnifiedApp(tk.Tk):
                     _resume_finalize("timeout")
                 return
 
+        frame._combined_display_finalizing = True
+
         def _render():
             """Perform deferred combined render.
 
@@ -132675,9 +132792,7 @@ class UnifiedApp(tk.Tk):
             except Exception:
                 # Best-effort guard; ignore failures.
                 pass
-            initial_render_complete = getattr(
-                frame, "_plot_initial_render_complete", False
-            )
+            initial_render_complete = getattr(frame, "_plot_initial_render_complete", False)
             was_initial_render = not initial_render_complete
             draw_succeeded = False
             try:
@@ -132758,7 +132873,20 @@ class UnifiedApp(tk.Tk):
                     time.perf_counter() - finalize_start
                 ) * 1000.0
 
-        self._with_loading_cursor(_render, widget=widget)
+        def _render_and_finish() -> None:
+            """Finish the deferred display transaction even when rendering fails.
+
+            No inputs or return value. Runs the captured render and releases the
+            frame's finalization barrier in finally; render errors propagate to
+            the existing loading-cursor wrapper.
+            """
+            try:
+                _render()
+            finally:
+                frame._combined_display_finalizing = False
+
+        self._with_loading_cursor(_render_and_finish, widget=widget)
+
 
     def _finalize_plot_refresh(self, canvas, fig) -> None:
         """Refresh value.
