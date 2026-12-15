@@ -108858,7 +108858,8 @@ def _combined_final_layout_geometry_signature(
         Hashable tuple covering canvas size, subplot bounds, x-label placement,
         main-legend anchor, visible tick text, and exclusion-label positions.
     Side Effects:
-        None.
+        None; reads existing tick artists without regenerating ticks or marking
+        the completed figure stale.
     Exceptions:
         Unavailable metadata is represented by stable empty/default values.
     """
@@ -108917,13 +108918,25 @@ def _combined_final_layout_geometry_signature(
     except Exception:
         legend_signature = ()
     try:
+        # get_xticklabels() updates tick positions and marks a painted figure
+        # stale. Observe the existing artists so cache inspection stays read-only.
         tick_signature = tuple(
             str(label.get_text() or "")
-            for label in axis.get_xticklabels()
+            for tick in axis.xaxis.majorTicks
+            for label in (tick.label1, tick.label2)
             if label.get_visible()
         )
     except Exception:
         tick_signature = ()
+    try:
+        # Limits/locator output detect a pending range change before the next
+        # draw has updated the existing tick artists and their formatted text.
+        tick_locations = (
+            tuple(float(value) for value in axis.get_xlim()),
+            tuple(float(value) for value in axis.xaxis.get_majorticklocs()),
+        )
+    except Exception:
+        tick_locations = ()
     break_signature: List[Tuple[str, Tuple[float, float]]] = []
     for artist in list(
         getattr(fig, "_gl260_combined_exclusion_break_label_artists", []) or []
@@ -108944,6 +108957,7 @@ def _combined_final_layout_geometry_signature(
         xlabel_signature,
         legend_signature,
         tick_signature,
+        tick_locations,
         tuple(break_signature),
     )
 
@@ -131033,6 +131047,7 @@ class UnifiedApp(tk.Tk):
         Side Effects:
             May resize figure inches, solve layout-manager constraints, run
             timeline verification checks, trigger resize events, and draw canvas.
+            Combined uses its dedicated verifier without a duplicate generic solve.
         Exceptions:
             Best-effort guards suppress resize/layout/draw failures.
         """
@@ -131120,7 +131135,13 @@ class UnifiedApp(tk.Tk):
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
 
-        if run_layout_solver:
+        # Combined's final verifier owns its solver and packed bottom margin;
+        # running the generic solver first resets that margin and repeats draws.
+        is_combined = (
+            str(getattr(fig, "_gl260_plot_id", "") or "").strip().lower()
+            == "fig_combined_triple_axis"
+        )
+        if run_layout_solver and not is_combined:
             try:
                 layout_mgr = getattr(fig, "_gl260_layout_manager", None)
                 plot_id_for_solver = (
@@ -131961,6 +131982,7 @@ class UnifiedApp(tk.Tk):
         pumping Tk events. Records click-to-reveal milliseconds on the frame.
         Destroyed tabs, replaced overlays and failed renders cancel the request;
         missing or failed draws retain the splash instead of exposing white.
+        Reports the finalizing message only after artist installation and paint.
         """
         if getattr(frame, "_combined_painted_reveal_after_id", None) is not None:
             return
@@ -132017,6 +132039,13 @@ class UnifiedApp(tk.Tk):
                         "Combined painted reveal: "
                         f"{frame._combined_click_to_reveal_ms:.1f} ms."
                     )
+                self._update_plot_loading_overlay_progress(
+                    frame,
+                    progress=100.0,
+                    message="Dotting i's and crossing t's...",
+                    detail="The completed plot has been painted.",
+                    stage_key="finalizing",
+                )
                 frame._plot_auto_refresh_state = "done"
                 frame._plot_auto_refresh_in_progress = False
                 frame._plot_auto_refresh_phase = None
@@ -132479,6 +132508,7 @@ class UnifiedApp(tk.Tk):
         Purpose:
             Apply final sizing, legend anchors, and tracking before drawing the
             combined plot once, then schedule the auto refresh if needed.
+            Intermediate measurement draws cannot dispatch completion callbacks.
         Why:
             Combined plots depend on stable geometry; deferring avoids an initial
             incorrect render, and the auto refresh aligns with the manual Refresh
@@ -132515,11 +132545,6 @@ class UnifiedApp(tk.Tk):
         except Exception:
             widget = None
         if widget is not None:
-            try:
-                widget.update_idletasks()
-            except Exception:
-                # Best-effort guard; ignore failures.
-                pass
             try:
                 width_px = int(widget.winfo_width())
                 height_px = int(widget.winfo_height())
@@ -132653,11 +132678,6 @@ class UnifiedApp(tk.Tk):
                         Probe failures are ignored and readiness remains pending.
                     """
                     try:
-                        widget.update_idletasks()
-                    except Exception:
-                        # Best-effort guard; ignore failures.
-                        pass
-                    try:
                         ready_width = int(widget.winfo_width())
                         ready_height = int(widget.winfo_height())
                     except Exception:
@@ -132723,11 +132743,6 @@ class UnifiedApp(tk.Tk):
             target_height = None
             if widget is not None:
                 try:
-                    widget.update_idletasks()
-                except Exception:
-                    # Best-effort guard; ignore failures.
-                    pass
-                try:
                     target_width = max(int(widget.winfo_width()), 1)
                     target_height = max(int(widget.winfo_height()), 1)
                 except Exception:
@@ -132750,48 +132765,58 @@ class UnifiedApp(tk.Tk):
             except Exception:
                 # Best-effort guard; ignore failures.
                 pass
-            if plot_id:
+            # Profile solvers draw for measurement before elements exist. Keep
+            # those events from starting refresh/completion on a partial figure.
+            with canvas.callbacks.blocked(signal="draw_event"):
+                if plot_id:
+                    try:
+                        self._update_plot_loading_overlay_progress(
+                            frame,
+                            progress=82.0,
+                            message="Adding Plot Elements",
+                            stage_key="finalizing",
+                        )
+                        self._apply_display_settings_for_plot(fig, plot_id, canvas)
+                    except Exception:
+                        # Best-effort guard; ignore failures.
+                        pass
                 try:
-                    self._update_plot_loading_overlay_progress(
-                        frame,
-                        progress=82.0,
-                        message="Adding Plot Elements",
-                        stage_key="finalizing",
+                    self._apply_combined_saved_legend_anchors(fig)
+                except Exception:
+                    # Best-effort guard; ignore failures.
+                    pass
+                try:
+                    self._register_combined_legend_tracking(
+                        fig,
+                        force_draw=False,
+                        defer_saved_anchor=False,
                     )
-                    self._apply_display_settings_for_plot(fig, plot_id, canvas)
                 except Exception:
                     # Best-effort guard; ignore failures.
                     pass
-            try:
-                self._apply_combined_saved_legend_anchors(fig)
-            except Exception:
-                # Best-effort guard; ignore failures.
-                pass
-            try:
-                self._register_combined_legend_tracking(
-                    fig,
-                    force_draw=False,
-                    defer_saved_anchor=False,
-                )
-            except Exception:
-                # Best-effort guard; ignore failures.
-                pass
-            if plot_id and placement_state:
+                if plot_id and placement_state:
+                    try:
+                        self._restore_plot_element_placement_state(plot_id, placement_state)
+                    except Exception:
+                        # Best-effort guard; ignore failures.
+                        pass
                 try:
-                    self._restore_plot_element_placement_state(plot_id, placement_state)
+                    _verify_combined_final_canvas_layout(fig)
                 except Exception:
-                    # Best-effort guard; ignore failures.
+                    # Preserve display finalization if measurement fails.
                     pass
-            try:
-                _verify_combined_final_canvas_layout(fig)
-            except Exception:
-                # Preserve display finalization if measurement fails.
-                pass
             try:
                 frame._combined_render_ready = True
             except Exception:
                 # Best-effort guard; ignore failures.
                 pass
+            self._update_plot_loading_overlay_progress(
+                frame,
+                progress=92.0,
+                message="Final Layout Adjustments...",
+                detail="Painting the completed plot.",
+                stage_key="finalizing",
+            )
             initial_render_complete = getattr(frame, "_plot_initial_render_complete", False)
             was_initial_render = not initial_render_complete
             draw_succeeded = False
@@ -133280,6 +133305,12 @@ class UnifiedApp(tk.Tk):
         )
         if is_core_key and bool(getattr(frame, "_core_overlay_hold", False)):
             # Completion-based core orchestration keeps the overlay until done.
+            pass
+        elif plot_key == "fig_combined" and getattr(
+            frame, "_combined_display_finalizing", False
+        ):
+            # The deferred finalizer owns completion after elements and layout;
+            # completing here reports 100 percent before its 82-percent stage.
             pass
         elif auto_state == "refreshing" and not combined_overlay_hold:
             self._complete_plot_auto_refresh(frame)
@@ -137977,7 +138008,9 @@ class UnifiedApp(tk.Tk):
         Outputs:
             None.
         Side Effects:
-            Installs a one-shot draw callback and records issue IDs on the figure.
+            Installs a one-shot read-only draw callback and records issue IDs on
+            the figure. Clipping is set by the renderer before drawing, so this
+            audit never invalidates completed pixels or requires another draw.
         Exceptions:
             Renderer/bounding-box failures are recorded as issues, not raised.
         """
@@ -137992,7 +138025,11 @@ class UnifiedApp(tk.Tk):
                 pass
 
         def _audit(_event: Any) -> None:
-            """Measure registered text artists once the active canvas draw finishes."""
+            """Read text bounds from the draw event without changing artist state.
+
+            Takes the Matplotlib event and returns None. Records missing/offscreen
+            IDs and disconnects itself; unmeasurable artists are reported as issues.
+            """
             issues: List[str] = []
             artist_map = getattr(fig, "_gl260_annotation_artist_map", {})
             renderer = getattr(_event, "renderer", None)
@@ -138013,7 +138050,6 @@ class UnifiedApp(tk.Tk):
                 intersects = False
                 for artist in artists:
                     try:
-                        artist.set_clip_on(False)
                         intersects = artist.get_window_extent(renderer).overlaps(
                             target.bbox
                         )

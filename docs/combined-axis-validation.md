@@ -106,3 +106,30 @@ Behavior commands:
 - `.\.venv-314t\Scripts\python.exe -X gil=1 -m pytest -q -s tests/test_combined_colorbar_layout.py tmp_combined_behavior.py -k 'combined_background or existing_layout_contracts or real_tk_paint_barrier' --durations=3` ? passed all five checks: display/export final geometry, existing collision/layout contracts, and real Tk paint gating (deferred work, pre-blit events, adaptive hold, stale pixels, final reveal).
 
 The temporary timing fixture initially omitted the production figure-level x-label metadata and measured the empty axes label instead. It was corrected to register the actual Combined-style label and main legend before comparing both implementations; production code and geometry expectations were not weakened.
+
+## Combined completion stall correction — 2026-12-15
+
+BUG FIX MODE. Two focused reproductions established that the text-visibility audit and final-layout signature could mark an already painted figure stale. The paint-completion gate then waited without any pending draw. The audit now observes existing clipping, which the annotation renderer sets before painting. The signature reads existing tick artists instead of calling the tick-regenerating `get_xticklabels()`; numeric limits and locator positions still invalidate its cache when ranges change.
+
+Combined display finalization now blocks presentation callbacks during profile, element and legend measurement. It reads widget geometry without pumping nested idle work. Installation leaves completion to that deferred finalizer, and the paint gate reports “Dotting i's and crossing t's...” after the completed plot is painted. The generic finalizer skips its redundant Combined solver; the dedicated final verifier remains responsible for collision checks and bottom packing. Rust compute and Python fallback code are unaffected (UI-only exemption). No version or git actions were taken.
+
+The new `tests/test_combined_render_completion.py` checks read-only observations, real TkAgg install/paint/reveal ordering with a saved text label and 50,000 samples, and single ownership of Combined layout solving. The focused real Tk check completed install-to-reveal in 0.321 seconds under `.venv-314t` and 0.193 seconds under standard Python 3.14, with one presentation callback. This excludes workbook loading, preparation, figure construction and adaptive refresh; the real workbook's approximately 30-second complete-render target remains unverified.
+
+Static scope: `_combined_final_layout_geometry_signature`, `_finalize_matplotlib_canvas_layout`, `_finalize_combined_plot_display`, `_arm_combined_text_visibility_audit`, `_schedule_combined_painted_reveal`, the changed completion block of `_install_rendered_plot_in_tab`, and the new test file. Extracted definitions compiled and had docstrings. A source comparison confirmed code outside these six production definitions was preserved. UTF-8 BOM and CRLF were retained.
+
+Successful static commands used `.\.venv-314t\Scripts\python.exe` and temporary UTF-8 extracts under `$env:TEMP/gl260_render_patch_validation`; `$patchFiles` denotes the five complete modified definitions plus `_install_completion.py` (the changed installation block):
+
+- `-m ruff check --target-version py312 --ignore F821 @patchFiles tests/test_combined_render_completion.py`
+- `-m ruff format --target-version py312 --check @patchFiles tests/test_combined_render_completion.py`
+- `-m ruff check --target-version py312 --select E9,F401,F811 "$env:TEMP/gl260_render_patch_validation" tests/test_combined_render_completion.py`
+- `-m ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"`
+
+The first extraction included unchanged install-function lines with existing lint issues; validation scope was narrowed to the edited installation block. Extraction-only trailing blank lines were removed for formatting checks. No unrelated production lint fixes were made.
+
+Behavior validation used `-X gil=1 tmp_render_runner.py -vv -s tests/test_combined_render_completion.py tests/test_combined_colorbar_layout.py -k 'completed_figure or install_paints or one_layout_authority or combined_background or existing_layout_contracts' -o faulthandler_timeout=20 -p no:cacheprovider`. The temporary runner loaded cached unchanged application code and overlaid all six current source definitions to avoid repeated full-module compilation. The first two diagnostic probes failed on the original implementation, confirming the stale-state cause. Direct full-module test attempts were interrupted during costly source compilation; the temporary runner and diagnostic probes are removed at handoff.
+
+The free-threaded Python run passed all three completion checks and display background geometry, then terminated with a Windows native access violation during export layout in Matplotlib/NumPy. That run cannot establish export correctness. The same seven selected checks were therefore run with standard Python using `python tmp_render_runner.py -q -s tests/test_combined_render_completion.py tests/test_combined_colorbar_layout.py -k 'completed_figure or install_paints or one_layout_authority or combined_background or existing_layout_contracts' -p no:cacheprovider --durations=3`. This is an additional interpreter/library configuration, not proof that the free-threaded native failure was fixed. Standard Python test-file lint, format, import hygiene, syntax and docstring checks passed after the final docstring clarification.
+
+Standard Python result: **7 passed, 3 deselected in 111.23 seconds** (including module setup and repeated geometry verification). The display geometry test took 46.67 seconds and export geometry 34.12 seconds; each deliberately repeats layout and raster checks, so neither is a single application render benchmark. No broader regression suite was run because the changed completion paths and existing related layout contracts were covered. Temporary diagnostic scripts, extracted snippets, their throwaway bytecode and the comparison copy were deleted after validation.
+
+Suggested commit message: `Fixed Combined plot completion stalls and redundant layout rendering.`
