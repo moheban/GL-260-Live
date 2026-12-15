@@ -103,7 +103,7 @@
           "z::Internal Reactor Temperature": "Internal Temp (\u00b0C)"
         },
         "cycle_markers": {
-          "active_trace_key": "y1::Reactor Pressure 1 (PSI)",
+          "active_trace_key": "y1::Reactor Pressure 2 (PSI)",
           "add_peaks": [
             2030,
             3791,
@@ -114,22 +114,23 @@
             7981,
             9430,
             11524,
-            75326
+            12545
           ],
           "add_troughs": [
-            3733,
-            4328,
-            5785,
+            3706,
+            4233,
+            5681,
             6081,
             7310,
             7953,
             9403,
-            11373,
-            12430,
-            313354
+            11490,
+            12456,
+            14859,
+            313721
           ],
           "auto_detect_enabled": false,
-          "manual_revision": 20,
+          "manual_revision": 29,
           "rm_peaks": [],
           "rm_troughs": [],
           "schema_version": 1,
@@ -168,7 +169,7 @@
                 7981,
                 9430,
                 11524,
-                75326
+                12546
               ],
               "add_troughs": [
                 3733,
@@ -180,11 +181,12 @@
                 9403,
                 11373,
                 12430,
+                15045,
                 313354
               ],
               "auto_peaks": [],
               "auto_troughs": [],
-              "manual_revision": 20,
+              "manual_revision": 23,
               "rm_peaks": [],
               "rm_troughs": []
             },
@@ -199,7 +201,7 @@
                 7981,
                 9430,
                 11524,
-                16053
+                12545
               ],
               "add_troughs": [
                 3706,
@@ -211,16 +213,17 @@
                 9403,
                 11490,
                 12456,
+                14859,
                 313721
               ],
               "auto_peaks": [],
               "auto_troughs": [],
-              "manual_revision": 24,
+              "manual_revision": 29,
               "rm_peaks": [],
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-12-14T15:31:22",
+          "updated_at": "2026-12-15T09:21:41",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -938,8 +941,8 @@
           "combined_cycle_legend_enable_drag": true,
           "combined_cycle_legend_fontsize": 10.0,
           "combined_cycle_legend_loc": [
-            0.06016854517950132,
-            0.7579511106197107
+            0.08322635065960682,
+            0.7611084947050697
           ],
           "combined_cycle_legend_loc_choice": "upper right",
           "combined_cycle_legend_lock_position": false,
@@ -1455,11 +1458,11 @@
           "enable_deriv_axis": true,
           "enable_temp_axis": true,
           "include_moles_in_core_plot_legend": false,
-          "max_time": 0.15,
-          "max_y": 996.48,
+          "max_time": 0.92,
+          "max_y": 1001.43,
           "min_cycle_drop": 10.0,
-          "min_time": -0.008,
-          "min_y": -21.88,
+          "min_time": -0.01,
+          "min_y": -21.93,
           "peak_distance": 15,
           "peak_prominence": 5.0,
           "peak_smoothing_window": 9,
@@ -1692,9 +1695,11 @@
             "temperature_c": "25.0"
           }
         },
-        "selected_sheet": "Sheet1",
+        "selected_sheet": "Reaction Day 1.2-2",
         "selected_sheets": [
-          "Reaction Day 1"
+          "Reaction Day 1",
+          "Reaction Day 1.1",
+          "Reaction Day 1.2-2"
         ]
       }
     }
@@ -1801,7 +1806,7 @@
       "z::Internal Reactor Temperature": "Internal Temp (\u00b0C)"
     },
     "cycle_markers": {
-      "active_trace_key": "y1::Reactor Pressure 1 (PSI)",
+      "active_trace_key": "y1::Reactor Pressure 2 (PSI)",
       "add_peaks": [
         2030,
         3791,
@@ -1812,22 +1817,23 @@
         7981,
         9430,
         11524,
-        75326
+        12545
       ],
       "add_troughs": [
-        3733,
-        4328,
-        5785,
+        3706,
+        4233,
+        5681,
         6081,
         7310,
         7953,
         9403,
-        11373,
-        12430,
-        313354
+        11490,
+        12456,
+        14859,
+        313721
       ],
       "auto_detect_enabled": false,
-      "manual_revision": 20,
+      "manual_revision": 29,
       "rm_peaks": [],
       "rm_troughs": [],
       "schema_version": 1,
@@ -1866,7 +1872,7 @@
             7981,
             9430,
             11524,
-            75326
+            12546
           ],
           "add_troughs": [
             3733,
@@ -1878,11 +1884,12 @@
             9403,
             11373,
             12430,
+            15045,
             313354
           ],
           "auto_peaks": [],
           "auto_troughs": [],
-          "manual_revision": 20,
+          "manual_revision": 23,
           "rm_peaks": [],
           "rm_troughs": []
         },
@@ -1897,7 +1904,7 @@
             7981,
             9430,
             11524,
-            16053
+            12545
           ],
           "add_troughs": [
             3706,
@@ -1909,16 +1916,17 @@
             9403,
             11490,
             12456,
+            14859,
             313721
           ],
           "auto_peaks": [],
           "auto_troughs": [],
-          "manual_revision": 24,
+          "manual_revision": 29,
           "rm_peaks": [],
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-12-14T15:31:22",
+      "updated_at": "2026-12-15T09:21:41",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -2636,8 +2644,8 @@
       "combined_cycle_legend_enable_drag": true,
       "combined_cycle_legend_fontsize": 10.0,
       "combined_cycle_legend_loc": [
-        0.06016854517950132,
-        0.7579511106197107
+        0.08322635065960682,
+        0.7611084947050697
       ],
       "combined_cycle_legend_loc_choice": "upper right",
       "combined_cycle_legend_lock_position": false,
@@ -3153,11 +3161,11 @@
       "enable_deriv_axis": true,
       "enable_temp_axis": true,
       "include_moles_in_core_plot_legend": false,
-      "max_time": 0.15,
-      "max_y": 996.48,
+      "max_time": 0.92,
+      "max_y": 1001.43,
       "min_cycle_drop": 10.0,
-      "min_time": -0.008,
-      "min_y": -21.88,
+      "min_time": -0.01,
+      "min_y": -21.93,
       "peak_distance": 15,
       "peak_prominence": 5.0,
       "peak_smoothing_window": 9,
@@ -3390,11 +3398,13 @@
         "temperature_c": "25.0"
       }
     },
-    "selected_sheet": "Sheet1",
+    "selected_sheet": "Reaction Day 1.2-2",
     "selected_sheets": [
-      "Reaction Day 1"
+      "Reaction Day 1",
+      "Reaction Day 1.1",
+      "Reaction Day 1.2-2"
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-14 15:31:22"
+  "updated_at": "2026-12-15 09:21:41"
 }

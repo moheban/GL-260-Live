@@ -115614,6 +115614,7 @@ class UnifiedApp(tk.Tk):
         )
 
         self.bind_class("Toplevel", "<Map>", self._on_display_window_map, add="+")
+        self.bind("<Map>", self._on_display_window_map, add="+")
         self.after_idle(self._adapt_display_layout)
         self.after(750, self._poll_display_layout)
         try:
@@ -120994,14 +120995,14 @@ class UnifiedApp(tk.Tk):
             return
 
     def _on_display_window_map(self, event):
-        """Fit the newly mapped dialog without refreshing other windows.
+        """Fit the restored root or newly mapped dialog locally.
 
         Takes a Tk map event and returns None. Coalesces map events into one
         local geometry pass. Never changes scaling, fonts or plot controllers;
         destroyed windows are ignored by the deferred geometry helper.
         """
         window = event.widget
-        if not isinstance(window, tk.Toplevel):
+        if window is not self and not isinstance(window, tk.Toplevel):
             return
         if getattr(window, "_gl260_fit_pending", False):
             return
@@ -131079,9 +131080,36 @@ class UnifiedApp(tk.Tk):
             except Exception:
                 pass
 
-    def _refresh_canvas_display(self, frame, canvas, *, trigger_resize=True):
-        """Refresh canvas display.
-        Used to sync canvas display with current settings."""
+    def _refresh_canvas_display(self, frame, canvas, *, trigger_resize=True, activate=True):
+        """Refresh a plot explicitly or synchronize a passive canvas resize.
+
+        Takes a tab frame, Matplotlib canvas and boolean resize/activation flags;
+        returns None. Explicit refreshes select the tab and settle its geometry.
+        Passive resize callbacks only finalize viewable canvases, preserving the
+        selected tab and avoiding nested idle processing during display changes.
+        Updates figure layout and queues drawing; toolkit failures are contained.
+        """
+
+        if not activate:
+            # Configure events belong to layout, not navigation. Selecting tabs or
+            # pumping idle here can recursively resize and activate other plots.
+            try:
+                widget = canvas.get_tk_widget()
+                if not widget.winfo_viewable():
+                    return
+            except (tk.TclError, AttributeError):
+                return
+            fig = getattr(canvas, "figure", None)
+            if fig is not None:
+                self._finalize_matplotlib_canvas_layout(
+                    canvas=canvas,
+                    fig=fig,
+                    tk_widget=widget,
+                    keep_export_size=False,
+                    trigger_resize_event=False,
+                    force_draw=False,
+                )
+            return
 
         try:
             self.nb.select(frame)
@@ -144064,12 +144092,18 @@ class UnifiedApp(tk.Tk):
 
             # Closure captures _schedule_canvas_sync local context to keep helper logic scoped and invoked directly within _schedule_canvas_sync.
             def _do_refresh():
-                """Refresh value.
-                Used by do workflows to refresh value."""
+                """Synchronize the captured visible canvas without navigating tabs.
 
-                refresh_state["scheduled"] = False
-
-                self._refresh_canvas_display(frame, canvas, trigger_resize=False)
+                Takes no inputs and returns None. Keeps the coalescing flag set
+                during layout so resize events cannot reenter this refresh;
+                clears it even if finalization raises. Does not pump idle events.
+                """
+                try:
+                    self._refresh_canvas_display(
+                        frame, canvas, trigger_resize=False, activate=False
+                    )
+                finally:
+                    refresh_state["scheduled"] = False
 
             try:
                 self.after_idle(_do_refresh)

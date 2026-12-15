@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="manual-source-sha256" content="1cc43715f679756749068c416acea7b6f1ee350b6f5027e979f03816b23d318e">
+  <meta name="manual-source-sha256" content="fae1e3ee288f9bff935d067ae4cae81c61d29f5860795d570cd0705427e8a3a5">
   <title>GL-260 User Manual</title>
   <style>
     :root {
@@ -266,7 +266,7 @@
     <aside class="sidebar card" aria-label="Manual navigation">
       <div class="side-head">
         <h1>GL-260 User Manual</h1>
-        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>1cc43715f6797567</code></div>
+        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>fae1e3ee288f9bff</code></div>
       </div>
       <div class="side-tools">
         <label for="toc-filter">Filter sections</label>
@@ -646,6 +646,9 @@ canvas size and current monitor DPI. Export DPI settings remain independent.<br>
 Use <strong>View ? Optimize Layout for Current Display</strong> to adjust your preferred zoom;<br>
 a previously saved zoom remains in effect when moving between monitors.</p>
 <p>Opening a dialog fits only that window and leaves hidden windows hidden.<br>
+Restoring the minimized main window also checks its position against the current<br>
+monitor work area. Plot resize callbacks preserve the selected tab and leave<br>
+hidden canvases inactive while Windows rearranges the desktop after undocking.<br>
 When a ready Plot Preview is open, Plot Elements targets that preview; the<br>
 editor stays above its owning plot window. An existing editor transfers to the<br>
 preview when it becomes ready. Closing or rebuilding a preview commits and<br>

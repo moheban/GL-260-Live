@@ -98,6 +98,9 @@ Use **View ? Optimize Layout for Current Display** to adjust your preferred zoom
 a previously saved zoom remains in effect when moving between monitors.
 
 Opening a dialog fits only that window and leaves hidden windows hidden.
+Restoring the minimized main window also checks its position against the current
+monitor work area. Plot resize callbacks preserve the selected tab and leave
+hidden canvases inactive while Windows rearranges the desktop after undocking.
 When a ready Plot Preview is open, Plot Elements targets that preview; the
 editor stays above its owning plot window. An existing editor transfers to the
 preview when it becomes ready. Closing or rebuilding a preview commits and
