@@ -114,7 +114,9 @@
             7981,
             9430,
             11524,
-            12545
+            12545,
+            80279,
+            80978
           ],
           "add_troughs": [
             3706,
@@ -127,10 +129,12 @@
             11490,
             12456,
             14859,
+            80719,
+            81702,
             313721
           ],
           "auto_detect_enabled": false,
-          "manual_revision": 29,
+          "manual_revision": 33,
           "rm_peaks": [],
           "rm_troughs": [],
           "schema_version": 1,
@@ -169,7 +173,9 @@
                 7981,
                 9430,
                 11524,
-                12546
+                12546,
+                80279,
+                80979
               ],
               "add_troughs": [
                 3733,
@@ -182,11 +188,13 @@
                 11373,
                 12430,
                 15045,
+                80896,
+                81702,
                 313354
               ],
               "auto_peaks": [],
               "auto_troughs": [],
-              "manual_revision": 23,
+              "manual_revision": 27,
               "rm_peaks": [],
               "rm_troughs": []
             },
@@ -201,7 +209,9 @@
                 7981,
                 9430,
                 11524,
-                12545
+                12545,
+                80279,
+                80978
               ],
               "add_troughs": [
                 3706,
@@ -214,16 +224,18 @@
                 11490,
                 12456,
                 14859,
+                80719,
+                81702,
                 313721
               ],
               "auto_peaks": [],
               "auto_troughs": [],
-              "manual_revision": 29,
+              "manual_revision": 33,
               "rm_peaks": [],
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-12-15T10:04:50",
+          "updated_at": "2026-12-15T12:46:47",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -541,45 +553,6 @@
           "fig_combined_triple_axis": [
             {
               "axes_target": "primary",
-              "coord_space": "data_x_axes_y",
-              "geometry": {
-                "text": "Cylinder 1 & 2 traces overlap",
-                "wrap_width_x": 0.32801389565035277,
-                "x": 0.4024657837115315,
-                "y": 0.7190277756039017
-              },
-              "id": "ec1433c5-029f-4fb9-8616-e8171ee33d31",
-              "locked": false,
-              "name": "Text 1",
-              "style": {
-                "alpha": 0.9,
-                "bbox_alpha": 0.85,
-                "bbox_boxstyle": "round",
-                "bbox_edgecolor": "none",
-                "bbox_facecolor": "#ffffff",
-                "bbox_linestyle": "solid",
-                "bbox_linewidth": 1.0,
-                "bbox_pad": 0.3,
-                "bbox_shadow": true,
-                "bbox_shadow_alpha": 0.35,
-                "bbox_shadow_color": "#000000",
-                "bbox_shadow_offset_x": 2.0,
-                "bbox_shadow_offset_y": -2.0,
-                "color": "#000000",
-                "fontfamily": "STIXGeneral",
-                "fontsize": 10.0,
-                "fontweight": "normal",
-                "linestyle": "solid",
-                "linewidth": 1.5,
-                "text_align": "center",
-                "text_valign": "center"
-              },
-              "type": "text",
-              "visible": true,
-              "zorder": 11.0
-            },
-            {
-              "axes_target": "primary",
               "coord_space": "data",
               "geometry": {
                 "x0": 0.40714811187809,
@@ -622,10 +595,10 @@
               "axes_target": "primary",
               "coord_space": "data",
               "geometry": {
-                "x0": 0.026035579863214652,
-                "x1": 0.028219561804919528,
-                "y0": 738.2476272290373,
-                "y1": 566.3473790826864
+                "x0": 0.2051036273291699,
+                "x1": 0.1679055883678222,
+                "y0": 693.6953125558134,
+                "y1": 386.99872747507123
               },
               "id": "1b0b8bd7-5a86-4339-b00d-060d7c156ae1",
               "locked": false,
@@ -662,10 +635,10 @@
               "axes_target": "primary",
               "coord_space": "data",
               "geometry": {
-                "x0": 0.11708704162519432,
-                "x1": 0.1263795776306912,
-                "y0": 753.7030019691723,
-                "y1": 364.31109522461566
+                "x0": 0.1947048879885774,
+                "x1": 0.19998353791387768,
+                "y0": 208.7894687821762,
+                "y1": 347.5870644949118
               },
               "id": "dc8e0a7f-1649-4393-9e4b-fd678e006be0",
               "locked": false,
@@ -703,9 +676,9 @@
               "coord_space": "data_x_axes_y",
               "geometry": {
                 "text": "Bulk transferred to recovery cylinder",
-                "wrap_width_x": 0.03,
-                "x": 0.09451136405285783,
-                "y": 0.08030234216158154
+                "wrap_width_x": 0.04177544983336215,
+                "x": 0.06811811442635651,
+                "y": 0.08030234216158148
               },
               "id": "47a6848d-aa75-4271-bdee-32d542961deb",
               "locked": false,
@@ -741,10 +714,10 @@
               "axes_target": "primary",
               "coord_space": "data",
               "geometry": {
-                "x0": 0.10309843159570974,
-                "x1": 0.10863847517174323,
-                "y0": 52.53535301719066,
-                "y1": 56.216023090429445
+                "x0": 0.08385323955727178,
+                "x1": 0.10943438919526538,
+                "y0": 57.99701911895738,
+                "y1": 49.429266297183574
               },
               "id": "6bf7f80b-9439-4e68-ae76-640acf167856",
               "locked": false,
@@ -879,8 +852,8 @@
           "combined_calculated_trace_extensions_enabled": false,
           "combined_center_plot_legend": false,
           "combined_cycle_legend_anchor": [
-            0.06016854517950132,
-            0.7579511106197107
+            0.5357951503724736,
+            0.6748256925919969
           ],
           "combined_cycle_legend_anchor_mode": "loc_tuple",
           "combined_cycle_legend_anchor_space": "axes",
@@ -941,8 +914,8 @@
           "combined_cycle_legend_enable_drag": true,
           "combined_cycle_legend_fontsize": 10.0,
           "combined_cycle_legend_loc": [
-            0.08322635065960682,
-            0.7611084947050697
+            0.5357951503724736,
+            0.6748256925919969
           ],
           "combined_cycle_legend_loc_choice": "upper right",
           "combined_cycle_legend_lock_position": false,
@@ -962,12 +935,12 @@
               0.7017694714550486
             ],
             "key:y1::Reactor Pressure 1 (PSI)": [
-              0.06016854517950132,
-              0.7579511106197107
+              0.5357951503724736,
+              0.6748256925919969
             ],
             "key:y1::Reactor Pressure 2 (PSI)": [
-              0.6066093315929587,
-              0.7790512432037611
+              0.5060903067841348,
+              0.04051387534214829
             ]
           },
           "combined_cycle_legend_ref_axis": "main",
@@ -1465,13 +1438,13 @@
           },
           "deriv_major_tick": 200.0,
           "deriv_minor_tick": 100.0,
-          "deriv_y_max": 6242.45,
+          "deriv_y_max": 5000.0,
           "deriv_y_min": -6242.45,
           "enable_deriv_axis": true,
           "enable_temp_axis": true,
           "include_moles_in_core_plot_legend": false,
-          "max_time": 0.92,
-          "max_y": 1001.43,
+          "max_time": 0.97,
+          "max_y": 1050.0,
           "min_cycle_drop": 10.0,
           "min_time": -0.01,
           "min_y": -21.93,
@@ -1626,7 +1599,7 @@
                     "endpoint_displacement_l": "",
                     "endpoint_liquid_volume_l": "",
                     "endpoint_ph_high": "12.40",
-                    "endpoint_ph_low": "10.5",
+                    "endpoint_ph_low": "",
                     "endpoint_target_ph": "8.0",
                     "manual_gas_mass_g": "",
                     "manual_gas_moles": "",
@@ -1657,7 +1630,7 @@
                 "endpoint_displacement_l": "",
                 "endpoint_liquid_volume_l": "",
                 "endpoint_ph_high": "12.40",
-                "endpoint_ph_low": "10.5",
+                "endpoint_ph_low": "",
                 "endpoint_target_ph": "8.0",
                 "manual_gas_mass_g": "",
                 "manual_gas_moles": "",
@@ -1687,7 +1660,7 @@
             "endpoint_displacement_l": "",
             "endpoint_liquid_volume_l": "",
             "endpoint_ph_high": "12.40",
-            "endpoint_ph_low": "10.5",
+            "endpoint_ph_low": "",
             "endpoint_target_ph": "8.0",
             "manual_gas_mass_g": "",
             "manual_gas_moles": "",
@@ -1711,7 +1684,8 @@
         "selected_sheets": [
           "Reaction Day 1",
           "Reaction Day 1.1",
-          "Reaction Day 1.2-2"
+          "Reaction Day 1.2-2",
+          "Reaction Day 2.1"
         ]
       }
     }
@@ -1829,7 +1803,9 @@
         7981,
         9430,
         11524,
-        12545
+        12545,
+        80279,
+        80978
       ],
       "add_troughs": [
         3706,
@@ -1842,10 +1818,12 @@
         11490,
         12456,
         14859,
+        80719,
+        81702,
         313721
       ],
       "auto_detect_enabled": false,
-      "manual_revision": 29,
+      "manual_revision": 33,
       "rm_peaks": [],
       "rm_troughs": [],
       "schema_version": 1,
@@ -1884,7 +1862,9 @@
             7981,
             9430,
             11524,
-            12546
+            12546,
+            80279,
+            80979
           ],
           "add_troughs": [
             3733,
@@ -1897,11 +1877,13 @@
             11373,
             12430,
             15045,
+            80896,
+            81702,
             313354
           ],
           "auto_peaks": [],
           "auto_troughs": [],
-          "manual_revision": 23,
+          "manual_revision": 27,
           "rm_peaks": [],
           "rm_troughs": []
         },
@@ -1916,7 +1898,9 @@
             7981,
             9430,
             11524,
-            12545
+            12545,
+            80279,
+            80978
           ],
           "add_troughs": [
             3706,
@@ -1929,16 +1913,18 @@
             11490,
             12456,
             14859,
+            80719,
+            81702,
             313721
           ],
           "auto_peaks": [],
           "auto_troughs": [],
-          "manual_revision": 29,
+          "manual_revision": 33,
           "rm_peaks": [],
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-12-15T10:04:50",
+      "updated_at": "2026-12-15T12:46:47",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -2256,45 +2242,6 @@
       "fig_combined_triple_axis": [
         {
           "axes_target": "primary",
-          "coord_space": "data_x_axes_y",
-          "geometry": {
-            "text": "Cylinder 1 & 2 traces overlap",
-            "wrap_width_x": 0.32801389565035277,
-            "x": 0.4024657837115315,
-            "y": 0.7190277756039017
-          },
-          "id": "ec1433c5-029f-4fb9-8616-e8171ee33d31",
-          "locked": false,
-          "name": "Text 1",
-          "style": {
-            "alpha": 0.9,
-            "bbox_alpha": 0.85,
-            "bbox_boxstyle": "round",
-            "bbox_edgecolor": "none",
-            "bbox_facecolor": "#ffffff",
-            "bbox_linestyle": "solid",
-            "bbox_linewidth": 1.0,
-            "bbox_pad": 0.3,
-            "bbox_shadow": true,
-            "bbox_shadow_alpha": 0.35,
-            "bbox_shadow_color": "#000000",
-            "bbox_shadow_offset_x": 2.0,
-            "bbox_shadow_offset_y": -2.0,
-            "color": "#000000",
-            "fontfamily": "STIXGeneral",
-            "fontsize": 10.0,
-            "fontweight": "normal",
-            "linestyle": "solid",
-            "linewidth": 1.5,
-            "text_align": "center",
-            "text_valign": "center"
-          },
-          "type": "text",
-          "visible": true,
-          "zorder": 11.0
-        },
-        {
-          "axes_target": "primary",
           "coord_space": "data",
           "geometry": {
             "x0": 0.40714811187809,
@@ -2337,10 +2284,10 @@
           "axes_target": "primary",
           "coord_space": "data",
           "geometry": {
-            "x0": 0.026035579863214652,
-            "x1": 0.028219561804919528,
-            "y0": 738.2476272290373,
-            "y1": 566.3473790826864
+            "x0": 0.2051036273291699,
+            "x1": 0.1679055883678222,
+            "y0": 693.6953125558134,
+            "y1": 386.99872747507123
           },
           "id": "1b0b8bd7-5a86-4339-b00d-060d7c156ae1",
           "locked": false,
@@ -2377,10 +2324,10 @@
           "axes_target": "primary",
           "coord_space": "data",
           "geometry": {
-            "x0": 0.11708704162519432,
-            "x1": 0.1263795776306912,
-            "y0": 753.7030019691723,
-            "y1": 364.31109522461566
+            "x0": 0.1947048879885774,
+            "x1": 0.19998353791387768,
+            "y0": 208.7894687821762,
+            "y1": 347.5870644949118
           },
           "id": "dc8e0a7f-1649-4393-9e4b-fd678e006be0",
           "locked": false,
@@ -2418,9 +2365,9 @@
           "coord_space": "data_x_axes_y",
           "geometry": {
             "text": "Bulk transferred to recovery cylinder",
-            "wrap_width_x": 0.03,
-            "x": 0.09451136405285783,
-            "y": 0.08030234216158154
+            "wrap_width_x": 0.04177544983336215,
+            "x": 0.06811811442635651,
+            "y": 0.08030234216158148
           },
           "id": "47a6848d-aa75-4271-bdee-32d542961deb",
           "locked": false,
@@ -2456,10 +2403,10 @@
           "axes_target": "primary",
           "coord_space": "data",
           "geometry": {
-            "x0": 0.10309843159570974,
-            "x1": 0.10863847517174323,
-            "y0": 52.53535301719066,
-            "y1": 56.216023090429445
+            "x0": 0.08385323955727178,
+            "x1": 0.10943438919526538,
+            "y0": 57.99701911895738,
+            "y1": 49.429266297183574
           },
           "id": "6bf7f80b-9439-4e68-ae76-640acf167856",
           "locked": false,
@@ -2594,8 +2541,8 @@
       "combined_calculated_trace_extensions_enabled": false,
       "combined_center_plot_legend": false,
       "combined_cycle_legend_anchor": [
-        0.06016854517950132,
-        0.7579511106197107
+        0.5357951503724736,
+        0.6748256925919969
       ],
       "combined_cycle_legend_anchor_mode": "loc_tuple",
       "combined_cycle_legend_anchor_space": "axes",
@@ -2656,8 +2603,8 @@
       "combined_cycle_legend_enable_drag": true,
       "combined_cycle_legend_fontsize": 10.0,
       "combined_cycle_legend_loc": [
-        0.08322635065960682,
-        0.7611084947050697
+        0.5357951503724736,
+        0.6748256925919969
       ],
       "combined_cycle_legend_loc_choice": "upper right",
       "combined_cycle_legend_lock_position": false,
@@ -2677,12 +2624,12 @@
           0.7017694714550486
         ],
         "key:y1::Reactor Pressure 1 (PSI)": [
-          0.06016854517950132,
-          0.7579511106197107
+          0.5357951503724736,
+          0.6748256925919969
         ],
         "key:y1::Reactor Pressure 2 (PSI)": [
-          0.6066093315929587,
-          0.7790512432037611
+          0.5060903067841348,
+          0.04051387534214829
         ]
       },
       "combined_cycle_legend_ref_axis": "main",
@@ -3180,13 +3127,13 @@
       },
       "deriv_major_tick": 200.0,
       "deriv_minor_tick": 100.0,
-      "deriv_y_max": 6242.45,
+      "deriv_y_max": 5000.0,
       "deriv_y_min": -6242.45,
       "enable_deriv_axis": true,
       "enable_temp_axis": true,
       "include_moles_in_core_plot_legend": false,
-      "max_time": 0.92,
-      "max_y": 1001.43,
+      "max_time": 0.97,
+      "max_y": 1050.0,
       "min_cycle_drop": 10.0,
       "min_time": -0.01,
       "min_y": -21.93,
@@ -3341,7 +3288,7 @@
                 "endpoint_displacement_l": "",
                 "endpoint_liquid_volume_l": "",
                 "endpoint_ph_high": "12.40",
-                "endpoint_ph_low": "10.5",
+                "endpoint_ph_low": "",
                 "endpoint_target_ph": "8.0",
                 "manual_gas_mass_g": "",
                 "manual_gas_moles": "",
@@ -3372,7 +3319,7 @@
             "endpoint_displacement_l": "",
             "endpoint_liquid_volume_l": "",
             "endpoint_ph_high": "12.40",
-            "endpoint_ph_low": "10.5",
+            "endpoint_ph_low": "",
             "endpoint_target_ph": "8.0",
             "manual_gas_mass_g": "",
             "manual_gas_moles": "",
@@ -3402,7 +3349,7 @@
         "endpoint_displacement_l": "",
         "endpoint_liquid_volume_l": "",
         "endpoint_ph_high": "12.40",
-        "endpoint_ph_low": "10.5",
+        "endpoint_ph_low": "",
         "endpoint_target_ph": "8.0",
         "manual_gas_mass_g": "",
         "manual_gas_moles": "",
@@ -3426,9 +3373,10 @@
     "selected_sheets": [
       "Reaction Day 1",
       "Reaction Day 1.1",
-      "Reaction Day 1.2-2"
+      "Reaction Day 1.2-2",
+      "Reaction Day 2.1"
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-15 10:04:50"
+  "updated_at": "2026-12-15 12:46:47"
 }

@@ -1,0 +1,74 @@
+# Reaction Hub rebuild validation
+
+Validated December 15, 2026. Repository work-mode label: BUG FIX MODE (default). No version changes or git actions were performed.
+
+## Implementation and operating scope
+
+- `reaction_hub.py` implements the native visual workspace, contextual charge and reactor inspectors, atom/bond sketch editor, visual multi-step definition editor, chart selection, named-run controls and plot/audit exports. The main application's builder mounts this workspace beside the retained advanced tools.
+- `reaction_hub_model.py` owns physical endpoint balances, pressure/temperature unit normalization, cycle-assignment validation, reactor provenance and the separate catalytic methyl-formate definition. The original sodium-formate definition remains available.
+- The primary Python entry routes the new source through its existing stoichiometric core, cycle metrics, profile restoration and generated plot pipeline. Forecasting now retains zero-progress cycles and withholds an estimate after a recent stall or decline.
+- `rust_ext/src/lib.rs` adds `reaction_trace_inventory_core` to its exports and module registration. The wrapper marshals only selected endpoints, checks native/Python consistency and falls back on a missing, incompatible, failed or inconsistent optional kernel. Python-only mode remains supported.
+- The user manual documents charge scope, units, drawing limitations, explicit cycle assignments, chemistry assumptions and exports; its generated HTML was refreshed.
+
+All reactor uptake is applied to one reaction-wide charge inventory. Independent batches use separate named runs. Serial material transfers, manifold topology, leakage, dissolution, vapor-pressure changes and selectivity are not inferred. A fixed Z and reactant-gas fraction are operator inputs. Sketches annotate structures; they do not automatically validate chemistry or derive molecular formula, mass or stoichiometry.
+
+## Behavioral evidence
+
+The final focused checks used these commands (PowerShell, repository root):
+
+```powershell
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 -m pytest -q tests/test_reaction_hub.py -k 'not real_tk' --disable-warnings --maxfail=1 --tb=short
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 -m pytest -q tests/test_reaction_hub.py::test_real_tk_workspace_and_sketch --disable-warnings --maxfail=1 --tb=short
+```
+
+- Four non-GUI checks passed; optional native-kernel parity was explicitly skipped because the installed extension predates the new kernel. The isolated application fixture selects supported Python-only mode, avoiding unrelated runtime toolchain probing; the optional native check imports the installed extension directly.
+- The real Tk check passed against the production tab builder and renderer, with only unrelated application startup/settings services isolated. It exercised a physical reactor balance, changed headspace through actual entry widgets, automatic application of pending reactor edits, original/legacy profile restoration, stale-result invalidation, real atom/bond editing, a real visual-definition save callback, custom-template persistence and SVG plot output. It uses one Tk interpreter and captures only its own window.
+- The physical checks cover thermal cooling at constant gas inventory, known ideal-gas loss, gauge/C versus absolute/K consistency, pooled independent reactor signals, source-payload immutability, rejection of duplicated overlapping signals, stale cycle IDs and inventory increases. Methyl-formate checks exercise the actual template parser and Python/fallback stoichiometric routing, including retained catalyst and methanol-based completion.
+- A direct invocation of the production export dialog's bundle callback produced a seven-page metric PDF, one-row cycle CSV and setup/analysis JSON in a temporary directory. Page count, CSV row count and JSON completion value were checked. SVG output was exercised by the Tk test. PNG and standalone PDF use the same Matplotlib save path but were not separately exercised.
+- A focused 2,000-cycle balance, overlap validation and endpoint audit completed in **0.0268 seconds** in Python-only mode. Interval validation sorts once per signal; it does not compare every pair. This is a synthetic calculation timing, not a full workbook/startup benchmark.
+
+Strengthened integration checks found and corrected missing inspector defaults in partial reactor records. Earlier failures are not counted as successful evidence. The final checks above cover the corrected path.
+
+## Scoped syntax, lint, formatting and imports
+
+The three entirely new source files are wholly within patch scope. Fourteen extracted regions cover the main-entry patch: forecast, new workspace builder, built-in template tail, profile-reset block, input-label helper, template-refresh block, uptake-source branch, run invalidation/cycle selection/result fields, result-render hook, required-label change and advanced-builder signature rename. The unchanged advanced-builder body was not globally linted.
+
+Python `compile` checked only extracted regions and new files. AST inspection verified docstrings on every new function and the modified production definitions, including the nested input-label helper. Non-obvious balance, overlap, compact native transfer, persistence, stale-state and UI routing blocks carry intent comments.
+
+The temporary directory in these commands was removed after validation:
+
+```powershell
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --ignore F821 .tmp_reaction_hub_validation/main_blocks.py
+.\.venv-314t\Scripts\python.exe -m ruff format --target-version py312 --check .tmp_reaction_hub_validation/main_blocks.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F401,F811 .tmp_reaction_hub_validation/main_blocks.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 reaction_hub.py reaction_hub_model.py tests/test_reaction_hub.py
+.\.venv-314t\Scripts\python.exe -m ruff format --target-version py312 --check reaction_hub.py reaction_hub_model.py tests/test_reaction_hub.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F401,F811 reaction_hub.py reaction_hub_model.py tests/test_reaction_hub.py
+rustfmt --edition 2024 --check .tmp_reaction_hub_validation/kernel.rs
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 scripts/build_user_manual.py
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 scripts/build_user_manual.py --check
+```
+
+These checks passed. Undefined-variable checking was performed on the entire primary entry only as required; F821 was excluded from extracted, intentionally incomplete surrounding scopes. No other full-entry or repository-wide lint was run. Only generated extraction scaffolding indentation was normalized; production patch formatting was checked separately within the extracted regions.
+
+## Native toolchain evidence and limitation
+
+Preflight resolved Cargo to `C:\Users\mmoheban\.cargo\bin\cargo.exe` (an application), inspected the user `.cargo\bin` directory, and ran `cargo --version`, which returned `cargo 1.93.1 (083ac5135 2025-12-15)`. Rust sources alone were not taken as toolchain evidence.
+
+The attempted build command was:
+
+```powershell
+$env:VIRTUAL_ENV = (Resolve-Path .venv-314t).Path
+.\.venv-314t\Scripts\python.exe -m maturin develop --manifest-path rust_ext/Cargo.toml
+```
+
+It failed during dependency compilation because **MSVC `link.exe` was not found**. `Get-Command link.exe` did not resolve a linker. The checked Visual Studio installation locations exposed only the legacy `VB98` directory, and no usable VC Build Tools installation was found. No toolchain installation or repair was attempted. Cargo.lock was unchanged by the attempt.
+
+The extracted Rust kernel passed `rustfmt` parsing/formatting. Compiled native execution of the new kernel remains unverified; the installed extension does not expose it. Python physical balances, Python-only application routing, rejection of incorrect native-shaped output, optional installed-extension detection and the UI/export integration checks were run instead.
+
+## Remaining practical verification
+
+Real production workbooks, independent reactor-specific boundary detection, physical multi-monitor/DPI changes, existing full Combined plot exports and device-specific appearance were not comprehensively exercised. The focused Tk check verified the new workspace at 1280 × 940; it does not constitute a complete application startup or workbook acceptance test. Broad unrelated regression suites were not run because the targeted physical, state, UI and export checks directly cover this rebuild.
+
+Suggested commit message: **Rebuilt the Reaction Hub with visual chemistry setup and reactor analysis.**

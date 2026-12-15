@@ -23153,6 +23153,7 @@ REACTION_DASHBOARD_CUSTOM_TEMPLATES_KEY = "reaction_dashboard_custom_templates"
 REACTION_DASHBOARD_SELECTED_TEMPLATE_KEY = "reaction_dashboard_selected_template_id"
 REACTION_DASHBOARD_SOURCE_MODES: Tuple[Tuple[str, str], ...] = (
     ("cycle_payload", "Imported Cycle Analysis payload"),
+    ("reactor_traces", "Assigned reactor pressure / temperature traces"),
     ("endpoint_calibrated_trace", "Endpoint-calibrated pressure trace"),
     ("reactor_pressure", "Reactor pressure delta"),
     ("cylinder_loss", "Cylinder mass loss"),
@@ -23770,7 +23771,15 @@ def _builtin_reaction_templates() -> Dict[str, ReactionTemplate]:
             "ph": "Equilibrium pH",
         },
     )
-    return {sodium_formate.template_id: sodium_formate}
+    # Keep historical definitions stable; catalytic methyl-formate production has
+    # a separate endpoint and completion basis from the linked hydrolysis model.
+    from reaction_hub_model import methyl_formate_definition
+
+    methyl_formate = _reaction_template_from_dict(methyl_formate_definition())
+    templates = {sodium_formate.template_id: sodium_formate}
+    if methyl_formate is not None:
+        templates[methyl_formate.template_id] = methyl_formate
+    return templates
 
 
 def _reaction_template_to_dict(template: ReactionTemplate) -> Dict[str, Any]:
@@ -39382,27 +39391,29 @@ def _reaction_dashboard_forecast(
             "remaining_time": None,
             "time_unit": "",
             "completion_rate_pct_per_cycle": None,
-            "confidence": "Import at least two usable cycle points to forecast completion.",
+            "confidence": (
+                "Import at least two usable cycle points to forecast completion."
+            ),
         }
-    # Use only the latest positive progress deltas so stalled or duplicate rows
-    # do not make an optimistic forecast look more precise than the data allows.
-    all_positive_deltas = [
-        later - earlier
-        for earlier, later in zip(progress, progress[1:])
-        if later > earlier + 1e-9
+    # Retain stalls in the observed rate. Dropping zero-progress cycles would
+    # extrapolate an earlier successful phase through a stalled reaction.
+    observed_deltas = [
+        later - earlier for earlier, later in zip(progress, progress[1:], strict=False)
     ]
-    deltas = all_positive_deltas[-4:]
-    if not deltas:
+    deltas = observed_deltas[-4:]
+    if not deltas or deltas[-1] <= 1e-9 or any(delta < -1e-9 for delta in deltas):
         return {
             "remaining_cycles": None,
             "remaining_time": None,
             "time_unit": "",
             "completion_rate_pct_per_cycle": None,
-            "confidence": "No positive completion trend is available for a forecast.",
+            "confidence": (
+                "Recent completion is stalled or declining; forecast withheld."
+            ),
         }
     rate = sum(deltas) / len(deltas)
     remaining_cycles = max((100.0 - float(completion)) / max(rate, 1e-12), 0.0)
-    average_rate = sum(all_positive_deltas) / len(all_positive_deltas)
+    average_rate = max(sum(observed_deltas) / len(observed_deltas), 1e-12)
     average_remaining_cycles = max(
         (100.0 - float(completion)) / max(average_rate, 1e-12), 0.0
     )
@@ -39434,7 +39445,8 @@ def _reaction_dashboard_forecast(
         "completion_rate_pct_per_cycle": rate,
         "average_completion_rate_pct_per_cycle": average_rate,
         "confidence": (
-            "Recent positive completion-rate estimate; process changes can invalidate it."
+            "Recent observed completion-rate estimate; "
+            "process changes can invalidate it."
             if time_per_cycle is not None
             else "Cycle forecast only; imported x-axis is not a recognized time basis."
         ),
@@ -155937,6 +155949,12 @@ class UnifiedApp(tk.Tk):
             through best-effort guards.
         """
         normalized = _normalize_reaction_dashboard_state_payload(dashboard_state)
+        hub = getattr(self, "_reaction_hub", None)
+        if hub is not None:
+            # Empty and legacy profiles have no reactor JSON. Clear outgoing
+            # geometry before any early return or restoration of the next run.
+            hub.state_var.set("{}")
+            hub.invalidate()
         if not normalized:
             return
         restored_runs = normalized.get("runs")
@@ -192877,6 +192895,41 @@ class UnifiedApp(tk.Tk):
         settings[REACTION_DASHBOARD_SELECTED_TEMPLATE_KEY] = template.template_id
 
     def _build_tab_reaction_dashboard(self) -> None:
+        """Build the reaction-first workspace and retain advanced measurement tools.
+
+        No parameters beyond the app instance; returns None. Creates a native
+        visual hub around the existing template/run/profile machinery, preserving
+        legacy calibration and custom definitions in an Advanced tools page.
+        Widget construction errors propagate like other startup tab failures.
+        """
+        from reaction_hub import ReactionHub
+
+        frame = getattr(self, "tab_reaction_dashboard", None)
+        if frame is None:
+            return
+        frame.grid_columnconfigure(0, weight=1)
+        frame.grid_rowconfigure(0, weight=1)
+        notebook = ttk.Notebook(frame)
+        notebook.grid(row=0, column=0, sticky="nsew")
+        workspace = ttk.Frame(notebook)
+        advanced = ttk.Frame(notebook)
+        notebook.add(workspace, text="Reaction workspace")
+        notebook.add(advanced, text="Advanced tools / other sources")
+        self._reaction_hub_notebook = notebook
+        self._reaction_hub_advanced = advanced
+        # Build retained controls under their own parent before constructing the
+        # hub; both surfaces then share the same authoritative Tk input variables.
+        self.tab_reaction_dashboard = advanced
+        try:
+            self._build_reaction_dashboard_advanced_tools()
+        finally:
+            self.tab_reaction_dashboard = frame
+        workspace.grid_columnconfigure(0, weight=1)
+        workspace.grid_rowconfigure(0, weight=1)
+        self._reaction_hub = ReactionHub(workspace, self, globals())
+        self._reaction_hub.grid(row=0, column=0, sticky="nsew")
+
+    def _build_reaction_dashboard_advanced_tools(self) -> None:
         """Build the top-level template-driven Reaction Dashboard tab.
 
         Purpose:
@@ -194824,7 +194877,7 @@ class UnifiedApp(tk.Tk):
             value = str(var.get() if var is not None else "").strip()
             parsed = _safe_float(value)
             if not value or parsed is None or not math.isfinite(parsed):
-                missing.append("required reaction input")
+                missing.append(field_spec.label)
                 if not first_missing_field:
                     first_missing_field = field_spec.field_id
         if first_missing_field:
@@ -194942,30 +194995,24 @@ class UnifiedApp(tk.Tk):
                 """Return a reaction-agnostic label for one operator input.
 
                 Purpose:
-                    Hide chemistry-specific field names from the live workspace.
+                    Preserve the template's material and measurement identities.
                 Why:
-                    The dashboard is a reusable operator surface; the reaction
-                    equation and definition own material identity, while the form
-                    communicates the role of each required entry consistently.
+                    Catalyst loading, solvent amount, and isolated product must
+                    remain distinguishable in both workspace and advanced tools.
                 Args:
                     field_spec: Template field retained for units and validation.
                     group_key: Template grouping key for the input.
                     ordinal: One-based position within the visible group.
                 Returns:
-                    Generic operator-facing label.
+                    Template-owned operator-facing label.
                 Side Effects:
                     None.
                 Exceptions:
                     None.
                 """
-                _ = field_spec
-                if group_key == "charge":
-                    return f"Starting material {ordinal} amount"
-                if group_key == "conditions":
-                    return f"Operating condition {ordinal}"
-                if group_key == "results":
-                    return "Measured product mass"
-                return f"Additional input {ordinal}"
+                # Material identity and units are necessary to distinguish
+                # catalyst loading, solvent charge and measured product inputs.
+                return field_spec.label
             for field_spec in template.input_fields:
                 grouped_fields.setdefault(field_spec.group or "template", []).append(
                     field_spec
@@ -195150,6 +195197,12 @@ class UnifiedApp(tk.Tk):
         self._reaction_warnings_var.set(
             "Template loaded. Run calculation to populate metrics."
         )
+        hub = getattr(self, "_reaction_hub", None)
+        if hub is not None:
+            hub.invalidate()
+            hub.refresh_templates()
+            hub.draw_scheme()
+            hub.show_charge()
 
     def _reaction_species_selected(self, _event: Any = None) -> None:
         """Populate species edit fields from the selected species row.
@@ -196970,6 +197023,12 @@ class UnifiedApp(tk.Tk):
         )
         gas_mw = _safe_float(gas_row.get("molar_mass_g_mol"), 0.0) or 0.0
         source_mode = str(self._reaction_source_mode_var.get() or "").strip()
+        if source_mode == "reactor_traces":
+            hub = getattr(self, "_reaction_hub", None)
+            if hub is None:
+                raise ValueError("Reaction workspace is unavailable.")
+            payload, _reactors, trace_warnings = hub.resolve_analysis()
+            return float(payload["total_moles_ideal"]), list(trace_warnings)
         if source_mode == "cycle_payload":
             payload = getattr(self, "_cycle_last_transfer_payload", None)
             if not isinstance(payload, Mapping):
@@ -197054,6 +197113,11 @@ class UnifiedApp(tk.Tk):
         """
         try:
             template = self._reaction_active_template()
+            hub = getattr(self, "_reaction_hub", None)
+            if hub is not None:
+                # Each run reads current trace/cycle assignments, including edits
+                # made in Columns or Cycle Analysis since the previous result.
+                hub.invalidate()
             missing_required = self._reaction_dashboard_validate_required_inputs(
                 template
             )
@@ -197114,6 +197178,11 @@ class UnifiedApp(tk.Tk):
                 product_moles=_safe_float(core.get("yield_species_moles")),
             )
             cycle_payload = getattr(self, "_cycle_last_transfer_payload", None)
+            reactor_analysis = []
+            if self._reaction_source_mode_var.get() == "reactor_traces":
+                cycle_payload, reactor_analysis, _trace_warnings = (
+                    self._reaction_hub.resolve_analysis()
+                )
             if self._reaction_source_mode_var.get() == "endpoint_calibrated_trace":
                 cycle_payload = self._reaction_dashboard_calibrated_cycle_payload()
             cycle_series = _reaction_dashboard_cycle_metric_series(
@@ -197135,9 +197204,10 @@ class UnifiedApp(tk.Tk):
                 "target_reactant_species_id": template.yield_basis.target_reactant_species_id,
                 "core": core,
                 "equilibrium": equilibrium,
+                "reactor_analysis": reactor_analysis,
                 "cycle_series": cycle_series
                 if self._reaction_source_mode_var.get()
-                in {"cycle_payload", "endpoint_calibrated_trace"}
+                in {"cycle_payload", "endpoint_calibrated_trace", "reactor_traces"}
                 else [],
                 "endpoint_calibration": dict(
                     getattr(self, "_reaction_endpoint_calibration", {})
@@ -197489,6 +197559,9 @@ class UnifiedApp(tk.Tk):
         self._reaction_warnings_var.set(
             "Warnings: " + "; ".join(warnings) if warnings else "Calculation complete."
         )
+        hub = getattr(self, "_reaction_hub", None)
+        if hub is not None:
+            hub.render_result(result)
 
     def _build_reaction_dashboard_plot_tab_figure(
         self,

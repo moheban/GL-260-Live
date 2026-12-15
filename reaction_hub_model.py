@@ -1,0 +1,449 @@
+"""Reaction Hub trace balances and visual reaction definitions, independent of Tk."""
+
+import math
+from dataclasses import asdict
+
+import numpy as np
+
+R_L_ATM = 0.082057338
+PSI_PER_ATM = 14.6959
+REACTOR_DEFAULTS = {
+    "volume_l": "1",
+    "liquid_l": "0",
+    "pressure": "",
+    "temperature": "",
+    "pressure_unit": "psig",
+    "temperature_unit": "C",
+    "atmosphere_atm": "1",
+    "z": "1",
+    "gas_fraction": "1",
+    "enabled": True,
+}
+PRESSURE_FACTORS = {
+    "psig": 1 / PSI_PER_ATM,
+    "psia": 1 / PSI_PER_ATM,
+    "bar(g)": 1 / 1.01325,
+    "bar(a)": 1 / 1.01325,
+    "kPa(g)": 1 / 101.325,
+    "kPa(a)": 1 / 101.325,
+    "atm(a)": 1.0,
+}
+
+
+def finite_number(value, label, *, minimum=None, positive=False):
+    """Parse a finite scalar for safe balances; return float or raise ValueError.
+
+    value is text/numeric, label names the input, minimum is inclusive, positive
+    excludes zero. No state changes; invalid numbers retain an actionable label.
+    """
+    try:
+        result = float(value)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"{label}: enter a number.") from exc
+    if not math.isfinite(result) or (minimum is not None and result < minimum):
+        raise ValueError(f"{label}: enter a finite value >= {minimum}.")
+    if positive and result <= 0:
+        raise ValueError(f"{label}: must be greater than zero.")
+    return result
+
+
+def time_hours_scale(x_label):
+    """Return hours per explicit axis unit, or None for ambiguous/non-time axes.
+
+    x_label is a string from Cycle Analysis. Pure parser; unknown units never
+    produce invented mol/hour rates. Bare 'Time' is deliberately insufficient.
+    """
+    value = str(x_label).lower().strip()
+    if "minute" in value or "(min)" in value or "[min]" in value:
+        return 1 / 60
+    if "second" in value or "(s)" in value or "[s]" in value or "(sec)" in value:
+        return 1 / 3600
+    if "hour" in value or "(h)" in value or "[h]" in value or "(hr)" in value:
+        return 1.0
+    if "day" in value or "(d)" in value:
+        return 24.0
+    return None
+
+
+def cycle_inventory_drop(
+    pressure_atm,
+    temperature_k,
+    intervals,
+    volume_l,
+    z=1.0,
+    gas_fraction=1.0,
+    native=None,
+):
+    """Return signed molar inventory changes for isolated peak/trough intervals.
+
+    P is absolute atm, T is kelvin, intervals are integer sample-index pairs,
+    volume_l is gas headspace L, z is a fixed compressibility factor and
+    gas_fraction is the constant reactant-gas fraction. Negative changes remain
+    visible to flag heating/feed/invalid intervals. Native output is checked
+    against vectorized Python, with Python used on any missing/unhealthy kernel.
+    Returns (numpy array in mol, backend label); no data mutation. Invalid units,
+    indices, or nonphysical endpoints raise ValueError rather than invent uptake.
+    """
+    pressure = np.asarray(pressure_atm, dtype=float)
+    temperature = np.asarray(temperature_k, dtype=float)
+    bounds = np.asarray(intervals, dtype=int).reshape((-1, 2))
+    volume = finite_number(volume_l, "Headspace (L)", positive=True)
+    z = finite_number(z, "Compressibility Z", positive=True)
+    fraction = finite_number(gas_fraction, "Reactant-gas fraction", positive=True)
+    if fraction > 1:
+        raise ValueError("Reactant-gas fraction must be <= 1.")
+    if pressure.ndim != 1 or pressure.shape != temperature.shape:
+        raise ValueError(
+            "Pressure and temperature must be aligned one-dimensional traces."
+        )
+    if not len(bounds):
+        raise ValueError("Assign at least one imported cycle to the reactor.")
+    if np.any(bounds < 0) or np.any(bounds >= len(pressure)):
+        raise ValueError(
+            "Cycle boundaries do not match the loaded trace. Re-import cycles."
+        )
+    if np.any(bounds[:, 1] <= bounds[:, 0]):
+        raise ValueError("Each cycle must end after its peak sample.")
+    endpoints_p, endpoints_t = pressure[bounds], temperature[bounds]
+    if (
+        not np.all(np.isfinite(endpoints_p))
+        or not np.all(np.isfinite(endpoints_t))
+        or np.any(endpoints_p <= 0)
+        or np.any(endpoints_t <= 0)
+    ):
+        raise ValueError(
+            "Cycle endpoints need finite positive absolute pressure "
+            "and kelvin temperature."
+        )
+    # Compare inventory at the two endpoints; summing every downward fluctuation
+    # would count noise as consumption and overestimate product formation.
+    inventory = endpoints_p * volume * fraction / (R_L_ATM * endpoints_t * z)
+    fallback = inventory[:, 0] - inventory[:, 1]
+    if callable(native):
+        try:
+            # Marshal only selected endpoints, not millions of unused trace rows.
+            # Compact indices keep the native contract identical while avoiding
+            # full-workbook Python-list copies for every reactor calculation.
+            compact_bounds = [[i * 2, i * 2 + 1] for i in range(len(bounds))]
+            result = np.asarray(
+                native(
+                    endpoints_p.reshape(-1).tolist(),
+                    endpoints_t.reshape(-1).tolist(),
+                    compact_bounds,
+                    volume,
+                    z,
+                    fraction,
+                ),
+                dtype=float,
+            )
+            if result.shape == fallback.shape and np.allclose(
+                result, fallback, rtol=1e-10, atol=1e-12
+            ):
+                return result, "rust"
+        except Exception:
+            # Old extension builds and failed kernels must leave analysis usable.
+            pass
+    return fallback, "python"
+
+
+def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", native=None):
+    """Build a private cycle payload from reactor-specific trace assignments.
+
+    reactors contains geometry, unit choices and selected cycle IDs; columns maps
+    Columns-tab names to row-aligned numeric arrays; cycle_payload supplies global
+    peak/trough indices. Charges represent one reaction-wide material inventory.
+    Returns (cloned payload, per-reactor audit rows, warnings). Source data and
+    imported cycle amounts are untouched. Invalid, overlapping, duplicated or
+    missing assignments raise ValueError to prevent silent partial totals.
+    """
+    raw_cycles = list((cycle_payload or {}).get("cycle_transfer") or [])
+    if not raw_cycles:
+        raise ValueError(
+            "Import completed Cycle Analysis cycles before analyzing reactors."
+        )
+    by_id = {str(row.get("cycle_id")): row for row in raw_cycles}
+    if len(by_id) != len(raw_cycles):
+        raise ValueError("Imported cycle IDs are not unique; re-run Cycle Analysis.")
+    events, audit, warnings, claimed = {}, [], [], {}
+    for reactor in reactors:
+        if not reactor.get("enabled", True):
+            continue
+        name = reactor.get("name") or "Reactor"
+        total = finite_number(
+            reactor.get("volume_l"), f"{name} vessel volume", positive=True
+        )
+        liquid = finite_number(
+            reactor.get("liquid_l", 0), f"{name} displacement", minimum=0
+        )
+        if liquid >= total:
+            raise ValueError(
+                f"{name}: liquid + internals must be less than vessel volume."
+            )
+        p_name, t_name = reactor.get("pressure"), reactor.get("temperature")
+        if p_name not in columns:
+            raise ValueError(f"{name}: assign a pressure trace from Columns.")
+        if t_name not in columns:
+            raise ValueError(f"{name}: assign a temperature trace from Columns.")
+        unit = reactor.get("pressure_unit", "psig")
+        if unit not in PRESSURE_FACTORS:
+            raise ValueError(f"{name}: choose an explicit pressure unit.")
+        atmosphere = finite_number(
+            reactor.get("atmosphere_atm", 1),
+            f"{name} atmospheric pressure",
+            positive=True,
+        )
+        pressure = np.asarray(columns[p_name], dtype=float) * PRESSURE_FACTORS[unit]
+        if unit.endswith("g") or unit.endswith("(g)"):
+            pressure = pressure + atmosphere
+        temperature = np.asarray(columns[t_name], dtype=float)
+        t_unit = reactor.get("temperature_unit", "C")
+        if t_unit == "C":
+            temperature = temperature + 273.15
+        elif t_unit == "F":
+            temperature = (temperature - 32) * 5 / 9 + 273.15
+        elif t_unit != "K":
+            raise ValueError(f"{name}: choose C, K, or F for temperature.")
+        chosen = [str(value) for value in reactor.get("cycles", [])]
+        if not chosen or len(set(chosen)) != len(chosen):
+            raise ValueError(f"{name}: select unique imported cycles.")
+        if any(key not in by_id for key in chosen):
+            raise ValueError(
+                f"{name}: saved cycle assignments are stale. Assign current cycles."
+            )
+        rows = [by_id[key] for key in chosen]
+        intervals = []
+        for row in rows:
+            start = finite_number(
+                row.get("peak_index"), f"{name} cycle peak index", minimum=0
+            )
+            end = finite_number(
+                row.get("trough_index"), f"{name} cycle trough index", minimum=0
+            )
+            if int(start) != start or int(end) != end:
+                raise ValueError("Cycle sample indices must be integers.")
+            interval = (int(start), int(end))
+            # A pressure signal observes one gas inventory. Reusing overlapping
+            # intervals under a second reactor name would duplicate consumption.
+            claimed.setdefault(p_name, []).append(interval)
+            intervals.append(interval)
+        drops, backend = cycle_inventory_drop(
+            pressure,
+            temperature,
+            intervals,
+            total - liquid,
+            reactor.get("z", 1),
+            reactor.get("gas_fraction", 1),
+            native,
+        )
+        reactor_total, observations = 0.0, []
+        for row, drop, (start, end) in zip(rows, drops, intervals, strict=True):
+            if drop < -1e-10:
+                raise ValueError(
+                    f"{name}, cycle {row['cycle_id']}: gas inventory increases; "
+                    "check cycle bounds, feeds, units, and temperature."
+                )
+            amount = max(float(drop), 0.0)
+            reactor_total += amount
+            key = str(row["cycle_id"])
+            event = events.setdefault(
+                key,
+                {
+                    **row,
+                    "selected_moles": 0.0,
+                    "reactors": [],
+                    "pressure_slope_psi_per_hour": None,
+                    "uptake_rate_psi_per_hour": None,
+                },
+            )
+            event["selected_moles"] += amount
+            event["reactors"].append(name)
+            scale = time_hours_scale(row.get("x_label") or x_label)
+            elapsed = None
+            if (
+                scale is not None
+                and row.get("end_x") is not None
+                and row.get("start_x") is not None
+            ):
+                elapsed = (float(row["end_x"]) - float(row["start_x"])) * scale
+            rate = None
+            if elapsed is not None and elapsed > 0:
+                rate = (pressure[start] - pressure[end]) * PSI_PER_ATM / elapsed
+            if len(event["reactors"]) == 1:
+                event["uptake_rate_psi_per_hour"] = rate
+                event["pressure_slope_psi_per_hour"] = (
+                    -rate if rate is not None else None
+                )
+            else:
+                # PSI rates for distinct vessels cannot be summed meaningfully.
+                event["uptake_rate_psi_per_hour"] = None
+                event["pressure_slope_psi_per_hour"] = None
+            observations.append(
+                {
+                    "cycle_id": row["cycle_id"],
+                    "peak_index": start,
+                    "trough_index": end,
+                    "start_pressure_atm": pressure[start],
+                    "end_pressure_atm": pressure[end],
+                    "start_temperature_k": temperature[start],
+                    "end_temperature_k": temperature[end],
+                    "uptake_mol": amount,
+                    "uptake_rate_mol_per_hour": amount / elapsed
+                    if elapsed and elapsed > 0
+                    else None,
+                }
+            )
+        audit.append(
+            {
+                **reactor,
+                "headspace_l": total - liquid,
+                "uptake_mol": reactor_total,
+                "backend": backend,
+                "cycle_count": len(rows),
+                "observations": observations,
+            }
+        )
+    if not audit:
+        raise ValueError("Add and enable at least one reactor.")
+    # Sort once per signal instead of comparing every pair of cycle intervals.
+    # This keeps validation practical for long runs with thousands of cycles.
+    for signal, intervals in claimed.items():
+        intervals.sort()
+        if any(
+            later[0] < earlier[1]
+            for earlier, later in zip(intervals, intervals[1:], strict=False)
+        ):
+            raise ValueError(f"overlapping cycles reuse pressure trace '{signal}'.")
+    cumulative, rows = 0.0, []
+    ordered = sorted(events.values(), key=lambda row: float(row["trough_index"]))
+    for row in ordered:
+        cumulative += row["selected_moles"]
+        rows.append(
+            {
+                **row,
+                "moles_ideal": row["selected_moles"],
+                "moles_vdw": None,
+                "cumulative_moles": cumulative,
+                "x_label": row.get("x_label") or x_label,
+                "moles_basis": "reactor_temperature_corrected",
+            }
+        )
+    warnings.append(
+        "Gas inventory loss is estimated uptake: leakage, dissolution, vapor "
+        "pressure changes, feeds and side reactions are not separated. "
+        "Product and completion assume the defined stoichiometry and selectivity."
+    )
+    return (
+        {
+            **cycle_payload,
+            "cycle_transfer": rows,
+            "total_moles_vdw": None,
+            "total_moles_ideal": cumulative,
+        },
+        audit,
+        warnings,
+    )
+
+
+def methyl_formate_definition():
+    """Return the standalone catalytic carbonylation template payload.
+
+    No inputs, effects or exceptions. Methanol + CO forms methyl formate;
+    sodium methoxide is retained as catalyst rather than consumed stoichiometrically.
+    """
+    return {
+        "template_id": "methanol_co_methyl_formate",
+        "name": "Methyl formate · CO carbonylation",
+        "version": "1.0",
+        "readonly": True,
+        "reaction_family": "CO carbonylation",
+        "description": "Methanol + CO → methyl formate, catalyzed by sodium methoxide. "
+        "Pressure-derived product is a stoichiometric estimate, not an assay.",
+        "gas_species_id": "carbon_monoxide",
+        "species": [
+            {
+                "species_id": "methanol",
+                "name": "Methanol",
+                "formula": "CH4O",
+                "phase": "liquid",
+                "role": "reactant",
+                "molar_mass_g_mol": 32.042,
+            },
+            {
+                "species_id": "carbon_monoxide",
+                "name": "Carbon monoxide",
+                "formula": "CO",
+                "phase": "gas",
+                "role": "reactant_gas",
+                "molar_mass_g_mol": 28.0101,
+            },
+            {
+                "species_id": "methyl_formate",
+                "name": "Methyl formate",
+                "formula": "C2H4O2",
+                "phase": "liquid",
+                "role": "product",
+                "molar_mass_g_mol": 60.052,
+            },
+            {
+                "species_id": "sodium_methoxide",
+                "name": "Sodium methoxide",
+                "formula": "CH3ONa",
+                "phase": "solution",
+                "role": "catalyst",
+                "molar_mass_g_mol": 54.024,
+            },
+        ],
+        "steps": [
+            {
+                "step_id": "carbonylation",
+                "name": "Methanol carbonylation",
+                "stoichiometry": {
+                    "methanol": -1,
+                    "carbon_monoxide": -1,
+                    "methyl_formate": 1,
+                },
+            }
+        ],
+        "input_fields": [
+            {
+                "field_id": "methanol_mass_g",
+                "label": "Methanol charge",
+                "units": "g",
+                "required": True,
+                "target_species_id": "methanol",
+                "quantity": "mass_g",
+                "group": "charge",
+            },
+            {
+                "field_id": "catalyst_mass_g",
+                "label": "Sodium methoxide catalyst",
+                "units": "g",
+                "target_species_id": "sodium_methoxide",
+                "quantity": "mass_g",
+                "group": "charge",
+            },
+            {
+                "field_id": "actual_product_mass_g",
+                "label": "Isolated methyl formate",
+                "units": "g",
+                "target_species_id": "methyl_formate",
+                "quantity": "actual_mass_g",
+                "group": "results",
+            },
+        ],
+        "yield_basis": {
+            "product_species_id": "methyl_formate",
+            "target_reactant_species_id": "methanol",
+            "actual_mass_field_id": "actual_product_mass_g",
+        },
+        "equation_display": ["CH3OH + CO → HCOOCH3   (NaOCH3 catalyst)"],
+    }
+
+
+def template_payload(template):
+    """Convert a dataclass template into editable JSON data without mutating it.
+
+    Takes a ReactionTemplate; returns its recursively copied mapping. Type errors
+    propagate to the editor. The original definition remains available unchanged.
+    """
+    return asdict(template)

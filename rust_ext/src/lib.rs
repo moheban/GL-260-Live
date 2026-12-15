@@ -41,7 +41,7 @@ const RUST_BACKEND_INTERFACE_ID: &str = "gl260_rust_backend";
 const RUST_BACKEND_INTERFACE_VERSION: &str = "4";
 const RUST_BACKEND_MODULE_NAME: &str = env!("CARGO_PKG_NAME");
 const RUST_BACKEND_CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
-const RUST_EXPORTED_KERNELS: [&str; 37] = [
+const RUST_EXPORTED_KERNELS: [&str; 38] = [
     "read_excel_sheet_core",
     "validate_csv_worksheet_core",
     "csv_table_core",
@@ -75,6 +75,7 @@ const RUST_EXPORTED_KERNELS: [&str; 37] = [
     "plot_envelope_indices_core",
     "reaction_solution_charge_core",
     "reaction_dashboard_core",
+    "reaction_trace_inventory_core",
     "reaction_endpoint_calibration_core",
     "carbonate_endpoint_forecast_core",
     "carbonate_pressure_drop_inventory_core",
@@ -3450,8 +3451,64 @@ fn reaction_solution_charge_core(
     Ok(out.unbind())
 }
 
+/// Return signed gas-inventory loss in mol for isolated reactor cycle intervals.
+///
+/// Pressure is absolute atm, temperature kelvin, intervals are global sample
+/// indices, volume is headspace L, z is compressibility and fraction is a fixed
+/// reactant-gas mole fraction. This kernel avoids counting downward noise within
+/// cycles as uptake. It does not mutate inputs; malformed/nonphysical endpoints
+/// raise ValueError. The Python wrapper verifies parity and falls back safely.
 #[pyfunction]
-#[pyo3(signature = (species_rows, step_rows, gas_uptake_mol, gas_species_id, yield_species_id, target_reactant_species_id=None, actual_yield_mass_g=None))]
+fn reaction_trace_inventory_core(
+    pressure: Vec<f64>,
+    temperature: Vec<f64>,
+    intervals: Vec<(usize, usize)>,
+    volume_l: f64,
+    z: f64,
+    gas_fraction: f64,
+) -> PyResult<Vec<f64>> {
+    if pressure.len() != temperature.len()
+        || !volume_l.is_finite()
+        || volume_l <= 0.0
+        || !z.is_finite()
+        || z <= 0.0
+        || !gas_fraction.is_finite()
+        || gas_fraction <= 0.0
+        || gas_fraction > 1.0
+        || intervals.is_empty()
+    {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "Aligned P/T, positive headspace/Z, gas fraction in (0,1] and cycles are required.",
+        ));
+    }
+    let mut result = Vec::with_capacity(intervals.len());
+    for (start, end) in intervals {
+        if end <= start || end >= pressure.len() {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "Cycle endpoint indices are invalid for the loaded trace.",
+            ));
+        }
+        let (p0, p1, t0, t1) = (
+            pressure[start],
+            pressure[end],
+            temperature[start],
+            temperature[end],
+        );
+        if [p0, p1, t0, t1].iter().any(|v| !v.is_finite() || *v <= 0.0) {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "Cycle endpoints need positive finite absolute pressure and temperature.",
+            ));
+        }
+        // Preserve negative balances so callers can reject feeds or unsuitable
+        // boundaries instead of silently converting inventory increases to zero.
+        result.push(
+            p0 * volume_l * gas_fraction / (CYCLE_GAS_CONSTANT * t0 * z)
+                - p1 * volume_l * gas_fraction / (CYCLE_GAS_CONSTANT * t1 * z),
+        );
+    }
+    Ok(result)
+}
+
 /// Compute template-neutral Reaction Dashboard stoichiometry and yield metrics.
 ///
 /// The kernel mirrors the Python fallback schema while keeping pH/ChemPy
@@ -3462,6 +3519,8 @@ fn reaction_solution_charge_core(
 /// isolated yield is grams. Returns a new metrics dictionary including target-
 /// derived product capacity; does not mutate the inputs. PyO3 conversion errors
 /// propagate to the Python wrapper, which preserves the Python fallback.
+#[pyfunction]
+#[pyo3(signature = (species_rows, step_rows, gas_uptake_mol, gas_species_id, yield_species_id, target_reactant_species_id=None, actual_yield_mass_g=None))]
 fn reaction_dashboard_core(
     py: Python<'_>,
     species_rows: &Bound<'_, PyList>,
@@ -6494,6 +6553,7 @@ fn gl260_rust_ext(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
     module.add_function(wrap_pyfunction!(plot_envelope_indices_core, module)?)?;
     module.add_function(wrap_pyfunction!(reaction_solution_charge_core, module)?)?;
     module.add_function(wrap_pyfunction!(reaction_dashboard_core, module)?)?;
+    module.add_function(wrap_pyfunction!(reaction_trace_inventory_core, module)?)?;
     module.add_function(wrap_pyfunction!(
         reaction_endpoint_calibration_core,
         module

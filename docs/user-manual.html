@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="manual-source-sha256" content="289051993bd7e25c3595824640ba8c4264178b47270c0b0c1009bdb105e005b3">
+  <meta name="manual-source-sha256" content="5d11ee0e37f70a4db916ad77104a291ae79af8d6698915938ecf45fab86cbcaa">
   <title>GL-260 User Manual</title>
   <style>
     :root {
@@ -266,7 +266,7 @@
     <aside class="sidebar card" aria-label="Manual navigation">
       <div class="side-head">
         <h1>GL-260 User Manual</h1>
-        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>289051993bd7e25c</code></div>
+        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>5d11ee0e37f70a4d</code></div>
       </div>
       <div class="side-tools">
         <label for="toc-filter">Filter sections</label>
@@ -380,6 +380,9 @@
 </ul>
 </li>
 <li><a href="#reaction-dashboard-workflow">Reaction Dashboard Workflow</a><ul>
+<li><a href="#reaction-workspace">Reaction workspace</a></li>
+<li><a href="#worked-definition-methyl-formate">Worked definition: methyl formate</a></li>
+<li><a href="#retained-advanced-tools">Retained advanced tools</a></li>
 <li><a href="#purpose_10">Purpose</a></li>
 <li><a href="#preconditions_10">Preconditions</a></li>
 <li><a href="#inputs_10">Inputs</a></li>
@@ -1143,6 +1146,28 @@ No additional activation step is needed after restarting the application.</p>
 <hr>
 <p><a id="reaction-dashboard-workflow"></a></p>
 <h2 id="reaction-dashboard-workflow">Reaction Dashboard Workflow<a class="headerlink" href="#reaction-dashboard-workflow" title="Permanent link">&para;</a></h2>
+<h3 id="reaction-workspace">Reaction workspace<a class="headerlink" href="#reaction-workspace" title="Permanent link">&para;</a></h3>
+<p>The <strong>Reaction workspace</strong> page is the visual hub for reactions outside the dedicated carbonate and bicarbonate workflows. Its order is <strong>Reaction scheme → Reactor setup → Reaction analysis</strong>. The <strong>Advanced tools / other sources</strong> page retains the existing endpoint calibration, manual uptake, cylinder-loss, template JSON, Cycle PDF and generated-plot controls.</p>
+<ol>
+<li>Apply pressure and temperature traces in <strong>Columns</strong> and run <strong>Cycle Analysis</strong> to establish peak/trough boundaries.</li>
+<li>Select a saved reaction beside <strong>Reaction scheme</strong>, or choose <strong>+ New reaction</strong>. The visual editor supports reactants, reactant gas, products, catalysts and sequential steps. Select a molecular object to edit its name, formula, molar mass and signed step coefficient. Choose the measured gas, completion-basis reactant and main product explicitly. <strong>Apply material</strong> commits inspector edits to the draft; <strong>Save definition</strong> creates a new custom definition and preserves the original.</li>
+<li>Use <strong>Draw atom / bond structure…</strong> to place atoms or condensed groups, connect selected atoms with single/double/triple bonds, drag atoms, erase atoms or undo. Saved sketches appear on the reaction scheme. This is a native sketch editor, not a ChemDraw/ChemDoodle integration or a chemical structure validator: molecular formula, molar mass and stoichiometry remain explicit operator inputs. Drawings never silently change those values.</li>
+<li>Click a molecule in the workspace to enter its charge, or use <strong>All amounts</strong>. Material names and units identify every input. Amounts represent <strong>one reaction-wide inventory</strong>, including material distributed across multiple vessels. Independent batches should use separate named reaction runs. Serial transfers, gas manifolds and inter-vessel material balances are not inferred.</li>
+<li>Choose <strong>+ Add reactor</strong>, then select its vessel silhouette. Enter vessel volume and liquid-plus-internals displacement in litres. Their difference is gas headspace; displacement must be less than vessel volume.</li>
+<li>Assign the reactor's pressure and temperature traces from the applied <strong>Columns</strong> selections. Specify pressure units and whether pressure is absolute or gauge; specify C, K or F for temperature. Gauge pressure uses the entered atmospheric pressure in atm. Compressibility Z and constant reactant-gas fraction are explicit inputs, each defaulting to 1. <strong>Apply reactor</strong> commits the values.</li>
+<li>Choose <strong>Assign cycles…</strong> and select the imported cycles observed by this reactor. Repeat for additional vessels. Overlapping cycle intervals on the same pressure signal are rejected to prevent duplicate gas consumption. Different reactors may use the same cycle times with distinct pressure signals. Imported boundaries must be valid for each assigned trace; the hub does not detect new reactor-specific peaks automatically.</li>
+<li>Choose <strong>Analyze reaction</strong>. The hub reads applied trace arrays, including stitched-sheet separator rows, without modifying Cycle Analysis. Each cycle uses its own endpoint temperatures. An inventory increase, missing trace, stale cycle ID or invalid endpoint blocks analysis instead of producing a plausible zero.</li>
+<li>Review completion, total uptake, estimated product, completion forecast, metric charts and the <strong>Cycles</strong>, <strong>Materials</strong> and <strong>Reactors</strong> audit tables. Product and completion are stoichiometric estimates. Leaks, dissolution, changing gas composition, vapor pressure, feed during an interval and side reactions are not separated by pressure data alone. The entered Z is constant rather than a fitted equation of state.</li>
+<li>Choose a chart with the metric controls. <strong>Export analysis…</strong> saves the current chart as PNG, SVG or PDF, or writes all metric plots to a multipage PDF plus cycle CSV and setup/analysis JSON. The bundle records reactor inputs, cycle endpoints, temperatures, pressures, uptake and backend provenance. Existing bundle files require overwrite confirmation. <strong>Open plot tab</strong> uses the application's existing plot settings, elements, preview and export pipeline.</li>
+<li><strong>Save run</strong> names the current workspace record. Save the application profile to retain named runs, reactor assignments, structures, entered amounts and calculation snapshots across sessions. Duplicate/archive controls remain available. Loading a legacy run starts with no reactor assignments rather than borrowing another run's vessels.</li>
+</ol>
+<p>The cycle balance is the loss of reactant-gas inventory, <code>fraction × V / (R × Z) × (Pstart/Tstart − Pend/Tend)</code>, using absolute atm, litres and kelvin. It compares peak/trough endpoints rather than adding every downward fluctuation. This corrects apparent uptake caused by cooling at constant gas inventory. A pressure-rate chart uses endpoint pressure slope, not the fitted Cycle Analysis slope; an explicit time unit is required. PSI rates are unavailable for cycles pooled across multiple vessels because distinct-vessel pressure rates cannot be meaningfully summed.</p>
+<p>Forecasts extrapolate observed completion progress. Recent stalled or declining progress withholds the forecast. Time estimates require a recognized time axis; cycle-only data produces cycle estimates. These are process-dependent extrapolations rather than validated kinetics or guarantees of reaching the nominal endpoint. Editing inputs clears estimates; source changes detected on returning to the workspace or attempting export require a fresh analysis.</p>
+<h3 id="worked-definition-methyl-formate">Worked definition: methyl formate<a class="headerlink" href="#worked-definition-methyl-formate" title="Permanent link">&para;</a></h3>
+<p>Select <strong>Methyl formate · CO carbonylation</strong> for methanol + carbon monoxide → methyl formate, with sodium methoxide as catalyst. Methanol charge sets the completion basis; catalyst is retained rather than consumed in the stoichiometric step. For example, 10 mol methanol and 2.5 mol attributed CO uptake give 25% estimated completion and 150.13 g estimated methyl formate, assuming the specified reaction and selectivity. Enter isolated product mass separately when available. The catalytic reaction basis is supported by the <a href="https://www.sciencedirect.com/science/article/abs/pii/S1381116911003207">published methanol carbonylation study</a>.</p>
+<p>The historical <strong>Sodium methoxide / CO to sodium formate</strong> linked definition remains available for existing profiles. It has a different final product and charge model; select the separate methyl-formate definition when methyl formate is the intended endpoint.</p>
+<h3 id="retained-advanced-tools">Retained advanced tools<a class="headerlink" href="#retained-advanced-tools" title="Permanent link">&para;</a></h3>
+<p>The following controls and exports remain on <strong>Advanced tools / other sources</strong>.</p>
 <h3 id="purpose_10">Purpose<a class="headerlink" href="#purpose_10" title="Permanent link">&para;</a></h3>
 <p>Compute template-driven reaction gas uptake, linked-step completion, intermediate carryover, final yield, and optional pH/equilibrium estimates for reactions beyond the bicarbonate-specific Advanced Speciation engine.</p>
 <h3 id="preconditions_10">Preconditions<a class="headerlink" href="#preconditions_10" title="Permanent link">&para;</a></h3>
