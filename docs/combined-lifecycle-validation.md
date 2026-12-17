@@ -6,6 +6,55 @@ Python fallback selection are unchanged.
 
 ## Findings and corrections
 
+### Wrapped-text completion stall
+
+Live inspection of the production workbook found an idle application with its
+Combined figure already acknowledged as painted by TkAgg, `fig.stale=True`,
+and no pending draw, refresh, legend or layout work. The reveal poll correctly
+refused to expose stale pixels but had no work scheduled to clear that state.
+Rearming the actual one-shot text audit reproduced the stale state. Its call
+to wrapped `Text.get_window_extent()` invokes Matplotlib's
+`_get_wrap_line_width()`, which calls `set_rotation_mode('anchor')` and marks
+the completed figure stale. The previous simple-text check missed this path.
+
+The audit now measures a shallow artist copy with its stale callback detached.
+It retains the figure, renderer and transforms needed for accurate measurement
+without propagating measurement side effects to the live artist or axes.
+The paint barrier and ordinary rendering paths remain intact.
+
+A direct TkAgg reproduction confirmed that live wrapped-text measurement
+invalidated the figure and the corrected audit left the completed draw clean,
+reported no missing text, disconnected, and preserved live text/rotation/transform
+state. The focused draw took 0.041 seconds; this is not a full-workbook benchmark.
+Patched audit AST syntax/docstrings and Ruff lint, format, import hygiene and
+required whole-file F821 checks passed. No regression suite was run.
+
+The temporary debugger attachment produced a socket timing table and a Python
+`pdb` listener connection-reset traceback; those were diagnostic side effects,
+not application rendering exceptions. A diagnostic redraw released the original
+production overlay, so that observed reveal time cannot be used as a fresh
+generation benchmark. After restarting with the corrected audit, the user
+confirmed successful production plot presentation at **16710.4 ms (16.71 s)**.
+The earlier blocked run recorded 253394.1 ms, including its idle wait and
+diagnostic intervention; that is evidence of the eliminated stall rather than
+a controlled drawing-performance comparison.
+
+Validation commands for this follow-up used the repository interpreter:
+
+```text
+.\.venv-314t\Scripts\python.exe -X gil=1 -
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F --ignore F821 .tmp_combined_audit.py
+.\.venv-314t\Scripts\python.exe -m ruff format --target-version py312 --check .tmp_combined_audit.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F401,F811 .tmp_combined_audit.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"
+```
+
+The stdin script compiled the extracted audit, checked its function docstrings,
+and ran the direct wrapped-text TkAgg reproduction. The temporary snippet
+contained only the patched audit and its necessary class indentation. An initial
+format check failed; the patched expression was formatted and all checks passed.
+Suggested commit message: Fixed wrapped-text audits blocking Combined plot reveal.
+
 - Matplotlib 3.10.9 `CallbackRegistry.blocked()` swaps the callback dictionary
   while retaining the callback index. Registering a new `pick_event` listener
   inside a draw-blocked scope, then collecting its owner after the scope,

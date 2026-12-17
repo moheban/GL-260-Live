@@ -138172,7 +138172,8 @@ class UnifiedApp(tk.Tk):
         Side Effects:
             Installs a one-shot read-only draw callback and records issue IDs on
             the figure. Clipping is set by the renderer before drawing, so this
-            audit never invalidates completed pixels or requires another draw.
+            audit measures detached artist copies so wrapped-text measurement
+            cannot invalidate completed pixels or require another draw.
         Exceptions:
             Renderer/bounding-box failures are recorded as issues, not raised.
         """
@@ -138189,8 +138190,9 @@ class UnifiedApp(tk.Tk):
         def _audit(_event: Any) -> None:
             """Read text bounds from the draw event without changing artist state.
 
-            Takes the Matplotlib event and returns None. Records missing/offscreen
-            IDs and disconnects itself; unmeasurable artists are reported as issues.
+            Takes the Matplotlib event and returns None. Measures detached copies,
+            records missing/offscreen IDs and disconnects itself; unmeasurable
+            artists are reported as issues. Live artist state remains unchanged.
             """
             issues: List[str] = []
             artist_map = getattr(fig, "_gl260_annotation_artist_map", {})
@@ -138212,9 +138214,14 @@ class UnifiedApp(tk.Tk):
                 intersects = False
                 for artist in artists:
                     try:
-                        intersects = artist.get_window_extent(renderer).overlaps(
-                            target.bbox
-                        )
+                        # Wrapped Text measurement calls set_rotation_mode even
+                        # after paint. Isolate that mutation from the live figure's
+                        # stale callbacks, while retaining its rendered transform.
+                        measured_artist = copy.copy(artist)
+                        measured_artist.stale_callback = None
+                        intersects = measured_artist.get_window_extent(
+                            renderer
+                        ).overlaps(target.bbox)
                     except Exception:
                         continue
                     if intersects:
