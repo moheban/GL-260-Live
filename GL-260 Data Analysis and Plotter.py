@@ -9045,7 +9045,9 @@ def _apply_title_positions(
     _apply_text_position(suptitle_artist, suptitle_xy)
 
 
-def _apply_layout_profile_to_figure(fig: Figure, plot_id: str, mode: str) -> None:
+def _apply_layout_profile_to_figure(
+    fig: Figure, plot_id: str, mode: str, *, defer_combined_draw: bool = False
+) -> None:
     """Apply one plot layout profile section to an existing figure.
 
     Purpose:
@@ -9057,6 +9059,8 @@ def _apply_layout_profile_to_figure(fig: Figure, plot_id: str, mode: str) -> Non
         fig: Target Matplotlib figure to mutate.
         plot_id: Internal plot identifier for profile lookup.
         mode: Layout mode section selector ("display" or "export").
+        defer_combined_draw: Use a bounded, draw-free Combined profile solve when
+            the display installer will verify the completed layout afterwards.
     Outputs:
         None.
     Side Effects:
@@ -9354,7 +9358,12 @@ def _apply_layout_profile_to_figure(fig: Figure, plot_id: str, mode: str) -> Non
             if cycle_legend is not None:
                 layout_mgr.register_artist("cycle_legend", cycle_legend)
             try:
-                layout_mgr.solve()
+                if defer_combined_draw:
+                    # The installer still has to attach elements and legends.
+                    # Avoid rasterizing partial state before its final verifier.
+                    layout_mgr.solve(max_passes=1, allow_draw=False)
+                else:
+                    layout_mgr.solve()
             except Exception:
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
@@ -13765,8 +13774,8 @@ class PlotAnnotationsController:
     ) -> Optional[Tuple[float, float]]:
         """Convert a mouse event into the requested annotation coordinates.
 
-        Purpose/Why: Drag operations must preserve data x while clamping Combined
-        text y to a safe axes-relative inset.
+        Purpose/Why: Drag operations preserve data x and axes-relative y.
+        Text keeps a safe inset; arrow/callout endpoints can reach the plot edge.
         Inputs/Outputs: Mouse `event`, coordinate-space key, and target `ax`; returns
         an `(x, y)` pair or None.
         Side Effects/Exceptions: None; transform failures return None.
@@ -13777,7 +13786,16 @@ class PlotAnnotationsController:
             if coord_space == "data_x_axes_y":
                 data_x = ax.transData.inverted().transform((event.x, event.y))[0]
                 axes_y = ax.transAxes.inverted().transform((event.x, event.y))[1]
-                return float(data_x), float(max(0.04, min(0.96, axes_y)))
+                placing = getattr(self, "_placing_type", None)
+                selected = (
+                    getattr(self, "selected_element", lambda: None)()
+                    if placing is None
+                    else None
+                )
+                element_type = placing or (selected or {}).get("type")
+                if element_type not in {"arrow", "callout"}:
+                    axes_y = max(0.04, min(0.96, axes_y))
+                return float(data_x), float(axes_y)
             x = getattr(event, "x", None)
             y = getattr(event, "y", None)
             if x is None or y is None:
@@ -13801,14 +13819,13 @@ class PlotAnnotationsController:
         Inputs/Outputs: Mouse `event`, coordinate-space key, and `ax`; returns an
         `(x, y)` pair or None.
         Side Effects/Exceptions: None; invalid pixels/transforms return None.
+        Mixed coordinates share the drag converter's text-only inset policy.
         """
         try:
             if coord_space == "axes":
                 return tuple(ax.transAxes.inverted().transform((event.x, event.y)))
             if coord_space == "data_x_axes_y":
-                data_x = ax.transData.inverted().transform((event.x, event.y))[0]
-                axes_y = ax.transAxes.inverted().transform((event.x, event.y))[1]
-                return float(data_x), float(max(0.04, min(0.96, axes_y)))
+                return self._event_coords(event, coord_space, ax)
             x = getattr(event, "x", None)
             y = getattr(event, "y", None)
             if x is None or y is None:
@@ -16016,7 +16033,8 @@ class AnnotationsPanel:
         """Begin interactive placement using the Add Element panel values.
 
         Purpose/Why: Normalize staged style/axis choices and default new Combined
-        text to data-x/axes-y placement before the controller creates geometry.
+        text, arrows and callouts to data-x/axes-y placement so y-range changes
+        preserve their composition before the controller creates geometry.
         Inputs/Outputs: Reads panel variables and returns None.
         Side Effects/Exceptions: Persists add defaults and arms controller placement;
         invalid selections return without changing the plot.
@@ -16032,7 +16050,10 @@ class AnnotationsPanel:
         label_text = self._add_label_var.get().strip()
         axis_target = _normalize_axes_target(self._add_axis_var.get())
         coord_space = str(self._add_coord_var.get() or "data").strip().lower()
-        if canonical == "text" and self._plot_id == "fig_combined_triple_axis":
+        if (
+            canonical in {"text", "arrow", "callout"}
+            and self._plot_id == "fig_combined_triple_axis"
+        ):
             coord_space = "data_x_axes_y"
         elif coord_space not in {"data", "axes", "data_x_axes_y"}:
             coord_space = "data"
@@ -107015,6 +107036,8 @@ class PlotLayoutManager:
         Inputs:
             max_passes: Maximum adjustment passes before stopping.
             allow_draw: When True, renderer draws are permitted for measurements.
+                False also defers Combined's implicit draw-based health pass to
+                its final canvas verifier after elements and sizing are complete.
         Outputs:
             None.
         Side Effects:
@@ -107556,6 +107579,10 @@ class PlotLayoutManager:
         plot_id_norm = str(
             getattr(self.fig, "_gl260_plot_id", "") or ""
         ).strip().lower()
+        if plot_id_norm == "fig_combined_triple_axis" and not allow_draw:
+            # Measurement-only solves must not draw indirectly through autofix.
+            # The completed canvas has a dedicated geometry-aware verifier.
+            return
         if plot_id_norm == "fig_cycle_timeline":
             if legend is not None and bool(
                 getattr(legend, "_cycle_timeline_bottom_center_below_xlabel", False)
@@ -108543,6 +108570,41 @@ def _pack_combined_title_band(fig: Figure, axis: Axes) -> None:
         manager._baseline_top = fig.subplotpars.top
 
 
+@contextlib.contextmanager
+def _suspend_plot_draw_events(canvas):
+    """Suppress measurement draw events without replacing callback storage.
+
+    Takes a Matplotlib canvas and yields None. Layout setup can add or remove
+    legend and editor callbacks, so their registry must remain authoritative.
+    Temporarily wraps registry dispatch, forwarding every non-draw signal.
+    Nested scopes and exceptions restore the prior dispatch method; exceptions
+    from the body or forwarded callbacks propagate normally.
+    """
+    registry = canvas.callbacks
+    inherited = "process" not in vars(registry)
+    previous = registry.process
+
+    def _process(signal, *args, **kwargs):
+        """Forward non-draw signals and arguments; return the dispatch result.
+
+        Measurement draws return None without notifying presentation listeners.
+        Other callbacks retain their original side effects and error handling.
+        """
+        if signal != "draw_event":
+            return previous(signal, *args, **kwargs)
+        return None
+
+    # Keep both callback indexes live while layout changes interactive artists.
+    registry.process = _process
+    try:
+        yield
+    finally:
+        if inherited:
+            del registry.process
+        else:
+            registry.process = previous
+
+
 def _finalize_combined_rendered_layout(fig: Figure, axis: Axes) -> Dict[str, Any]:
     """Run one bounded geometry-aware safety pass on a rendered Combined figure.
 
@@ -108591,7 +108653,7 @@ def _finalize_combined_rendered_layout(fig: Figure, axis: Axes) -> Dict[str, Any
             FigureCanvasAgg(fig)
         # Measurement passes may draw repeatedly; suppress completion handlers
         # until the caller requests the final presentation draw.
-        with fig.canvas.callbacks.blocked(signal="draw_event"):
+        with _suspend_plot_draw_events(fig.canvas):
             fig.canvas.draw()
             _suppress_combined_break_tick_label_collisions(axis)
             fig._gl260_layout_health_active = True  # type: ignore[attr-defined]
@@ -132588,7 +132650,8 @@ class UnifiedApp(tk.Tk):
         Why:
             Combined plots depend on stable geometry; deferring avoids an initial
             incorrect render, and the auto refresh aligns with the manual Refresh
-            render path before the overlay is removed.
+            render path before the overlay is removed. Empty async placeholders
+            must not run layout or advance the real render's progress.
         Inputs:
             frame: Plot tab frame hosting the combined plot.
             canvas: FigureCanvasTkAgg bound to the combined figure.
@@ -132610,6 +132673,10 @@ class UnifiedApp(tk.Tk):
             return
         fig = getattr(canvas, "figure", None)
         if fig is None:
+            return
+        if getattr(fig, "_gl260_combined_real_figure", None) is False:
+            # The placeholder only hosts the splash. Finalizing it advertises
+            # 92% before worker preparation and repeats setup on an empty figure.
             return
         plot_key = getattr(frame, "_plot_key", None)
         plot_id = getattr(frame, "_plot_id", None)
@@ -132843,7 +132910,7 @@ class UnifiedApp(tk.Tk):
                 pass
             # Profile solvers draw for measurement before elements exist. Keep
             # those events from starting refresh/completion on a partial figure.
-            with canvas.callbacks.blocked(signal="draw_event"):
+            with _suspend_plot_draw_events(canvas):
                 if plot_id:
                     try:
                         self._update_plot_loading_overlay_progress(
@@ -138019,50 +138086,69 @@ class UnifiedApp(tk.Tk):
     def _migrate_combined_text_coordinates(
         self, fig: Figure, elements: Sequence[Dict[str, Any]]
     ) -> bool:
-        """Migrate legacy Combined text to data-x/axes-y coordinates.
+        """Migrate Combined text, arrows and callouts to stable vertical placement.
 
         Purpose:
-            Preserve each text element's event-time x value while making its
+            Preserve each element's event-time x value while making its
             vertical position independent of changing pressure/temperature ranges.
         Why:
             Legacy data-y values can remain registered but render off-screen after
             axis changes; a one-time normalized coordinate records deterministic
             display and export placement.
         Inputs:
-            fig: Combined figure whose primary y limits define migration.
+            fig: Combined figure used if no previous preview/display is available.
             elements: Mutable persisted element dictionaries.
         Outputs:
             True when at least one element was migrated, otherwise False.
         Side Effects:
-            Mutates legacy visible/hidden Combined text geometry and coord_space.
+            Mutates legacy text/arrow/callout geometry and coord_space in place.
+            Uses the previous preview/display axis limits so rebuilding with a
+            new y range does not redefine the saved placement during migration.
         Exceptions:
             Malformed elements and unavailable axes are skipped without raising.
         """
-        axes_map = self._resolve_plot_element_axes(fig)
-        primary = axes_map.get("primary")
-        if primary is None:
-            return False
-        try:
-            y_min, y_max = map(float, primary.get_ylim())
-        except Exception:
-            return False
-        span = y_max - y_min
-        if not math.isfinite(span) or span == 0.0:
-            return False
+        preview = getattr(self, "_combined_plot_preview_fig", None)
+        controllers = getattr(self, "_plot_annotation_controllers", {})
+        controller = controllers.get("fig_combined_triple_axis")
+        previous = preview if preview is not None else getattr(controller, "_fig", None)
+        axes_map = self._resolve_plot_element_axes(
+            previous if previous is not None else fig
+        )
         changed = False
         for element in elements:
-            if not isinstance(element, dict) or element.get("type") != "text":
+            if not isinstance(element, dict):
+                continue
+            element_type = element.get("type")
+            if element_type not in {"text", "arrow", "callout"}:
                 continue
             if str(element.get("coord_space") or "data").lower() != "data":
                 continue
             geometry = element.get("geometry")
             if not isinstance(geometry, dict):
                 continue
-            y_value = _coerce_float(geometry.get("y"))
-            if y_value is None:
+            axis = axes_map.get(element.get("axes_target", "primary"))
+            if axis is None:
                 continue
-            axes_y = (float(y_value) - y_min) / span
-            geometry["y"] = float(max(0.04, min(0.96, axes_y)))
+            try:
+                y_min, y_max = map(float, axis.get_ylim())
+            except Exception:
+                continue
+            span = y_max - y_min
+            if not math.isfinite(span) or span == 0.0:
+                continue
+            keys = ("y",) if element_type == "text" else ("y0", "y1")
+            values = [_coerce_float(geometry.get(key)) for key in keys]
+            if any(value is None or not math.isfinite(value) for value in values):
+                continue
+            # Convert every endpoint together; partial conversion would corrupt
+            # an arrow. Keep x coordinates anchored to their original times.
+            for key, value in zip(keys, values):
+                axes_y = (value - y_min) / span
+                geometry[key] = (
+                    float(max(0.04, min(0.96, axes_y)))
+                    if element_type == "text"
+                    else float(axes_y)
+                )
             element["coord_space"] = "data_x_axes_y"
             changed = True
         return changed
@@ -138280,7 +138366,12 @@ class UnifiedApp(tk.Tk):
         if fig is None or not plot_id or canvas is None:
             return
         try:
-            _apply_layout_profile_to_figure(fig, plot_id, "display")
+            _apply_layout_profile_to_figure(
+                fig,
+                plot_id,
+                "display",
+                defer_combined_draw=plot_id == "fig_combined_triple_axis",
+            )
         except Exception:
             # Ignore optional UI failures to keep the workflow responsive.
             pass
@@ -265244,7 +265335,9 @@ class UnifiedApp(tk.Tk):
                 )
                 axis = _layout_health_axis_for_role(fig, "primary")
                 if axis is not None:
-                    fig._gl260_combined_final_layout_signature = (  # type: ignore[attr-defined]
+                    # Worker geometry is provisional: final canvas verification
+                    # must still run after sizing, elements and saved legends.
+                    fig._gl260_combined_worker_geometry_signature = (  # type: ignore[attr-defined]
                         _combined_final_layout_geometry_signature(fig, axis)
                     )
                 if geometry_started is not None:
@@ -265293,13 +265386,21 @@ class UnifiedApp(tk.Tk):
         Outputs:
             None.
         Side Effects:
-            Updates render task IDs, busy state, and target tab overlays.
+            Updates render task IDs, busy state, and target tab overlays; resets
+            progress for this request before preparing or submitting worker work.
         Exceptions:
             Errors are caught and reported without crashing the UI loop.
         """
         self._set_combined_render_busy(True)
         if frame is None or canvas is None:
             frame, canvas = self._find_plot_tab_canvas("fig_combined")
+        self._update_plot_loading_overlay_progress(
+            frame,
+            progress=0.0,
+            message="Preparing combined plot...",
+            stage_key="queued",
+            reset=True,
+        )
         task_state: Dict[str, Optional[int]] = {"id": None}
         # Every Combined refresh builds detached artists in the worker. Reusing an
         # existing Tk-installed figure here would move expensive artist mutation

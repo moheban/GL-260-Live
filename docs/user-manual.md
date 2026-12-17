@@ -460,6 +460,19 @@ Add, edit, and persist visual annotations and overlays across plot workflows.
 ### Expected outputs
 - Target plot includes selected visual elements with persistent styling.
 
+For Combined triple-axis plots, text, arrows, and callouts keep their vertical
+placement relative to the plot height when the y-axis range changes. Their x
+coordinates remain anchored to elapsed time. Existing data-coordinate elements
+of these types are converted once using the previous preview or display range;
+other element types and plots retain their existing coordinate behavior. Arrow
+and callout endpoints can still be placed at the plot edge. Save settings or a
+profile to retain the converted placement.
+
+Fresh Combined generation starts its loading progress at the beginning. The
+empty placeholder does not run final layout or report near-complete progress.
+Layout measurement suppresses draw notifications while preserving editor and
+legend callback registrations. The splash closes after final layout and paint.
+
 ### Common errors and recovery
 - Error: element appears on wrong axis/context.
   - Recovery: update element axis target and anchor coordinates.
