@@ -309,7 +309,7 @@
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-12-17T09:17:03",
+          "updated_at": "2026-12-17T09:25:36",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -666,12 +666,12 @@
             },
             {
               "axes_target": "primary",
-              "coord_space": "data",
+              "coord_space": "data_x_axes_y",
               "geometry": {
                 "x0": 0.25202148596063734,
                 "x1": 0.11590216332225571,
-                "y0": 307.8118217543708,
-                "y1": 54.78421974173216
+                "y0": 0.2631037484685245,
+                "y1": 0.06520793979440803
               },
               "id": "6bf7f80b-9439-4e68-ae76-640acf167856",
               "locked": false,
@@ -706,12 +706,12 @@
             },
             {
               "axes_target": "primary",
-              "coord_space": "data",
+              "coord_space": "data_x_axes_y",
               "geometry": {
                 "x0": 0.2571339487827362,
                 "x1": 0.474413618721937,
-                "y0": 310.53254865773255,
-                "y1": 87.4329425820726
+                "y0": 0.26523166038975166,
+                "y1": 0.09074288284913272
               },
               "id": "3d7cee8a-f306-4179-acfd-790e3bc81b48",
               "locked": false,
@@ -2006,7 +2006,7 @@
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-12-17T09:17:03",
+      "updated_at": "2026-12-17T09:25:36",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -2363,12 +2363,12 @@
         },
         {
           "axes_target": "primary",
-          "coord_space": "data",
+          "coord_space": "data_x_axes_y",
           "geometry": {
             "x0": 0.25202148596063734,
             "x1": 0.11590216332225571,
-            "y0": 307.8118217543708,
-            "y1": 54.78421974173216
+            "y0": 0.2631037484685245,
+            "y1": 0.06520793979440803
           },
           "id": "6bf7f80b-9439-4e68-ae76-640acf167856",
           "locked": false,
@@ -2403,12 +2403,12 @@
         },
         {
           "axes_target": "primary",
-          "coord_space": "data",
+          "coord_space": "data_x_axes_y",
           "geometry": {
             "x0": 0.2571339487827362,
             "x1": 0.474413618721937,
-            "y0": 310.53254865773255,
-            "y1": 87.4329425820726
+            "y0": 0.26523166038975166,
+            "y1": 0.09074288284913272
           },
           "id": "3d7cee8a-f306-4179-acfd-790e3bc81b48",
           "locked": false,
@@ -3394,5 +3394,5 @@
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-17 09:17:03"
+  "updated_at": "2026-12-17 09:25:36"
 }

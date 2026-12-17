@@ -38,10 +38,9 @@ def test_combined_install_paints_after_elements(app, monkeypatch):
     """Exercise deferred finalization and reveal on real TkAgg with saved text.
 
     Takes isolated app/monkeypatch fixtures; returns None. Creates and destroys a
-    private Tk window, canvas and overlay. Collaborators unrelated to layout are
-    isolated. A profile measurement draw is simulated; the actual annotation
-    audit, backend draw and reveal polling run. Assertions expose reentrancy,
-    stage reversal or a stall.
+    private Tk window, canvas and overlay. A profile measurement draw is simulated;
+    real legend completion, debug geometry, audit, backend draw and reveal polling run.
+    Assertions expose reentrancy, stage reversal or a single-pass completion stall.
     """
     root = app.tk.Tk()
     root.geometry("1000x650+0+0")
@@ -49,14 +48,18 @@ def test_combined_install_paints_after_elements(app, monkeypatch):
     frame.pack(fill="both", expand=True)
     fig = app.Figure(figsize=(10, 6))
     ax = fig.add_subplot()
-    ax.plot(app.np.linspace(0, 1, 50000), app.np.linspace(0, 1, 50000))
+    ax.plot(app.np.linspace(0, 1, 50000), app.np.linspace(0, 1, 50000), label="Trace")
+    legend = ax.legend()
+    legend._combined_cycle_legend = True
     ax._gl260_axis_role = "primary"
     canvas = app.FigureCanvasTkAgg(fig, master=frame)
+    canvas._plot_frame = frame
     canvas.get_tk_widget().pack(fill="both", expand=True)
     root.update()
     frame._plot_key = "fig_combined"
     frame._plot_id = "fig_combined_triple_axis"
     frame._combined_real_figure_installed = True
+    frame._post_first_draw_refresh_hold_overlay = True
     frame._plot_initial_render_complete = True
     frame._plot_auto_refresh_state = "done"
     frame._plot_loading_overlay = app.ttk.Frame(frame)
@@ -92,7 +95,15 @@ def test_combined_install_paints_after_elements(app, monkeypatch):
         _capture_plot_element_placement_state=lambda _plot_id: None,
         _apply_display_settings_for_plot=apply_settings,
         _apply_combined_saved_legend_anchors=lambda _fig: None,
-        _register_combined_legend_tracking=lambda _fig, **_kwargs: None,
+        _collect_combined_legends=lambda _fig: [legend],
+        _combined_cycle_legend_capture_enabled=lambda: False,
+        _combined_requires_post_first_draw_refresh=lambda: False,
+        _combined_overlay_default_target_refreshes=lambda: 1,
+        _dbg=lambda *_args: None,
+        _is_debug_category_enabled=lambda _category: True,
+        _get_combined_cycle_legend=lambda _fig: legend,
+        _legend_texts=lambda _legend: ["Trace"],
+        _resolve_plot_element_axes=lambda _fig: {"primary": ax},
         _update_plot_loading_overlay_progress=record_stage,
         _with_loading_cursor=loading_cursor,
         _find_plot_tab_canvas=lambda _key: (frame, canvas),
@@ -105,15 +116,22 @@ def test_combined_install_paints_after_elements(app, monkeypatch):
     harness._schedule_combined_painted_reveal = (
         app.UnifiedApp._schedule_combined_painted_reveal.__get__(harness)
     )
+    harness._register_combined_legend_tracking = (
+        app.UnifiedApp._register_combined_legend_tracking.__get__(harness)
+    )
+    harness._debug_dump_cycle_legend = app.UnifiedApp._debug_dump_cycle_legend.__get__(
+        harness
+    )
     canvas.mpl_connect("draw_event", lambda _event: callbacks.append(tuple(stages)))
     try:
         started = time.perf_counter()
         app.UnifiedApp._finalize_combined_plot_display(harness, frame, canvas)
-        harness._clear_plot_loading_overlay(frame)
         deadline = time.monotonic() + 5
         while frame._plot_loading_overlay is not None and time.monotonic() < deadline:
             root.update()
         assert frame._plot_loading_overlay is None
+        assert not frame._post_first_draw_refresh_hold_overlay
+        assert frame._plot_auto_refresh_state == "done"
         assert not fig.stale
         assert canvas._gl260_painted_figure is fig
         assert len(callbacks) == 1, callbacks

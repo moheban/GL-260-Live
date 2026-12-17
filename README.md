@@ -14,6 +14,7 @@ Current application: `v5.0.0`. Documentation refreshed December 15, 2026.
 
 Latest workflow highlights:
 
+- Fixed fresh Combined Triple-Axis plots remaining behind “Final Layout Adjustments” in single-pass mode: the completed draw now requests paint-confirmed overlay removal without waiting for a disabled refresh pass, and legend debug logging no longer invalidates the finished paint.
 - Added endpoint-calibrated pressure uptake to Reaction Dashboard, with visible start/end anchors in Cycle Analysis, explicit endpoint confirmation, effective gas-headspace estimation, and Rust/Python calculation paths.
 - Expanded Reaction Dashboard into a reaction-agnostic workspace with named runs, guided reaction-definition creation, limiting-reagent designation, live cycle-column selection, and completion forecasts.
 - Added Reaction Cycle PDF reports with configurable typography, repeated table headers, per-cycle trends, and optional full Combined Triple Axis plot pages. Live pressure slope and uptake-rate columns use PSI/hour.

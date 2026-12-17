@@ -173140,7 +173140,8 @@ class UnifiedApp(tk.Tk):
         Returns:
             None.
         Side Effects:
-            Writes to the debug logger when plotting.legends is enabled.
+            Writes to the debug logger when plotting.legends is enabled. Reads
+            the rendered axes box without recomputing aspect or invalidating paint.
         Exceptions:
             Best-effort guards suppress diagnostic failures.
         """
@@ -173284,7 +173285,9 @@ class UnifiedApp(tk.Tk):
         axpos = None
         if ax is not None:
             try:
-                pos = ax.get_position()
+                # get_position() reapplies aspect and marks completed pixels
+                # stale; diagnostics must observe the already-rendered box.
+                pos = ax._position.frozen()
                 axpos = (pos.x0, pos.y0, pos.width, pos.height)
             except Exception:
                 axpos = None
@@ -175626,19 +175629,20 @@ class UnifiedApp(tk.Tk):
                 Outputs:
                     None.
                 Side Effects:
-                    Invokes `_finalize_post_first_draw_overlay` when refresh hold
-                    is active and deferred finalize is requested.
+                    Requests paint-confirmed reveal for single-pass completion,
+                    or checks refresh completion while its overlay hold is active.
                 Exceptions:
                     Failures are ignored to keep draw callbacks resilient.
                 """
                 if not defer_overlay_finalize or frame is None:
                     return
-                if not bool(
-                    getattr(frame, "_post_first_draw_refresh_hold_overlay", False)
-                ):
-                    return
                 try:
-                    _finalize_post_first_draw_overlay(frame)
+                    if getattr(frame, "_post_first_draw_refresh_hold_overlay", False):
+                        _finalize_post_first_draw_overlay(frame)
+                    else:
+                        # Single-pass mode has no refresh acknowledgement to
+                        # release the splash; reveal still waits for TkAgg.blit.
+                        self._clear_plot_loading_overlay(frame)
                 except Exception:
                     # Best-effort guard; ignore failures to avoid interrupting
                     # the workflow.
