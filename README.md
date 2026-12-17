@@ -14,6 +14,7 @@ Current application: `v5.0.0`. Documentation refreshed December 15, 2026.
 
 Latest workflow highlights:
 
+- Combined Triple-Axis cycle legends support proportional corner resizing: drag a corner to shrink or enlarge the complete legend while keeping its opposite corner fixed. Sizes are saved per trace; interior dragging still moves the legend, and position locks and snapped layouts retain their existing restrictions.
 - Fixed Plot Preview fitting on laptop/high-DPI displays: export pages now scale proportionally to the available canvas, including text and legends, with aligned navigation and element dragging. Combined preview opening geometry reserves toolbar space before fitting the page.
 - Fixed missing Combined temperature colorbars during worker figure construction by attaching a renderer before measuring scale decorations. Refresh completion geometry checks now preserve the finished paint so they cannot leave the splash waiting on their own measurements.
 - Fixed the Combined plot splash remaining at 92% when saved text uses wrapping: the post-draw visibility audit now measures detached artist copies, preventing Matplotlib text measurement from invalidating the completed paint with no redraw queued.

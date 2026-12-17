@@ -348,6 +348,12 @@ Control how plot figures render, including ranges, legends, fonts, cycle overlay
 8. Configure global export DPI and layout behavior.
 9. Generate or refresh plots and validate expected visual output.
 
+In the Combined Triple-Axis display, drag a cycle legend near any corner to
+shrink or enlarge the whole box proportionally. The opposite corner stays fixed;
+text, markers, and spacing scale together. Drag inside the box to move it. Each
+trace's legend size is retained on refresh and export. Enable cycle legend
+dragging and unlock its position first; snapped legends retain their fixed layout.
+
 ### Expected outputs
 - Plot visuals match configured ranges/style/legend policies.
 - Disabled traces in **Data Trace Settings** remain excluded from every generated plot, including all derivative traces.

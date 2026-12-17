@@ -103,7 +103,7 @@
           "z::Internal Reactor Temperature": "Internal Temp (\u00b0C)"
         },
         "cycle_markers": {
-          "active_trace_key": "y1::Reactor Pressure 1 (PSI)",
+          "active_trace_key": "y1::Reactor Pressure 2 (PSI)",
           "add_peaks": [
             2030,
             3791,
@@ -114,52 +114,63 @@
             7981,
             9430,
             11524,
-            12546,
+            12545,
             80279,
-            80979,
-            82164,
+            80978,
+            82163,
             86595,
             86674,
             89937,
-            90102,
-            90628,
-            92363,
-            93242,
-            93476,
-            93551,
+            90123,
+            90607,
+            92338,
+            93214,
+            93450,
             95563,
             95726,
-            95838
+            95838,
+            96342,
+            99702,
+            252139,
+            253991,
+            254266,
+            254634
           ],
           "add_troughs": [
-            3733,
-            4328,
-            5785,
+            3706,
+            4233,
+            5681,
             6081,
             7310,
             7953,
             9403,
-            11373,
-            12430,
-            15045,
-            80896,
-            82002,
-            86471,
-            86655,
-            89906,
-            90044,
-            90609,
-            92310,
-            93216,
-            93534,
-            95460,
-            95707,
-            95813,
-            96009,
-            313354
+            11490,
+            12456,
+            14859,
+            80719,
+            82135,
+            86430,
+            86658,
+            89903,
+            90104,
+            90577,
+            92243,
+            93189,
+            93434,
+            95422,
+            95709,
+            95816,
+            96078,
+            97972,
+            101830,
+            252219,
+            254245,
+            254597,
+            254862,
+            313721
           ],
           "auto_detect_enabled": false,
-          "manual_revision": 58,
+          "manual_revision": 77,
           "rm_peaks": [],
           "rm_troughs": [],
           "schema_version": 1,
@@ -213,7 +224,13 @@
                 93551,
                 95563,
                 95726,
-                95838
+                95838,
+                96318,
+                99721,
+                252161,
+                253991,
+                254285,
+                254652
               ],
               "add_troughs": [
                 3733,
@@ -240,11 +257,17 @@
                 95707,
                 95813,
                 96009,
+                98100,
+                101814,
+                252231,
+                254256,
+                254597,
+                254840,
                 313354
               ],
               "auto_peaks": [],
               "auto_troughs": [],
-              "manual_revision": 58,
+              "manual_revision": 70,
               "rm_peaks": [],
               "rm_troughs": []
             },
@@ -273,7 +296,13 @@
                 93450,
                 95563,
                 95726,
-                95838
+                95838,
+                96342,
+                99702,
+                252139,
+                253991,
+                254266,
+                254634
               ],
               "add_troughs": [
                 3706,
@@ -300,16 +329,22 @@
                 95709,
                 95816,
                 96078,
+                97972,
+                101830,
+                252219,
+                254245,
+                254597,
+                254862,
                 313721
               ],
               "auto_peaks": [],
               "auto_troughs": [],
-              "manual_revision": 65,
+              "manual_revision": 77,
               "rm_peaks": [],
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-12-17T09:25:36",
+          "updated_at": "2026-12-17T10:58:35",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -630,9 +665,9 @@
               "coord_space": "data_x_axes_y",
               "geometry": {
                 "text": "Bulk transferred to recovery cylinder",
-                "wrap_width_x": 0.0737283424714799,
-                "x": 0.24897148675810304,
-                "y": 0.26573596699263585
+                "wrap_width_x": 0.12384842272327655,
+                "x": 0.32136715823292045,
+                "y": 0.10268226239981212
               },
               "id": "47a6848d-aa75-4271-bdee-32d542961deb",
               "locked": false,
@@ -668,9 +703,9 @@
               "axes_target": "primary",
               "coord_space": "data_x_axes_y",
               "geometry": {
-                "x0": 0.25202148596063734,
+                "x0": 0.2809414070842479,
                 "x1": 0.11590216332225571,
-                "y0": 0.2631037484685245,
+                "y0": 0.09694357562520281,
                 "y1": 0.06520793979440803
               },
               "id": "6bf7f80b-9439-4e68-ae76-640acf167856",
@@ -708,9 +743,9 @@
               "axes_target": "primary",
               "coord_space": "data_x_axes_y",
               "geometry": {
-                "x0": 0.2571339487827362,
+                "x0": 0.3654030238048683,
                 "x1": 0.474413618721937,
-                "y0": 0.26523166038975166,
+                "y0": 0.09694357562520281,
                 "y1": 0.09074288284913272
               },
               "id": "3d7cee8a-f306-4179-acfd-790e3bc81b48",
@@ -846,8 +881,8 @@
           "combined_calculated_trace_extensions_enabled": false,
           "combined_center_plot_legend": false,
           "combined_cycle_legend_anchor": [
-            0.20231509080786747,
-            0.6908113499050188
+            0.07699733821579718,
+            0.8200425198093736
           ],
           "combined_cycle_legend_anchor_mode": "loc_tuple",
           "combined_cycle_legend_anchor_space": "axes",
@@ -908,8 +943,8 @@
           "combined_cycle_legend_enable_drag": true,
           "combined_cycle_legend_fontsize": 10.0,
           "combined_cycle_legend_loc": [
-            0.20231509080786747,
-            0.6908113499050188
+            0.07699733821579718,
+            0.8200425198093736
           ],
           "combined_cycle_legend_loc_choice": "upper right",
           "combined_cycle_legend_lock_position": false,
@@ -929,12 +964,12 @@
               0.7017694714550486
             ],
             "key:y1::Reactor Pressure 1 (PSI)": [
-              0.20231509080786747,
-              0.6908113499050188
+              0.07699733821579718,
+              0.8200425198093736
             ],
             "key:y1::Reactor Pressure 2 (PSI)": [
-              0.46317926970780676,
-              0.6879329965195363
+              0.31410752588734436,
+              0.8184439540780716
             ]
           },
           "combined_cycle_legend_ref_axis": "main",
@@ -1153,6 +1188,16 @@
                 0.8977656862141328
               ]
             ],
+            "DataFingerprint(file_path='C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0\\\\Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx', sheet_key=('Reaction Day 1', 'Reaction Day 1.1', 'Reaction Day 1.2-2', 'Reaction Day 2.1', 'Reaction Day 2.2', 'Reaction Day 2.3-5'), columns_key=(('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1')), cycle_temp_column='External Reactor Temperature 1', elapsed_unit='days', multi_sheet=True, prep_signature=(('column_trace_groups', (('y1', ('Reactor Pressure 1 (PSI)', 'Reactor Pressure 2 (PSI)')), ('y3', ('Manifold Pressure (PSI)',)), ('y2', ('Reactor Pressure 1 (PSI) First Derivative Moving Average',)), ('z', ()), ('z2', ('External Reactor Temperature 1', 'External Reactor Temperature 2')))), ('calculation_trace', (('column', 'Reactor Pressure 1 (PSI)'), ('role', 'y1'))), ('column_trace_legend_labels', (('y1::External Reactor Temperature 1', 'Batch #1 Temperature (\u00b0C)'), ('y1::External Reactor Temperature 2', 'Batch #2 Temperature (\u00b0C)'), ('y1::Reactor Pressure (PSI)', 'Reactor Pressure (PSIg)'), ('y1::Reactor Pressure 1 (PSI)', 'Cylinder 1 (PSIg)'), ('y1::Reactor Pressure 2 (PSI)', 'Cylinder 2 (PSIg)'), ('y2::First Derivative Moving Average', 'First Derivative Moving Average'), ('y2::Manifold Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Mike Manifold derivative'), ('y2::Reactor Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'First Derivative Moving Average (PSIg/hour)'), ('y2::Reactor Pressure (PSI) First Derivative Moving Average', 'Reactor First Derivative (PSIg/hour)'), ('y2::Reactor Pressure (PSI) Smoothed First Derivative', 'First Derivative (PSIg/hour)'), ('y2::Reactor Pressure 1 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 1 (PSI) First Derivative Moving Average', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 2 First Derivative'), ('y3::Manifold Pressure (PSI)', 'Manifold Pressure (PSIg)'), ('z2::External Reactor Temperature', 'External Temp (\u00b0C)'), ('z2::External Reactor Temperature 1', 'Cylinder 1 Temp (\u00b0C)'), ('z2::External Reactor Temperature 2', 'Cylinder 2 Temp (\u00b0C)'), ('z::Internal Reactor Temperature', 'Internal Temp (\u00b0C)'))), (('Reaction Day 1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 1.1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 1.2-2', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 2.1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 2.2', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 2.3-5', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))))))": [
+              [
+                0.24900745453703704,
+                0.8977656862037037
+              ],
+              [
+                1.2750038732975542,
+                2.900795908924459
+              ]
+            ],
             "DataFingerprint(file_path='C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31731 Aniline Tom A\\\\GL-260 Data PR-31731 Aniline Tom A.xlsx', sheet_key=('Day 1-3', 'Day 3.1'), columns_key=(('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature')), cycle_temp_column='External Reactor Temperature', elapsed_unit='days', multi_sheet=True, prep_signature=(('column_trace_groups', (('y1', ('Reactor Pressure (PSI)',)), ('y3', ()), ('y2', ('First Derivative Moving Average',)), ('z', ()), ('z2', ('External Reactor Temperature',)))), ('calculation_trace', (('column', 'Reactor Pressure (PSI)'), ('role', 'y1'))), ('column_trace_legend_labels', (('y1::Reactor Pressure (PSI)', 'Reactor Pressure (PSIg)'), ('y1::Reactor Pressure 1 (PSI)', 'Cylinder 1 (PSIg)'), ('y1::Reactor Pressure 2 (PSI)', 'Cylinder 2 (PSIg)'), ('y2::First Derivative Moving Average', 'First Derivative Moving Average'), ('y2::Manifold Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Mike Manifold derivative'), ('y2::Reactor Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'First Derivative Moving Average (PSIg/hour)'), ('y2::Reactor Pressure (PSI) First Derivative Moving Average', 'Reactor First Derivative (PSIg/hour)'), ('y2::Reactor Pressure 1 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 1 (PSI) First Derivative Moving Average', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 2 First Derivative'), ('y3::Manifold Pressure (PSI)', 'Manifold Pressure (PSIg)'), ('z2::External Reactor Temperature', 'External Temp (\u00b0C)'), ('z2::External Reactor Temperature 1', 'Cylinder 1 Temp'), ('z2::External Reactor Temperature 2', 'Cylinder 2 Temp'), ('z::Internal Reactor Temperature', 'Internal Temp'))), (('Day 1-3', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature'))), ('Day 3.1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature'))))))": [
               [
                 0.1619771499180647,
@@ -1297,8 +1342,12 @@
             ],
             "('C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0\\\\Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx', '__GL260_DATETIME__', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1')))": [
               [
-                "2026-12-14T17:09:39.244072355",
-                "2026-12-15T08:43:51.955288901"
+                "2026-12-14T17:09:39.244072",
+                "2026-12-15T08:43:51.955288"
+              ],
+              [
+                "2026-12-15T17:47:05.334652909",
+                "2026-12-17T08:48:13.766531073"
               ]
             ],
             "('C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31731 Aniline Tom A\\\\GL-260 Data PR-31731 Aniline Tom A.xlsx', '__GL260_DATETIME__', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature')))": [
@@ -1437,10 +1486,10 @@
           "enable_deriv_axis": true,
           "enable_temp_axis": true,
           "include_moles_in_core_plot_legend": false,
-          "max_time": 1.16,
+          "max_time": 3.0,
           "max_y": 1250.0,
           "min_cycle_drop": 10.0,
-          "min_time": -0.01,
+          "min_time": -0.03,
           "min_y": -28.59,
           "peak_distance": 15,
           "peak_prominence": 5.0,
@@ -1461,7 +1510,7 @@
             "y1": {
               "color": "#FF0000",
               "enabled": true,
-              "linewidth": 1.0,
+              "linewidth": 0.5,
               "marker": ".",
               "zorder": 5.0
             },
@@ -1469,7 +1518,7 @@
               "color": "#008000",
               "enabled": true,
               "linestyle": "solid",
-              "linewidth": 1.0,
+              "linewidth": 0.5,
               "marker": ".",
               "zorder": 3.0
             },
@@ -1481,7 +1530,7 @@
             "y3": {
               "color": "#0080FF",
               "enabled": true,
-              "linewidth": 1.0,
+              "linewidth": 0.5,
               "marker": ".",
               "zorder": 3.0
             },
@@ -1693,7 +1742,9 @@
           "Reaction Day 1.1",
           "Reaction Day 1.2-2",
           "Reaction Day 2.1",
-          "Reaction Day 2.2"
+          "Reaction Day 2.2",
+          "Reaction Day 2.3-5",
+          "Reaction Day 5.1"
         ]
       }
     }
@@ -1800,7 +1851,7 @@
       "z::Internal Reactor Temperature": "Internal Temp (\u00b0C)"
     },
     "cycle_markers": {
-      "active_trace_key": "y1::Reactor Pressure 1 (PSI)",
+      "active_trace_key": "y1::Reactor Pressure 2 (PSI)",
       "add_peaks": [
         2030,
         3791,
@@ -1811,52 +1862,63 @@
         7981,
         9430,
         11524,
-        12546,
+        12545,
         80279,
-        80979,
-        82164,
+        80978,
+        82163,
         86595,
         86674,
         89937,
-        90102,
-        90628,
-        92363,
-        93242,
-        93476,
-        93551,
+        90123,
+        90607,
+        92338,
+        93214,
+        93450,
         95563,
         95726,
-        95838
+        95838,
+        96342,
+        99702,
+        252139,
+        253991,
+        254266,
+        254634
       ],
       "add_troughs": [
-        3733,
-        4328,
-        5785,
+        3706,
+        4233,
+        5681,
         6081,
         7310,
         7953,
         9403,
-        11373,
-        12430,
-        15045,
-        80896,
-        82002,
-        86471,
-        86655,
-        89906,
-        90044,
-        90609,
-        92310,
-        93216,
-        93534,
-        95460,
-        95707,
-        95813,
-        96009,
-        313354
+        11490,
+        12456,
+        14859,
+        80719,
+        82135,
+        86430,
+        86658,
+        89903,
+        90104,
+        90577,
+        92243,
+        93189,
+        93434,
+        95422,
+        95709,
+        95816,
+        96078,
+        97972,
+        101830,
+        252219,
+        254245,
+        254597,
+        254862,
+        313721
       ],
       "auto_detect_enabled": false,
-      "manual_revision": 58,
+      "manual_revision": 77,
       "rm_peaks": [],
       "rm_troughs": [],
       "schema_version": 1,
@@ -1910,7 +1972,13 @@
             93551,
             95563,
             95726,
-            95838
+            95838,
+            96318,
+            99721,
+            252161,
+            253991,
+            254285,
+            254652
           ],
           "add_troughs": [
             3733,
@@ -1937,11 +2005,17 @@
             95707,
             95813,
             96009,
+            98100,
+            101814,
+            252231,
+            254256,
+            254597,
+            254840,
             313354
           ],
           "auto_peaks": [],
           "auto_troughs": [],
-          "manual_revision": 58,
+          "manual_revision": 70,
           "rm_peaks": [],
           "rm_troughs": []
         },
@@ -1970,7 +2044,13 @@
             93450,
             95563,
             95726,
-            95838
+            95838,
+            96342,
+            99702,
+            252139,
+            253991,
+            254266,
+            254634
           ],
           "add_troughs": [
             3706,
@@ -1997,16 +2077,22 @@
             95709,
             95816,
             96078,
+            97972,
+            101830,
+            252219,
+            254245,
+            254597,
+            254862,
             313721
           ],
           "auto_peaks": [],
           "auto_troughs": [],
-          "manual_revision": 65,
+          "manual_revision": 77,
           "rm_peaks": [],
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-12-17T09:25:36",
+      "updated_at": "2026-12-17T10:58:35",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -2327,9 +2413,9 @@
           "coord_space": "data_x_axes_y",
           "geometry": {
             "text": "Bulk transferred to recovery cylinder",
-            "wrap_width_x": 0.0737283424714799,
-            "x": 0.24897148675810304,
-            "y": 0.26573596699263585
+            "wrap_width_x": 0.12384842272327655,
+            "x": 0.32136715823292045,
+            "y": 0.10268226239981212
           },
           "id": "47a6848d-aa75-4271-bdee-32d542961deb",
           "locked": false,
@@ -2365,9 +2451,9 @@
           "axes_target": "primary",
           "coord_space": "data_x_axes_y",
           "geometry": {
-            "x0": 0.25202148596063734,
+            "x0": 0.2809414070842479,
             "x1": 0.11590216332225571,
-            "y0": 0.2631037484685245,
+            "y0": 0.09694357562520281,
             "y1": 0.06520793979440803
           },
           "id": "6bf7f80b-9439-4e68-ae76-640acf167856",
@@ -2405,9 +2491,9 @@
           "axes_target": "primary",
           "coord_space": "data_x_axes_y",
           "geometry": {
-            "x0": 0.2571339487827362,
+            "x0": 0.3654030238048683,
             "x1": 0.474413618721937,
-            "y0": 0.26523166038975166,
+            "y0": 0.09694357562520281,
             "y1": 0.09074288284913272
           },
           "id": "3d7cee8a-f306-4179-acfd-790e3bc81b48",
@@ -2543,8 +2629,8 @@
       "combined_calculated_trace_extensions_enabled": false,
       "combined_center_plot_legend": false,
       "combined_cycle_legend_anchor": [
-        0.20231509080786747,
-        0.6908113499050188
+        0.07699733821579718,
+        0.8200425198093736
       ],
       "combined_cycle_legend_anchor_mode": "loc_tuple",
       "combined_cycle_legend_anchor_space": "axes",
@@ -2605,8 +2691,8 @@
       "combined_cycle_legend_enable_drag": true,
       "combined_cycle_legend_fontsize": 10.0,
       "combined_cycle_legend_loc": [
-        0.20231509080786747,
-        0.6908113499050188
+        0.07699733821579718,
+        0.8200425198093736
       ],
       "combined_cycle_legend_loc_choice": "upper right",
       "combined_cycle_legend_lock_position": false,
@@ -2626,12 +2712,12 @@
           0.7017694714550486
         ],
         "key:y1::Reactor Pressure 1 (PSI)": [
-          0.20231509080786747,
-          0.6908113499050188
+          0.07699733821579718,
+          0.8200425198093736
         ],
         "key:y1::Reactor Pressure 2 (PSI)": [
-          0.46317926970780676,
-          0.6879329965195363
+          0.31410752588734436,
+          0.8184439540780716
         ]
       },
       "combined_cycle_legend_ref_axis": "main",
@@ -2850,6 +2936,16 @@
             0.8977656862141328
           ]
         ],
+        "DataFingerprint(file_path='C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0\\\\Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx', sheet_key=('Reaction Day 1', 'Reaction Day 1.1', 'Reaction Day 1.2-2', 'Reaction Day 2.1', 'Reaction Day 2.2', 'Reaction Day 2.3-5'), columns_key=(('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1')), cycle_temp_column='External Reactor Temperature 1', elapsed_unit='days', multi_sheet=True, prep_signature=(('column_trace_groups', (('y1', ('Reactor Pressure 1 (PSI)', 'Reactor Pressure 2 (PSI)')), ('y3', ('Manifold Pressure (PSI)',)), ('y2', ('Reactor Pressure 1 (PSI) First Derivative Moving Average',)), ('z', ()), ('z2', ('External Reactor Temperature 1', 'External Reactor Temperature 2')))), ('calculation_trace', (('column', 'Reactor Pressure 1 (PSI)'), ('role', 'y1'))), ('column_trace_legend_labels', (('y1::External Reactor Temperature 1', 'Batch #1 Temperature (\u00b0C)'), ('y1::External Reactor Temperature 2', 'Batch #2 Temperature (\u00b0C)'), ('y1::Reactor Pressure (PSI)', 'Reactor Pressure (PSIg)'), ('y1::Reactor Pressure 1 (PSI)', 'Cylinder 1 (PSIg)'), ('y1::Reactor Pressure 2 (PSI)', 'Cylinder 2 (PSIg)'), ('y2::First Derivative Moving Average', 'First Derivative Moving Average'), ('y2::Manifold Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Mike Manifold derivative'), ('y2::Reactor Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'First Derivative Moving Average (PSIg/hour)'), ('y2::Reactor Pressure (PSI) First Derivative Moving Average', 'Reactor First Derivative (PSIg/hour)'), ('y2::Reactor Pressure (PSI) Smoothed First Derivative', 'First Derivative (PSIg/hour)'), ('y2::Reactor Pressure 1 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 1 (PSI) First Derivative Moving Average', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 2 First Derivative'), ('y3::Manifold Pressure (PSI)', 'Manifold Pressure (PSIg)'), ('z2::External Reactor Temperature', 'External Temp (\u00b0C)'), ('z2::External Reactor Temperature 1', 'Cylinder 1 Temp (\u00b0C)'), ('z2::External Reactor Temperature 2', 'Cylinder 2 Temp (\u00b0C)'), ('z::Internal Reactor Temperature', 'Internal Temp (\u00b0C)'))), (('Reaction Day 1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 1.1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 1.2-2', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 2.1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 2.2', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))), ('Reaction Day 2.3-5', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1'))))))": [
+          [
+            0.24900745453703704,
+            0.8977656862037037
+          ],
+          [
+            1.2750038732975542,
+            2.900795908924459
+          ]
+        ],
         "DataFingerprint(file_path='C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31731 Aniline Tom A\\\\GL-260 Data PR-31731 Aniline Tom A.xlsx', sheet_key=('Day 1-3', 'Day 3.1'), columns_key=(('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature')), cycle_temp_column='External Reactor Temperature', elapsed_unit='days', multi_sheet=True, prep_signature=(('column_trace_groups', (('y1', ('Reactor Pressure (PSI)',)), ('y3', ()), ('y2', ('First Derivative Moving Average',)), ('z', ()), ('z2', ('External Reactor Temperature',)))), ('calculation_trace', (('column', 'Reactor Pressure (PSI)'), ('role', 'y1'))), ('column_trace_legend_labels', (('y1::Reactor Pressure (PSI)', 'Reactor Pressure (PSIg)'), ('y1::Reactor Pressure 1 (PSI)', 'Cylinder 1 (PSIg)'), ('y1::Reactor Pressure 2 (PSI)', 'Cylinder 2 (PSIg)'), ('y2::First Derivative Moving Average', 'First Derivative Moving Average'), ('y2::Manifold Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Mike Manifold derivative'), ('y2::Reactor Pressure (PSI) First Derivative (\u0394PSI/\u0394hour)', 'First Derivative Moving Average (PSIg/hour)'), ('y2::Reactor Pressure (PSI) First Derivative Moving Average', 'Reactor First Derivative (PSIg/hour)'), ('y2::Reactor Pressure 1 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 1 (PSI) First Derivative Moving Average', 'Cylinder 1 First Derivative'), ('y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)', 'Cylinder 2 First Derivative'), ('y3::Manifold Pressure (PSI)', 'Manifold Pressure (PSIg)'), ('z2::External Reactor Temperature', 'External Temp (\u00b0C)'), ('z2::External Reactor Temperature 1', 'Cylinder 1 Temp'), ('z2::External Reactor Temperature 2', 'Cylinder 2 Temp'), ('z::Internal Reactor Temperature', 'Internal Temp'))), (('Day 1-3', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature'))), ('Day 3.1', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature'))))))": [
           [
             0.1619771499180647,
@@ -2994,8 +3090,12 @@
         ],
         "('C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0\\\\Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx', '__GL260_DATETIME__', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure 1 (PSI)'), ('y2', 'Reactor Pressure 1 (PSI) First Derivative Moving Average'), ('y3', 'Manifold Pressure (PSI)'), ('z', 'None'), ('z2', 'External Reactor Temperature 1')))": [
           [
-            "2026-12-14T17:09:39.244072355",
-            "2026-12-15T08:43:51.955288901"
+            "2026-12-14T17:09:39.244072",
+            "2026-12-15T08:43:51.955288"
+          ],
+          [
+            "2026-12-15T17:47:05.334652909",
+            "2026-12-17T08:48:13.766531073"
           ]
         ],
         "('C:\\\\Users\\\\mmoheban\\\\Local Documents\\\\Python\\\\PR-31731 Aniline Tom A\\\\GL-260 Data PR-31731 Aniline Tom A.xlsx', '__GL260_DATETIME__', (('dt', 'Date & Time'), ('x', '__GL260_ELAPSED_DAYS_STITCHED__'), ('y1', 'Reactor Pressure (PSI)'), ('y2', 'First Derivative Moving Average'), ('y3', 'None'), ('z', 'None'), ('z2', 'External Reactor Temperature')))": [
@@ -3134,10 +3234,10 @@
       "enable_deriv_axis": true,
       "enable_temp_axis": true,
       "include_moles_in_core_plot_legend": false,
-      "max_time": 1.16,
+      "max_time": 3.0,
       "max_y": 1250.0,
       "min_cycle_drop": 10.0,
-      "min_time": -0.01,
+      "min_time": -0.03,
       "min_y": -28.59,
       "peak_distance": 15,
       "peak_prominence": 5.0,
@@ -3158,7 +3258,7 @@
         "y1": {
           "color": "#FF0000",
           "enabled": true,
-          "linewidth": 1.0,
+          "linewidth": 0.5,
           "marker": ".",
           "zorder": 5.0
         },
@@ -3166,7 +3266,7 @@
           "color": "#008000",
           "enabled": true,
           "linestyle": "solid",
-          "linewidth": 1.0,
+          "linewidth": 0.5,
           "marker": ".",
           "zorder": 3.0
         },
@@ -3178,7 +3278,7 @@
         "y3": {
           "color": "#0080FF",
           "enabled": true,
-          "linewidth": 1.0,
+          "linewidth": 0.5,
           "marker": ".",
           "zorder": 3.0
         },
@@ -3390,9 +3490,11 @@
       "Reaction Day 1.1",
       "Reaction Day 1.2-2",
       "Reaction Day 2.1",
-      "Reaction Day 2.2"
+      "Reaction Day 2.2",
+      "Reaction Day 2.3-5",
+      "Reaction Day 5.1"
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-17 09:25:36"
+  "updated_at": "2026-12-17 10:58:35"
 }

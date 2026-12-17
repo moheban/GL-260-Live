@@ -1079,6 +1079,8 @@ from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.lines import Line2D
+from matplotlib.legend import DraggableLegend as _MplDraggableLegend
+from matplotlib.offsetbox import TextArea as _MplLegendTextArea
 from matplotlib.collections import LineCollection
 from matplotlib.colors import Normalize
 from matplotlib.cm import ScalarMappable
@@ -88984,6 +88986,253 @@ def _warn_missing_scipy(feature: str, *, parent=None, kind: str = "warning") -> 
         print(msg, file=sys.stderr)
 
 
+class _ProportionalLegendTextArea(_MplLegendTextArea):
+    """Keep legend row geometry proportional despite rounded font metrics."""
+
+    def get_bbox(self, renderer):
+        """Measure text at its styled size, then scale its box and baseline.
+
+        Input is a Matplotlib renderer; returns a display-space Bbox. Uses a
+        detached Text copy to avoid changing live text or invalidating paint.
+        Updates only this offset box's baseline transform. Measurement errors
+        propagate, with the original Text reference always restored.
+        """
+        from copy import copy
+
+        scale = getattr(self, "_gl260_scale", 1.0)
+        if scale == 1.0:
+            return super().get_bbox(renderer)
+        original = self._text
+        measurement = copy(original)
+        measurement.stale_callback = None
+        measurement.set_fontproperties(original.get_fontproperties().copy())
+        measurement.set_fontsize(original._gl260_uniform_fontsize_base)
+        self._text = measurement
+        try:
+            bbox = super().get_bbox(renderer)
+            baseline = self._baseline_transform.get_matrix().copy()
+        finally:
+            self._text = original
+        self._baseline_transform.clear().translate(
+            baseline[0, 2] * scale, baseline[1, 2] * scale
+        )
+        return Bbox.from_extents(*(value * scale for value in bbox.extents))
+
+def _scale_combined_cycle_legend(legend: Any, scale: float) -> None:
+    """Apply an absolute, uniform cycle-legend scale without rebuilding its rows.
+
+    Inputs are a Matplotlib Legend and a positive scale relative to its styled
+    size. Returns None; mutates only legend text, packing geometry, and handles.
+    Scaling every point-based measurement keeps the composition proportional
+    and preserves vector export. Invalid scales raise ValueError; callers own
+    UI error handling. Repeated application of the same scale is a no-op.
+    """
+    from matplotlib.offsetbox import DrawingArea, PackerBase
+    from matplotlib.patches import Rectangle
+    from matplotlib.text import Text
+
+    scale = float(scale)
+    if not math.isfinite(scale) or scale <= 0:
+        raise ValueError("Legend scale must be positive and finite.")
+    previous = getattr(legend, "_gl260_uniform_scale", 1.0)
+    ratio = scale / previous
+    if abs(ratio - 1.0) < 1e-10:
+        return
+    # Offset boxes store physical sizes separately from text and handle artists;
+    # all three must change together instead of merely shrinking the font.
+    for artist in legend._legend_box.findobj():
+        if isinstance(artist, _MplLegendTextArea):
+            # Retain the existing TextArea and child references used by Legend;
+            # its subclass changes measurement only, not drawing or ownership.
+            artist.__class__ = _ProportionalLegendTextArea
+            artist._gl260_scale = scale
+        elif isinstance(artist, Text):
+            if previous == 1.0:
+                artist._gl260_uniform_fontsize_base = artist.get_fontsize()
+            # Absolute font sizes avoid a round-trip landing just below an
+            # integer point size, which changes FreeType's hinted glyph metrics.
+            artist.set_fontsize(artist._gl260_uniform_fontsize_base * scale)
+        elif isinstance(artist, PackerBase):
+            artist.pad *= ratio
+            artist.sep *= ratio
+        elif isinstance(artist, DrawingArea):
+            artist.width *= ratio
+            artist.height *= ratio
+            artist.xdescent *= ratio
+            artist.ydescent *= ratio
+            for handle in artist.get_children():
+                if isinstance(handle, Line2D):
+                    handle.set_data(
+                        np.asarray(handle.get_xdata()) * ratio,
+                        np.asarray(handle.get_ydata()) * ratio,
+                    )
+                    handle.set_markersize(handle.get_markersize() * ratio)
+                    handle.set_markeredgewidth(handle.get_markeredgewidth() * ratio)
+                    handle.set_linewidth(handle.get_linewidth() * ratio)
+                elif isinstance(handle, Rectangle):
+                    handle.set_bounds(
+                        *(value * ratio for value in handle.get_bbox().bounds)
+                    )
+                    handle.set_linewidth(handle.get_linewidth() * ratio)
+    legend._fontsize *= ratio
+    legend.prop.set_size(legend.prop.get_size_in_points() * ratio)
+    legend.get_frame().set_linewidth(legend.get_frame().get_linewidth() * ratio)
+    legend._gl260_uniform_scale = scale
+    legend.stale = True
+
+def _saved_combined_cycle_legend_scale(legend: Any) -> float:
+    """Return the finite saved size for a tagged Combined cycle legend.
+
+    Accepts a Legend and returns a bounded float, defaulting to 1 for absent or
+    malformed settings. Reads the per-trace settings map without side effects;
+    conversion errors are handled so old settings remain usable.
+    """
+    scales = settings.get("combined_cycle_legend_scales", {})
+    key = _combined_cycle_legend_identity(legend) or "default"
+    try:
+        scale = float(scales.get(key, 1.0)) if isinstance(scales, dict) else 1.0
+    except (TypeError, ValueError):
+        return 1.0
+    return max(0.15, min(scale, 5.0)) if math.isfinite(scale) else 1.0
+
+class _ResizableCombinedCycleLegend(_MplDraggableLegend):
+    """Retain Matplotlib movement while reserving corner drags for uniform size."""
+
+    def __init__(self, legend, *, update="loc"):
+        """Attach pick/motion/release callbacks to one cycle Legend.
+
+        Inputs are a Legend and Matplotlib's update mode. Returns None; installs
+        the normal draggable callbacks and initializes resize state. Matplotlib
+        errors propagate to the installation helper's compatibility fallback.
+        """
+        self._resize = None
+        super().__init__(legend, update=update)
+        legend.set_picker(self._picker)
+
+    @staticmethod
+    def _picker(artist, mouse):
+        """Pick the full rectangular legend, including rounded frame corners.
+
+        Inputs are a Legend and MouseEvent; returns the Matplotlib (hit, details)
+        tuple without mutations. Scroll events and missing coordinates are
+        ignored. Measurement errors propagate through Matplotlib pick handling.
+        """
+        if mouse.name == "scroll_event" or mouse.x is None or mouse.y is None:
+            return False, {}
+        return artist.get_window_extent().contains(mouse.x, mouse.y), {}
+
+    def on_pick(self, event):
+        """Start a corner resize or delegate an interior pick to normal movement.
+
+        Input is a Matplotlib PickEvent. Returns None; captures pixel geometry
+        and point scale while keeping the opposite corner fixed. Non-left picks,
+        toolbar navigation, locked legends, and snapped layouts are ignored.
+        Artist/renderer errors propagate through Matplotlib's callback handler.
+        """
+        if event.artist is not self.legend:
+            return
+        mouse = event.mouseevent
+        if (
+            mouse.button != 1
+            or getattr(self.canvas, "toolbar", None)
+            and self.canvas.toolbar.mode
+            or settings.get("combined_cycle_legend_lock_position", False)
+            or not settings.get("combined_cycle_legend_enable_drag", True)
+            or settings.get("combined_snap_cycle_legend_below_plot", False)
+        ):
+            return
+        bbox = self.legend.get_window_extent(self.canvas.get_renderer())
+        x = min((bbox.x0, bbox.x1), key=lambda value: abs(value - mouse.x))
+        y = min((bbox.y0, bbox.y1), key=lambda value: abs(value - mouse.y))
+        tolerance = min(10.0, bbox.width / 4, bbox.height / 4)
+        if abs(x - mouse.x) <= tolerance and abs(y - mouse.y) <= tolerance:
+            anchor = (
+                bbox.x1 if x == bbox.x0 else bbox.x0,
+                bbox.y1 if y == bbox.y0 else bbox.y0,
+            )
+            self._resize = {
+                "anchor": anchor,
+                "diagonal": (x - anchor[0], y - anchor[1]),
+                "start": (mouse.x, mouse.y),
+                "scale": getattr(self.legend, "_gl260_uniform_scale", 1.0),
+                "left": x == bbox.x0,
+                "bottom": y == bbox.y0,
+                "moved": False,
+            }
+            # The same controller owns both gestures, so Matplotlib cannot move
+            # the legend at the same time as the corner changes its size.
+            self.got_artist = False
+            return
+        super().on_pick(event)
+
+    def on_motion(self, event):
+        """Scale a corner gesture uniformly, or retain native interior dragging.
+
+        Input is a Matplotlib MouseEvent in display pixels. Returns None; changes
+        legend scale/position and queues a coalesced redraw. Missing coordinates
+        and click jitter are ignored; renderer errors propagate to the event loop.
+        """
+        state = self._resize
+        if state is None:
+            return super().on_motion(event)
+        if event.x is None or event.y is None:
+            return
+        dx, dy = event.x - state["start"][0], event.y - state["start"][1]
+        if not state["moved"] and dx * dx + dy * dy < 9:
+            return
+        vx, vy = state["diagonal"]
+        # Project onto the original diagonal: one scale serves both dimensions,
+        # even when the mouse follows a mostly horizontal or vertical path.
+        factor = 1 + (dx * vx + dy * vy) / (vx * vx + vy * vy)
+        scale = max(0.15, min(state["scale"] * factor, 5.0))
+        _scale_combined_cycle_legend(self.legend, scale)
+        bbox = self.legend.get_window_extent(self.canvas.get_renderer())
+        anchor_x, anchor_y = state["anchor"]
+        lower_left = (
+            anchor_x - bbox.width if state["left"] else anchor_x,
+            anchor_y - bbox.height if state["bottom"] else anchor_y,
+        )
+        # Restore the legend's computed offset after any earlier native drag,
+        # then express the lower-left through its existing anchor transform.
+        self.legend._legend_box.set_offset(self.legend._findoffset)
+        anchor_bbox = self.legend.get_bbox_to_anchor()
+        if anchor_bbox.width == 0 or anchor_bbox.height == 0:
+            self.legend.set_bbox_to_anchor(None)
+            anchor_bbox = self.legend.get_bbox_to_anchor()
+        self.legend.set_loc(
+            (
+                (lower_left[0] - anchor_bbox.x0) / anchor_bbox.width,
+                (lower_left[1] - anchor_bbox.y0) / anchor_bbox.height,
+            )
+        )
+        state["moved"] = True
+        self.canvas.draw_idle()
+
+    def on_release(self, event):
+        """Persist a completed resize, otherwise finish normal legend movement.
+
+        Input is a Matplotlib release event. Returns None; stores the scale by
+        trace identity and writes settings once per completed gesture. Clears
+        resize state even when persistence fails; save failures are suppressed.
+        Existing Combined release tracking captures the resulting anchor.
+        """
+        state = self._resize
+        if state is None:
+            return super().on_release(event)
+        self._resize = None
+        if not state["moved"]:
+            return
+        key = _combined_cycle_legend_identity(self.legend) or "default"
+        raw_scales = settings.get("combined_cycle_legend_scales", {})
+        scales = dict(raw_scales) if isinstance(raw_scales, dict) else {}
+        scales[key] = self.legend._gl260_uniform_scale
+        settings["combined_cycle_legend_scales"] = scales
+        try:
+            _save_settings_to_disk()
+        except Exception:
+            # Keep the resized live legend usable if the settings file is busy.
+            pass
+
 def _make_legend_draggable(
     legend,
     enabled: bool = True,
@@ -89009,7 +89258,8 @@ def _make_legend_draggable(
 
     Side Effects:
         Calls legend.set_draggable(...) and may create or disconnect internal
-        Matplotlib drag callbacks on the legend's canvas.
+        Matplotlib drag callbacks on the legend's canvas. Tagged Combined cycle
+        legends use proportional corner resizing alongside normal movement.
 
     Exceptions:
         Errors are swallowed to avoid interrupting UI workflows.
@@ -89020,6 +89270,21 @@ def _make_legend_draggable(
         update_mode = "loc"
     try:
         if enabled:
+            if getattr(legend, "_combined_cycle_legend", False):
+                try:
+                    if not isinstance(
+                        getattr(legend, "_draggable", None),
+                        _ResizableCombinedCycleLegend,
+                    ):
+                        legend.set_draggable(False)
+                        legend._draggable = _ResizableCombinedCycleLegend(
+                            legend, update=update_mode
+                        )
+                    return legend
+                except Exception:
+                    # Keep ordinary movement available on Matplotlib versions
+                    # that cannot install the optional corner controller.
+                    pass
             try:
                 legend.set_draggable(True, update=update_mode)
             except TypeError:
@@ -89031,7 +89296,6 @@ def _make_legend_draggable(
         # Best-effort guard; ignore failures to avoid interrupting the workflow.
         pass
     return legend
-
 
 def _mark_timeline_main_legend_artist(legend: Any) -> Any:
     """Tag one legend as the canonical cycle timeline main legend.
@@ -101500,8 +101764,14 @@ def _enforce_gl260_legend_sizing(
     *,
     font_family: Optional[str] = None,
 ) -> None:
-    """Perform enforce gl260 legend sizing.
-    Used to keep the workflow logic localized and testable."""
+    """Apply configured legend styles and restore proportional Combined sizes.
+
+    Inputs are a Figure, main/cycle font sizes in points, and optional font
+    family. Returns None; mutates legend text, handles, frames and packing.
+    Removes a previous uniform scale before restyling, then restores the saved
+    per-trace size so refresh/export do not accumulate or discard resizing.
+    Invalid font sizes return early; optional styling failures are suppressed.
+    """
     if fig is None:
         return
     try:
@@ -101527,13 +101797,18 @@ def _enforce_gl260_legend_sizing(
         else font_manager.FontProperties(size=cycle_fontsize)
     )
     legend_frame_kwargs = _legend_shadowbox_kwargs()
-    legend_facecolor = legend_frame_kwargs.get("facecolor", DEFAULT_LEGEND_SHADOWBOX_FILL_COLOR)
+    legend_facecolor = legend_frame_kwargs.get(
+        "facecolor", DEFAULT_LEGEND_SHADOWBOX_FILL_COLOR
+    )
     legend_edgecolor = legend_frame_kwargs.get("edgecolor", "#444")
     legend_alpha = _coerce_float(legend_frame_kwargs.get("framealpha"))
     if legend_alpha is None or not math.isfinite(legend_alpha):
         legend_alpha = 0.9
     # Iterate over legends to apply the per-item logic.
     for legend in legends:
+        uniform_cycle = bool(getattr(legend, "_combined_cycle_legend", False))
+        if uniform_cycle:
+            _scale_combined_cycle_legend(legend, 1.0)
         try:
             frame = legend.get_frame()
             if frame is not None:
@@ -101572,7 +101847,10 @@ def _enforce_gl260_legend_sizing(
         )
         if target_scale is not None:
             _apply_legend_markerscale(legend, target_scale)
-
+        if uniform_cycle:
+            _scale_combined_cycle_legend(
+                legend, _saved_combined_cycle_legend_scale(legend)
+            )
 
 def _wrap_legend_label(label: str, max_chars: int = 20) -> str:
     """Wrap one legend label for explicit row-wrapped legend layouts.
@@ -176140,18 +176418,18 @@ class UnifiedApp(tk.Tk):
             """Handle button press event.
 
             Purpose:
-                Anchor a press-event callback for debug wiring.
+                Track movement or proportional resizing of a picked cycle legend.
             Why:
                 Connection IDs confirm the active canvas wiring in logs.
 
             Args:
-                _event: Matplotlib button press event payload (unused).
+                _event: Matplotlib button press event with display coordinates.
 
             Returns:
                 None.
 
             Side Effects:
-                None.
+                Seeds drag tracking for the cycle legend under the pointer.
 
             Exceptions:
                 None.
@@ -176161,6 +176439,15 @@ class UnifiedApp(tk.Tk):
             drag_active = False
             start_loc = None
             cycle_legend = self._get_combined_cycle_legend(fig)
+            # Multi-trace displays have several cycle legends; track the picked
+            # one so a corner resize receives the same anchor capture as a move.
+            if _event is not None and event_x is not None and event_y is not None:
+                for candidate in legends:
+                    if not getattr(candidate, "_combined_cycle_legend", False):
+                        continue
+                    if candidate.get_window_extent().contains(event_x, event_y):
+                        cycle_legend = candidate
+                        break
             self._cycle_leg_pre_click_loc = None
             self._cycle_leg_pre_click_bbox = None
             self._cycle_leg_pre_click_is_tuple = False
@@ -176218,19 +176505,15 @@ class UnifiedApp(tk.Tk):
                         start_loc = getattr(cycle_legend, "_loc", None)
                     try:
                         self._cycle_leg_drag_use_loc_tuple = (
-                            settings.get("combined_cycle_legend_anchor_mode")
-                            == "loc_tuple"
+                            settings.get("combined_cycle_legend_anchor_mode") == "loc_tuple"
                         )
                     except Exception:
                         self._cycle_leg_drag_use_loc_tuple = False
             self._cycle_leg_drag_active = drag_active
-            self._cycle_leg_drag_start_xy = (
-                (event_x, event_y) if drag_active else None
-            )
+            self._cycle_leg_drag_start_xy = (event_x, event_y) if drag_active else None
             self._cycle_leg_drag_start_loc = start_loc if drag_active else None
             self._cycle_leg_drag_moved = False
             return
-
         # Closure captures _register_combined_legend_tracking state for callback
         # wiring, kept nested to scope the handler, and invoked by bindings set below.
         def _on_motion(_event=None):
