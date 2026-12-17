@@ -137,3 +137,34 @@ Static scope: `ReactionHub.__init__`, `_build`, `clear_results`, `render_result`
 All passed after wrapping two new long explanation strings. The final test-only edit was re-extracted and passed the same three scoped Ruff checks using `.tmp_scope_validation/test_reaction_hub_test_real_tk_workspace_and_sketch.py`. Formatting was applied only to extracted patched functions and synchronized back to those functions. The main file received only its required whole-file F821 check, plus syntax/lint checks of its extracted patch. Temporary snippet artifacts were removed and absence checked before handoff. User manual Markdown and generated HTML were updated.
 
 Suggested commit message: **Added independent reactor views and per-cycle uptake reporting.**
+
+## Overlapping cycle formation correction (December 15, 2026)
+
+BUG FIX MODE. The shared Python `_form_cycles` and Rust `cycle_segmentation_core` paired each peak with the next trough, allowing consecutive peaks to reuse that trough. The Reaction Hub correctly rejected the resulting overlapping consumption intervals. Both formation paths now preserve the first qualifying interval and skip peaks enclosed by an accepted interval. A peak whose drop fails the threshold does not reserve an interval. All selected markers remain available for display. Normal alternating markers, units, geometry, chemistry and the dashboard's duplicate-assignment protection are unchanged.
+
+The Python native bridge rejects overlapping or reversed native intervals and invokes the existing Python fallback, keeping installations with an older compiled extension usable. This is an owning-path correction, not removal of the downstream validation. The saved workspace has distinct pressure traces and ordered manual markers; its exact live failing state was not captured, so full production-workbook acceptance remains unverified.
+
+Focused commands:
+
+```powershell
+python -X utf8 -m pytest -q tests/test_reaction_hub.py -k 'cycle_pairing or physical_balance or multi_reactor or trace_scoped or native_inventory' --disable-warnings --maxfail=1 --tb=short
+python -X utf8 -m pytest -q tests/test_reaction_hub.py::test_cycle_pairing_excludes_reused_troughs --disable-warnings --maxfail=1 --tb=short
+```
+
+The first command passed four tests and skipped the unavailable optional inventory kernel in 145.15 seconds, including application import. Checks cover exclusive pairing, threshold handling, pressure balance, source provenance, normal independent-reactor totals, duplicate rejection and old-native bridge rejection. The second command passed in 109.75 seconds and adds direct dispatcher coverage for fallback and preservation of redundant display markers.
+
+Patched-only extraction covered `_form_cycles`, `_rust_cycle_segmentation_core`, and `test_cycle_pairing_excludes_reused_troughs`. Python `compile(...)` and docstring inspection passed. Final static commands:
+
+```powershell
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --ignore F821 .tmp_overlap_validation
+.\.venv-314t\Scripts\python.exe -m ruff format --target-version py312 --check .tmp_overlap_validation
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F401,F811 .tmp_overlap_validation
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"
+rustfmt --check --edition 2024 .tmp_overlap_validation/changed_pairing.rs
+```
+
+All passed. Rust formatting/parsing was limited to the changed pairing block; an initial full-function extraction exposed an unrelated existing compact-conditional formatting difference, which was left untouched. A slow whole-source AST extraction was stopped in favor of extracting only the patched functions. Temporary extracts are deleted before handoff.
+
+Cargo preflight used `Get-Command cargo | Select-Object Source,CommandType`, `Test-Path "$env:USERPROFILE\.cargo\bin\cargo.exe"`, and `cargo --version`: usable application `C:\Users\mmoheban\.cargo\bin\cargo.exe`, present, Cargo 1.93.1. `cargo check --manifest-path rust_ext/Cargo.toml --offline` could not compile dependency build scripts because MSVC `link.exe` is missing; `Get-Command link.exe -ErrorAction SilentlyContinue | Select-Object Source` found no linker. Compiled Rust parity is therefore unverified. Python fallback and compatibility rejection were validated instead. No version or git actions were performed; broader UI/export checks were outside this cycle-formation change.
+
+Suggested commit message: **Fixed overlapping cycle formation and fallback from older Rust extensions.**

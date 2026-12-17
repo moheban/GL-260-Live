@@ -167,6 +167,93 @@ def test_trace_scoped_cycles_keep_independent_endpoints():
         )
 
 
+def test_cycle_pairing_excludes_reused_troughs(app, monkeypatch):
+    """Verify exclusive cycle formation and fallback from overlapping old kernels.
+
+    app supplies production pairing/bridge functions; monkeypatch isolates native
+    lookup. Local pressure arrays include redundant peaks and a rejected small
+    drop. Returns None; assertions expose duplicated inventory or lost cycles.
+    No workbook, settings, or source markers are changed.
+    """
+    pressure = np.array([5.0, 4.5, 3.0, 3.1, 5.0, 2.0])
+    peaks, troughs = [0, 1, 3, 4], [2, 5]
+    rows, total = app.UnifiedApp._form_cycles(None, pressure, peaks, troughs, 1.5)
+    assert [(r["peak_idx"], r["trough_idx"]) for r in rows] == [(0, 2), (4, 5)]
+    assert total == pytest.approx(5.0)
+    cycles = {
+        "trace_cycles": {
+            "P1": [
+                {
+                    "cycle_id": i,
+                    "peak_index": r["peak_idx"],
+                    "trough_index": r["trough_idx"],
+                }
+                for i, r in enumerate(rows, 1)
+            ]
+        }
+    }
+    _, columns, reactor = fixture_data()
+    columns.update(P1=pressure, T1=np.full(len(pressure), 300.0))
+    payload, _, _ = analyze_reactors([reactor], columns, cycles)
+    assert payload["total_moles_ideal"] == pytest.approx(5 / (R_L_ATM * 300))
+    old_rows = [rows[0], {**rows[0], "peak_idx": 1}, rows[1]]
+    native_payload = dict(
+        peaks=peaks,
+        troughs=troughs,
+        plot_peaks=peaks,
+        plot_troughs=troughs,
+        cycles=old_rows,
+        total_drop=6.5,
+        selection_size=len(pressure),
+    )
+    monkeypatch.setattr(
+        app,
+        "_load_rust_backend",
+        lambda: SimpleNamespace(cycle_segmentation_core=lambda *_args: native_payload),
+    )
+    kwargs = dict(
+        y_arr=pressure,
+        mask_arr=np.ones(len(pressure), dtype=bool),
+        auto_peaks=set(),
+        auto_troughs=set(),
+        add_peaks=set(peaks),
+        add_troughs=set(troughs),
+        rm_peaks=set(),
+        rm_troughs=set(),
+        min_cycle_drop=1.5,
+        ignore_min_drop=False,
+        manual_only=True,
+    )
+    assert app._rust_cycle_segmentation_core(**kwargs) is None
+    # Exercise the owning dispatcher, not only the bridge's rejection result.
+    owner = SimpleNamespace(
+        _form_cycles=lambda *args: app.UnifiedApp._form_cycles(None, *args)
+    )
+    segmented = app.UnifiedApp._compute_cycle_segmentation(
+        owner,
+        np.arange(len(pressure)),
+        pressure,
+        kwargs["mask_arr"],
+        1,
+        1,
+        1,
+        1,
+        1,
+        1.5,
+        False,
+        False,
+        None,
+        {"add_peaks": set(peaks), "add_troughs": set(troughs)},
+        manual_only=True,
+    )
+    assert segmented["segmentation_backend"] == "python"
+    assert segmented["cycles"] == rows
+    assert set(segmented["plot_peaks"]) == set(peaks)
+    native_payload.update(cycles=rows, total_drop=total)
+    accepted = app._rust_cycle_segmentation_core(**kwargs)
+    assert accepted["cycles"] == rows and accepted["total_drop"] == total
+
+
 def test_methyl_formate_stoichiometry_and_profile_state(app):
     """Exercise actual template parser/core routing and JSON state normalizer.
 

@@ -5696,6 +5696,13 @@ fn plot_envelope_indices_core(
 
 #[pyfunction]
 #[pyo3(signature = (y_values, mask, auto_peaks, auto_troughs, add_peaks, add_troughs, rm_peaks, rm_troughs, min_cycle_drop, ignore_min_drop=false, manual_only=false))]
+/// Form exclusive pressure-loss cycles so redundant peaks cannot duplicate uptake.
+///
+/// Inputs are row-aligned PSI values and an inclusion mask, automatic/add/remove
+/// sample-index vectors, a minimum PSI drop, and threshold/manual-only flags.
+/// Returns a Python dictionary of accepted cycles, summed PSI loss, display
+/// markers and selection size. Inputs are read-only; empty selections return
+/// empty results. Python allocation/conversion failures propagate as PyErr.
 fn cycle_segmentation_core(
     py: Python<'_>,
     y_values: PyReadonlyArray1<'_, f64>,
@@ -5794,7 +5801,13 @@ fn cycle_segmentation_core(
     let mut cycle_peaks = BTreeSet::new();
     let mut cycle_troughs = BTreeSet::new();
     let mut t_ptr = 0usize;
+    let mut previous_end = None;
     for peak_idx in &peaks {
+        // Match Python: an accepted interval owns its inventory loss. Keep
+        // enclosed markers for display without pairing them to the same trough.
+        if previous_end.is_some_and(|end| *peak_idx < end) {
+            continue;
+        }
         while t_ptr < troughs.len() && troughs[t_ptr] <= *peak_idx {
             t_ptr += 1;
         }
@@ -5816,6 +5829,7 @@ fn cycle_segmentation_core(
             total_drop += delta_p;
             cycle_peaks.insert(*peak_idx);
             cycle_troughs.insert(trough_idx);
+            previous_end = Some(trough_idx);
         }
     }
 

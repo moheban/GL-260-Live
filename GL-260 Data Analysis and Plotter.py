@@ -37431,7 +37431,8 @@ def _rust_cycle_segmentation_core(
     Inputs:
         Mirrors Python segmentation merge parameters after auto-detection.
     Outputs:
-        Validated segmentation payload or `None` when fallback is required.
+        Validated, non-overlapping segmentation payload or `None` when fallback
+        is required, including older extensions that reuse a trough.
     Side Effects:
         May update cached Rust import error state when runtime failures occur.
     Exceptions:
@@ -37443,7 +37444,9 @@ def _rust_cycle_segmentation_core(
     resolver = getattr(backend, "cycle_segmentation_core", None)
     if not callable(resolver):
         return None
-    mask_len = min(int(np.asarray(mask_arr, dtype=bool).size), int(np.asarray(y_arr).size))
+    mask_len = min(
+        int(np.asarray(mask_arr, dtype=bool).size), int(np.asarray(y_arr).size)
+    )
     if mask_len <= 0:
         return None
     payload: Any = None
@@ -37497,12 +37500,17 @@ def _rust_cycle_segmentation_core(
     if not isinstance(raw_cycles, Sequence):
         return None
     cycles: List[Dict[str, Any]] = []
+    previous_end = -1
     # Iterate over raw_cycles to validate each cycle payload row.
     for row in raw_cycles:
         if not isinstance(row, Mapping):
             continue
         peak_idx = _safe_rust_int(row.get("peak_idx"), -1)
         trough_idx = _safe_rust_int(row.get("trough_idx"), -1)
+        # Older extensions paired consecutive peaks with the same trough. Reject
+        # that payload so the shared Python path forms exclusive intervals.
+        if peak_idx < previous_end or trough_idx <= peak_idx:
+            return None
         if (
             peak_idx < 0
             or trough_idx < 0
@@ -37515,7 +37523,11 @@ def _rust_cycle_segmentation_core(
         peak_val = _safe_rust_float(row.get("peak"), float("nan"))
         trough_val = _safe_rust_float(row.get("trough"), float("nan"))
         delta_p = _safe_rust_float(row.get("delta_P"), float("nan"))
-        if not (math.isfinite(peak_val) and math.isfinite(trough_val) and math.isfinite(delta_p)):
+        if not (
+            math.isfinite(peak_val)
+            and math.isfinite(trough_val)
+            and math.isfinite(delta_p)
+        ):
             continue
         # Align peak/trough with source arrays to preserve Python schema semantics.
         if not (
@@ -37532,6 +37544,7 @@ def _rust_cycle_segmentation_core(
                 "delta_P": float(delta_p),
             }
         )
+        previous_end = trough_idx
     if not cycles and (peaks or troughs):
         return None
     return {
@@ -172321,8 +172334,14 @@ class UnifiedApp(tk.Tk):
                 pass
 
     def _form_cycles(self, y_all, peaks_idx, troughs_idx, min_drop):
-        """Perform form cycles.
-        Used to keep the workflow logic localized and testable."""
+        """Pair ordered pressure markers into exclusive consumption intervals.
+
+        y_all is the pressure array, peaks_idx/troughs_idx are ascending sample
+        indices, and min_drop is the minimum accepted pressure loss in PSI.
+        Returns (cycle dictionaries, total pressure loss). Once an interval is
+        accepted, enclosed peaks cannot reuse its trough and double-count gas.
+        Inputs and markers are unchanged; invalid indices propagate errors.
+        """
 
         cycles = []
 
@@ -172331,19 +172350,21 @@ class UnifiedApp(tk.Tk):
         ti = 0
 
         troughs_idx = list(troughs_idx)
+        previous_end = -1
 
-        # Iterate over peaks_idx to apply the per-item logic.
+        # Preserve the first qualifying interval and leave redundant peak markers
+        # available for display without counting its inventory loss again.
         for pk in peaks_idx:
+            if pk < previous_end:
+                continue
 
             # find first trough with index > pk
 
-            # Repeat while ti < len(troughs_idx) and troughs_idx[ti] <= pk to advance the looped workflow.
+            # Ignore troughs that precede this peak; consumption runs forward.
             while ti < len(troughs_idx) and troughs_idx[ti] <= pk:
-
                 ti += 1
 
             if ti >= len(troughs_idx):
-
                 break
 
             tr = troughs_idx[ti]
@@ -172351,7 +172372,6 @@ class UnifiedApp(tk.Tk):
             dP = float(y_all[pk] - y_all[tr])
 
             if dP >= min_drop:
-
                 cycles.append(
                     {
                         "peak_idx": int(pk),
@@ -172363,8 +172383,10 @@ class UnifiedApp(tk.Tk):
                 )
 
                 total += dP
+                previous_end = tr
 
         return cycles, total
+
 
     def _markers_for_display(
         self,
