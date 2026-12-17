@@ -30,6 +30,12 @@ def test_completed_figure_observers_preserve_paint(app):
         assert not fig.stale
         assert signature == app._combined_final_layout_geometry_signature(fig, ax)
         assert not fig.stale
+        for observer in (
+            app.UnifiedApp._overlay_layout_decision_signature,
+            app.UnifiedApp._combined_rendered_geometry_signature,
+        ):
+            assert observer(SimpleNamespace(), fig) is not None
+            assert not fig.stale
     finally:
         app.plt.close(fig)
 

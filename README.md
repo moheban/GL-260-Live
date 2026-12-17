@@ -14,6 +14,8 @@ Current application: `v5.0.0`. Documentation refreshed December 15, 2026.
 
 Latest workflow highlights:
 
+- Fixed Plot Preview fitting on laptop/high-DPI displays: export pages now scale proportionally to the available canvas, including text and legends, with aligned navigation and element dragging. Combined preview opening geometry reserves toolbar space before fitting the page.
+- Fixed missing Combined temperature colorbars during worker figure construction by attaching a renderer before measuring scale decorations. Refresh completion geometry checks now preserve the finished paint so they cannot leave the splash waiting on their own measurements.
 - Fixed the Combined plot splash remaining at 92% when saved text uses wrapping: the post-draw visibility audit now measures detached artist copies, preventing Matplotlib text measurement from invalidating the completed paint with no redraw queued.
 - Fixed fresh Combined Triple-Axis plots remaining behind “Final Layout Adjustments” in single-pass mode: the completed draw now requests paint-confirmed overlay removal without waiting for a disabled refresh pass, and legend debug logging no longer invalidates the finished paint.
 - Added endpoint-calibrated pressure uptake to Reaction Dashboard, with visible start/end anchors in Cycle Analysis, explicit endpoint confirmation, effective gas-headspace estimation, and Rust/Python calculation paths.

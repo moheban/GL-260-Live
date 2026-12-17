@@ -7,6 +7,38 @@ import pytest
 pytest_plugins = ("test_reaction_endpoint_calibration",)
 
 
+def test_colorbar_initializes_renderer_for_worker_figure(app):
+    """Create a temperature scale before a worker Figure has a raster backend.
+
+    Takes the isolated app fixture and returns None. Creates and closes a local
+    figure; verifies the real worker construction contract without installing a
+    renderer in the test. Assertion failures expose missing colorbar creation.
+    """
+    fig = app.Figure(figsize=(11, 8.5))
+    axis = fig.add_subplot()
+    visual = app.TemperatureVisual(
+        [0, 1],
+        [20, 30],
+        dict(
+            colormap="turbo",
+            show_colorbar=True,
+            colorbar_location="right",
+            colorbar_width=0.025,
+            colorbar_pad=0.02,
+            label="Temperature (C)",
+        ),
+        "z",
+    )
+    try:
+        assert not callable(getattr(fig.canvas, "get_renderer", None))
+        assert app.create_temperature_colorbar(fig, axis, visual) is not None
+        assert fig._gl260_temperature_colorbar_status["created"]
+        fig.canvas.draw()
+        assert any(getattr(a, "_gl260_temperature_colorbar", False) for a in fig.axes)
+    finally:
+        app.plt.close(fig)
+
+
 @pytest.mark.parametrize("size", [(17, 8.5), (11, 8.5)])
 def test_colorbar_reflow_ignores_title_and_legend(app, size):
     """Keep the bar on canvas across reflows with exterior text.

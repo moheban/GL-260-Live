@@ -2540,6 +2540,23 @@ from matplotlib.backends.backend_tkagg import (
 class FigureCanvasTkAgg(_FigureCanvasTkAgg):
     """Keep every embedded preview at its own monitor DPI and allocated size."""
 
+    def __init__(self, figure=None, master=None, *, fit_export_page=False):
+        """Create a Tk canvas with optional proportional export-page fitting.
+
+        Figure and master are the backend's figure and Tk parent. The boolean
+        fit_export_page preserves the initial page inches while scaling its
+        raster to available pixels. Returns None; creates Tk widgets. Backend
+        construction errors propagate. Ordinary display canvases retain their
+        existing resize behavior.
+        """
+        self._gl260_preview_inches = (
+            tuple(figure.get_size_inches())
+            if fit_export_page and figure is not None
+            else None
+        )
+        self._gl260_preview_offset = (0.0, 0.0)
+        super().__init__(figure=figure, master=master)
+
     def draw(self):
         """Rasterize and blit before recording a figure as ready for reveal.
 
@@ -2582,16 +2599,44 @@ class FigureCanvasTkAgg(_FigureCanvasTkAgg):
             pass
 
     def resize(self, event):
-        """Resize the preview backing store using its current monitor DPI.
+        """Resize a display or fit an export page into the allocated pixels.
 
-        Takes a Tk configure event with pixel width/height; returns None. Refreshes
-        figure DPI before the backend converts pixels to inches, preventing stale
-        high-DPI text after undocking. Toolkit errors follow backend handling.
+        Takes a Tk configure event with pixel width/height; returns None. Export
+        previews preserve page inches and scale all artists together, centering
+        unused space. Other canvases follow current monitor DPI. Updates figure,
+        backing image, pointer offsets, and queued draw; backend errors propagate.
         """
+        page = self._gl260_preview_inches
+        if page is not None:
+            width, height = max(1, event.width), max(1, event.height)
+            dpi = min(width / page[0], height / page[1])
+            self.figure.set_dpi(dpi)
+            fitted_width, fitted_height = page[0] * dpi, page[1] * dpi
+            # Fit the raster as one page instead of squeezing its axes around
+            # unchanged point-sized labels on a small, high-DPI laptop screen.
+            self._gl260_preview_offset = (
+                (width - fitted_width) / 2,
+                (height - fitted_height) / 2,
+            )
+            super().resize(SimpleNamespace(width=fitted_width, height=fitted_height))
+            self._tkcanvas.coords(self._tkcanvas_image_region, width / 2, height / 2)
+            return
         ratio = _detect_windows_scale(self.get_tk_widget().winfo_toplevel().winfo_id())
         if ratio is not None:
             self._set_device_pixel_ratio(ratio)
         super().resize(event)
+
+    def _event_mpl_coords(self, event):
+        """Translate Tk pointer pixels into the centered preview raster.
+
+        Accepts a Tk mouse event and returns Matplotlib (x, y) pixel coordinates.
+        Subtracts page padding so toolbar navigation and element dragging stay
+        aligned after fitting. No side effects; backend conversion errors
+        propagate. Display canvases have zero padding.
+        """
+        x, y = super()._event_mpl_coords(event)
+        offset_x, offset_y = self._gl260_preview_offset
+        return x - offset_x, y + offset_y
 
 from matplotlib.widgets import SpanSelector
 
@@ -89590,6 +89635,8 @@ def create_temperature_colorbar(
     Side Effects:
         Replaces any prior temperature colorbar, creates and registers a colorbar
         Axes and artist above data/overlay axes, and records render status.
+        Attaches an Agg renderer to an unembedded Figure whose default base
+        canvas cannot measure decorations; existing rendering backends are kept.
         Synchronizes reserved right margin with the layout manager and Combined
         wizard suggestions so later solves and settings rebuilds retain it.
     Exceptions:
@@ -89614,7 +89661,9 @@ def create_temperature_colorbar(
         pad = float(visual.config["colorbar_pad"])
         vertical = location in {"left", "right"}
         canvas = fig.canvas
-        if canvas is None:
+        if canvas is None or not callable(getattr(canvas, "get_renderer", None)):
+            # A newly built Figure already has a base canvas, but that canvas
+            # cannot measure text. Worker builds need Agg before bar placement.
             canvas = FigureCanvasAgg(fig)
             fig.set_canvas(canvas)
         canvas.draw()
@@ -133598,9 +133647,7 @@ class UnifiedApp(tk.Tk):
             try:
                 bbox = legend.get_bbox_to_anchor()
                 bounds = (
-                    tuple(_norm_num(v) for v in bbox.bounds)
-                    if bbox is not None
-                    else None
+                    tuple(_norm_num(v) for v in bbox.bounds) if bbox is not None else None
                 )
             except Exception:
                 bounds = None
@@ -133623,7 +133670,8 @@ class UnifiedApp(tk.Tk):
             Tuple signature containing figure size, subplot parameters, and
             non-legend axis geometry/visibility; returns None when unavailable.
         Side Effects:
-            None.
+            None; reads rendered boxes without applying aspect or invalidating
+            the completed draw used to release the refresh splash.
         Exceptions:
             Internal lookups are guarded; missing values degrade to None.
         """
@@ -133669,7 +133717,11 @@ class UnifiedApp(tk.Tk):
                 except Exception:
                     visible = True
                 try:
-                    bounds = tuple(_norm_num(v) for v in ax.get_position().bounds)
+                    # get_position() applies aspect and invalidates screen paint.
+                    bounds = tuple(
+                        _norm_num(v)
+                        for v in ax.bbox.transformed(fig.transFigure.inverted()).bounds
+                    )
                 except Exception:
                     bounds = None
                 axes_sig.append((idx, role, visible, bounds))
@@ -134066,7 +134118,13 @@ class UnifiedApp(tk.Tk):
             pass
 
     def _combined_rendered_geometry_signature(self, fig: Optional[Figure]) -> Any:
-        """Build a rendered-geometry signature for combined overlays."""
+        """Observe Combined geometry without invalidating completed screen paint.
+
+        Accepts an optional Figure and returns a hashable geometry/legend tuple,
+        or None when absent. Used by overlay completion when the compact geometry
+        signature is unavailable. Reads rendered boxes, limits and anchors only;
+        unavailable fields degrade to None without raising or mutating artists.
+        """
         if fig is None:
             return None
 
@@ -134108,7 +134166,12 @@ class UnifiedApp(tk.Tk):
                     continue
                 role = str(getattr(ax, "_gl260_axis_role", "") or "")
                 try:
-                    bounds = tuple(_norm_num(v) for v in ax.get_position().bounds)
+                    # Read the rendered position without Matplotlib apply_aspect,
+                    # which would invalidate the paint this signature observes.
+                    bounds = tuple(
+                        _norm_num(v)
+                        for v in ax.bbox.transformed(fig.transFigure.inverted()).bounds
+                    )
                 except Exception:
                     bounds = None
                 try:
@@ -147050,8 +147113,9 @@ class UnifiedApp(tk.Tk):
         Why:
             The loading overlay needs an explicit initial size, but retaining
             that size can compress the 11-by-8.5 preview canvas after its chrome
-            is installed. A one-shot ready-state resize lets the complete plot
-            fit without overriding later user-driven window resizing.
+            is installed. Fit the page proportionally below the measured chrome
+            so laptop work areas do not squeeze its export aspect ratio. This
+            one-shot adjustment preserves later user-driven window resizing.
         Inputs:
             None. Preview window/content references are read from application
             state after Tk canvas installation.
@@ -147076,8 +147140,29 @@ class UnifiedApp(tk.Tk):
             requested_width = max(640, int(content.winfo_reqwidth()))
             requested_height = max(480, int(content.winfo_reqheight()))
             screen_x, screen_y, screen_width, screen_height = _display_workarea(window)
-            target_width = min(requested_width, max(640, screen_width - 48))
-            target_height = min(requested_height, max(480, screen_height - 96))
+            available_width = max(1, screen_width - 48)
+            available_height = max(1, screen_height - 96)
+            canvas = getattr(self, "_combined_plot_preview_canvas", None)
+            if canvas is not None:
+                widget = canvas.get_tk_widget()
+                page_width = max(1, int(widget.winfo_reqwidth()))
+                page_height = max(1, int(widget.winfo_reqheight()))
+                chrome_height = max(0, requested_height - page_height)
+                # Reserve toolbar/control space before fitting the page; fitting
+                # the full window distorts the canvas aspect on smaller screens.
+                scale = min(
+                    1.0,
+                    available_width / page_width,
+                    max(1, available_height - chrome_height) / page_height,
+                )
+                requested_width = max(
+                    int(page_width * scale),
+                    requested_width - page_width,
+                    640,
+                )
+                requested_height = int(page_height * scale) + chrome_height
+            target_width = min(requested_width, available_width)
+            target_height = min(requested_height, available_height)
             pos_x = screen_x + max(0, (screen_width - target_width) // 2)
             pos_y = screen_y + max(0, (screen_height - target_height) // 2)
             window.geometry(f"{target_width}x{target_height}+{pos_x}+{pos_y}")
@@ -147173,7 +147258,7 @@ class UnifiedApp(tk.Tk):
         window._preview_figure = fig
         for legend in _collect_gl260_legends(fig):
             _make_legend_draggable(legend, enabled=True)
-        canvas = FigureCanvasTkAgg(fig, master=window)
+        canvas = FigureCanvasTkAgg(fig, master=window, fit_export_page=True)
         toolbar = NavigationToolbar2Tk(canvas, window)
         toolbar.update()
         canvas.get_tk_widget().pack(fill="both", expand=True)
@@ -147682,7 +147767,9 @@ class UnifiedApp(tk.Tk):
                     # Best-effort guard; ignore failures to avoid interrupting the workflow.
                     pass
 
-                canvas = FigureCanvasTkAgg(fig, master=current_content)
+                canvas = FigureCanvasTkAgg(
+                    fig, master=current_content, fit_export_page=True
+                )
                 toolbar = NavigationToolbar2Tk(canvas, current_content)
                 toolbar.update()
                 toolbar.pack(side="top", fill="x")
@@ -217188,7 +217275,7 @@ class UnifiedApp(tk.Tk):
                 fig,
                 stage="preview_window_post_export_builder",
             )
-        canvas = FigureCanvasTkAgg(fig, master=content)
+        canvas = FigureCanvasTkAgg(fig, master=content, fit_export_page=True)
         toolbar = NavigationToolbar2Tk(canvas, content)
         toolbar.update()
         toolbar.pack(side="top", fill="x")
