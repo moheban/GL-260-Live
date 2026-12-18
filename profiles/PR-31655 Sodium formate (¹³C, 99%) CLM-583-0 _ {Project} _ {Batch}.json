@@ -131,7 +131,6 @@
             95838,
             96342,
             99702,
-            252139,
             253991,
             254266,
             254634
@@ -152,9 +151,9 @@
             86430,
             86658,
             89903,
-            90104,
-            90577,
-            92243,
+            90044,
+            90574,
+            92306,
             93189,
             93434,
             95422,
@@ -163,14 +162,13 @@
             96078,
             97972,
             101830,
-            252219,
             254245,
             254597,
             254862,
             313721
           ],
           "auto_detect_enabled": false,
-          "manual_revision": 77,
+          "manual_revision": 131,
           "rm_peaks": [],
           "rm_troughs": [],
           "schema_version": 1,
@@ -299,7 +297,6 @@
                 95838,
                 96342,
                 99702,
-                252139,
                 253991,
                 254266,
                 254634
@@ -320,9 +317,9 @@
                 86430,
                 86658,
                 89903,
-                90104,
-                90577,
-                92243,
+                90044,
+                90574,
+                92306,
                 93189,
                 93434,
                 95422,
@@ -331,7 +328,6 @@
                 96078,
                 97972,
                 101830,
-                252219,
                 254245,
                 254597,
                 254862,
@@ -339,12 +335,12 @@
               ],
               "auto_peaks": [],
               "auto_troughs": [],
-              "manual_revision": 77,
+              "manual_revision": 131,
               "rm_peaks": [],
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-12-17T10:58:35",
+          "updated_at": "2026-12-17T12:34:53",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -778,6 +774,109 @@
               "type": "arrow",
               "visible": true,
               "zorder": 17.0
+            },
+            {
+              "axes_target": "primary",
+              "coord_space": "data_x_axes_y",
+              "geometry": {
+                "text": "Reaction Complete",
+                "wrap_width_x": 0.16308994653935194,
+                "x": 0.7093892534522244,
+                "y": 0.32234134373881196
+              },
+              "id": "39f0a39a-ad4e-405a-b734-5ae9efacd560",
+              "locked": false,
+              "name": "Text 4",
+              "style": {
+                "alpha": 0.9,
+                "bbox_alpha": 0.85,
+                "bbox_boxstyle": "round",
+                "bbox_edgecolor": "none",
+                "bbox_facecolor": "#ffffff",
+                "bbox_linestyle": "solid",
+                "bbox_linewidth": 1.0,
+                "bbox_pad": 0.3,
+                "bbox_shadow": true,
+                "bbox_shadow_alpha": 0.35,
+                "bbox_shadow_color": "#000000",
+                "bbox_shadow_offset_x": 2.0,
+                "bbox_shadow_offset_y": -2.0,
+                "color": "#000000",
+                "fontfamily": "STIXGeneral",
+                "fontsize": 10.0,
+                "fontweight": "normal",
+                "linestyle": "solid",
+                "linewidth": 1.5,
+                "text_align": "center",
+                "text_valign": "center"
+              },
+              "type": "text",
+              "visible": true,
+              "zorder": 18.0
+            },
+            {
+              "axes_target": "primary",
+              "coord_space": "data",
+              "geometry": {
+                "x0": 0.6723202129563968,
+                "x1": 0.7684993450536792,
+                "y0": 1072.3501420669786,
+                "y1": 739.1927862501143
+              },
+              "id": "7647a28e-e7b6-4dca-8217-36314ab96abb",
+              "locked": false,
+              "name": "Circle 5",
+              "style": {
+                "alpha": 0.9,
+                "color": "#000000",
+                "edgecolor": "#000000",
+                "facecolor": "none",
+                "linestyle": "solid",
+                "linewidth": 1.5
+              },
+              "type": "circle",
+              "visible": true,
+              "zorder": 19.0
+            },
+            {
+              "axes_target": "primary",
+              "coord_space": "data_x_axes_y",
+              "geometry": {
+                "x0": 0.7184060470863447,
+                "x1": 0.7194079130456914,
+                "y0": 0.33832700105183394,
+                "y1": 0.5924989523288827
+              },
+              "id": "7046df2d-b985-444f-814f-ee9c333430c2",
+              "locked": false,
+              "name": "Arrow 6",
+              "style": {
+                "alpha": 0.9,
+                "arrowstyle": "->",
+                "bbox_alpha": 0.85,
+                "bbox_boxstyle": "round",
+                "bbox_edgecolor": "none",
+                "bbox_facecolor": "white",
+                "bbox_linestyle": "solid",
+                "bbox_linewidth": 1.0,
+                "bbox_pad": 0.3,
+                "bbox_shadow": false,
+                "bbox_shadow_alpha": 0.35,
+                "bbox_shadow_color": "#000000",
+                "bbox_shadow_offset_x": 2.0,
+                "bbox_shadow_offset_y": -2.0,
+                "color": "#000000",
+                "fontfamily": "STIXGeneral",
+                "fontsize": 10.0,
+                "fontweight": "normal",
+                "linestyle": "solid",
+                "linewidth": 1.5,
+                "text_align": "left",
+                "text_valign": "bottom"
+              },
+              "type": "arrow",
+              "visible": true,
+              "zorder": 20.0
             }
           ],
           "fig_cycle_timeline": []
@@ -881,8 +980,8 @@
           "combined_calculated_trace_extensions_enabled": false,
           "combined_center_plot_legend": false,
           "combined_cycle_legend_anchor": [
-            0.07699733821579718,
-            0.8200425198093736
+            0.13933625727122287,
+            0.8360350422024406
           ],
           "combined_cycle_legend_anchor_mode": "loc_tuple",
           "combined_cycle_legend_anchor_space": "axes",
@@ -943,8 +1042,8 @@
           "combined_cycle_legend_enable_drag": true,
           "combined_cycle_legend_fontsize": 10.0,
           "combined_cycle_legend_loc": [
-            0.07699733821579718,
-            0.8200425198093736
+            0.13933625727122287,
+            0.8360350422024406
           ],
           "combined_cycle_legend_loc_choice": "upper right",
           "combined_cycle_legend_lock_position": false,
@@ -964,16 +1063,20 @@
               0.7017694714550486
             ],
             "key:y1::Reactor Pressure 1 (PSI)": [
-              0.07699733821579718,
-              0.8200425198093736
+              0.13933625727122287,
+              0.8360350422024406
             ],
             "key:y1::Reactor Pressure 2 (PSI)": [
-              0.31410752588734436,
-              0.8184439540780716
+              0.3214739710768154,
+              0.8376336079337431
             ]
           },
           "combined_cycle_legend_ref_axis": "main",
           "combined_cycle_legend_ref_corner": "center",
+          "combined_cycle_legend_scales": {
+            "key:y1::Reactor Pressure 1 (PSI)": 0.7507222565727891,
+            "key:y1::Reactor Pressure 2 (PSI)": 0.7495228360671649
+          },
           "combined_deriv_axis_label": "First Derivative Moving Average (\u0394PSI/\u0394hour)",
           "combined_deriv_axis_offset": 1.0738336946738871,
           "combined_deriv_labelpad": 16.0,
@@ -1486,7 +1589,7 @@
           "enable_deriv_axis": true,
           "enable_temp_axis": true,
           "include_moles_in_core_plot_legend": false,
-          "max_time": 3.0,
+          "max_time": 3.06,
           "max_y": 1250.0,
           "min_cycle_drop": 10.0,
           "min_time": -0.03,
@@ -1736,7 +1839,7 @@
             "methanol_mass_g": "1500"
           }
         },
-        "selected_sheet": "Sheet1",
+        "selected_sheet": "Reaction Day 5.2",
         "selected_sheets": [
           "Reaction Day 1",
           "Reaction Day 1.1",
@@ -1744,7 +1847,8 @@
           "Reaction Day 2.1",
           "Reaction Day 2.2",
           "Reaction Day 2.3-5",
-          "Reaction Day 5.1"
+          "Reaction Day 5.1",
+          "Reaction Day 5.2"
         ]
       }
     }
@@ -1879,7 +1983,6 @@
         95838,
         96342,
         99702,
-        252139,
         253991,
         254266,
         254634
@@ -1900,9 +2003,9 @@
         86430,
         86658,
         89903,
-        90104,
-        90577,
-        92243,
+        90044,
+        90574,
+        92306,
         93189,
         93434,
         95422,
@@ -1911,14 +2014,13 @@
         96078,
         97972,
         101830,
-        252219,
         254245,
         254597,
         254862,
         313721
       ],
       "auto_detect_enabled": false,
-      "manual_revision": 77,
+      "manual_revision": 131,
       "rm_peaks": [],
       "rm_troughs": [],
       "schema_version": 1,
@@ -2047,7 +2149,6 @@
             95838,
             96342,
             99702,
-            252139,
             253991,
             254266,
             254634
@@ -2068,9 +2169,9 @@
             86430,
             86658,
             89903,
-            90104,
-            90577,
-            92243,
+            90044,
+            90574,
+            92306,
             93189,
             93434,
             95422,
@@ -2079,7 +2180,6 @@
             96078,
             97972,
             101830,
-            252219,
             254245,
             254597,
             254862,
@@ -2087,12 +2187,12 @@
           ],
           "auto_peaks": [],
           "auto_troughs": [],
-          "manual_revision": 77,
+          "manual_revision": 131,
           "rm_peaks": [],
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-12-17T10:58:35",
+      "updated_at": "2026-12-17T12:34:53",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-31655 Sodium formate (\u00b9\u00b3C, 99%) CLM-583-0/Sodium formate (\u00b9\u00b3C, 99%) Master Data Spreadsheet.xlsx",
@@ -2526,6 +2626,109 @@
           "type": "arrow",
           "visible": true,
           "zorder": 17.0
+        },
+        {
+          "axes_target": "primary",
+          "coord_space": "data_x_axes_y",
+          "geometry": {
+            "text": "Reaction Complete",
+            "wrap_width_x": 0.16308994653935194,
+            "x": 0.7093892534522244,
+            "y": 0.32234134373881196
+          },
+          "id": "39f0a39a-ad4e-405a-b734-5ae9efacd560",
+          "locked": false,
+          "name": "Text 4",
+          "style": {
+            "alpha": 0.9,
+            "bbox_alpha": 0.85,
+            "bbox_boxstyle": "round",
+            "bbox_edgecolor": "none",
+            "bbox_facecolor": "#ffffff",
+            "bbox_linestyle": "solid",
+            "bbox_linewidth": 1.0,
+            "bbox_pad": 0.3,
+            "bbox_shadow": true,
+            "bbox_shadow_alpha": 0.35,
+            "bbox_shadow_color": "#000000",
+            "bbox_shadow_offset_x": 2.0,
+            "bbox_shadow_offset_y": -2.0,
+            "color": "#000000",
+            "fontfamily": "STIXGeneral",
+            "fontsize": 10.0,
+            "fontweight": "normal",
+            "linestyle": "solid",
+            "linewidth": 1.5,
+            "text_align": "center",
+            "text_valign": "center"
+          },
+          "type": "text",
+          "visible": true,
+          "zorder": 18.0
+        },
+        {
+          "axes_target": "primary",
+          "coord_space": "data",
+          "geometry": {
+            "x0": 0.6723202129563968,
+            "x1": 0.7684993450536792,
+            "y0": 1072.3501420669786,
+            "y1": 739.1927862501143
+          },
+          "id": "7647a28e-e7b6-4dca-8217-36314ab96abb",
+          "locked": false,
+          "name": "Circle 5",
+          "style": {
+            "alpha": 0.9,
+            "color": "#000000",
+            "edgecolor": "#000000",
+            "facecolor": "none",
+            "linestyle": "solid",
+            "linewidth": 1.5
+          },
+          "type": "circle",
+          "visible": true,
+          "zorder": 19.0
+        },
+        {
+          "axes_target": "primary",
+          "coord_space": "data_x_axes_y",
+          "geometry": {
+            "x0": 0.7184060470863447,
+            "x1": 0.7194079130456914,
+            "y0": 0.33832700105183394,
+            "y1": 0.5924989523288827
+          },
+          "id": "7046df2d-b985-444f-814f-ee9c333430c2",
+          "locked": false,
+          "name": "Arrow 6",
+          "style": {
+            "alpha": 0.9,
+            "arrowstyle": "->",
+            "bbox_alpha": 0.85,
+            "bbox_boxstyle": "round",
+            "bbox_edgecolor": "none",
+            "bbox_facecolor": "white",
+            "bbox_linestyle": "solid",
+            "bbox_linewidth": 1.0,
+            "bbox_pad": 0.3,
+            "bbox_shadow": false,
+            "bbox_shadow_alpha": 0.35,
+            "bbox_shadow_color": "#000000",
+            "bbox_shadow_offset_x": 2.0,
+            "bbox_shadow_offset_y": -2.0,
+            "color": "#000000",
+            "fontfamily": "STIXGeneral",
+            "fontsize": 10.0,
+            "fontweight": "normal",
+            "linestyle": "solid",
+            "linewidth": 1.5,
+            "text_align": "left",
+            "text_valign": "bottom"
+          },
+          "type": "arrow",
+          "visible": true,
+          "zorder": 20.0
         }
       ],
       "fig_cycle_timeline": []
@@ -2629,8 +2832,8 @@
       "combined_calculated_trace_extensions_enabled": false,
       "combined_center_plot_legend": false,
       "combined_cycle_legend_anchor": [
-        0.07699733821579718,
-        0.8200425198093736
+        0.13933625727122287,
+        0.8360350422024406
       ],
       "combined_cycle_legend_anchor_mode": "loc_tuple",
       "combined_cycle_legend_anchor_space": "axes",
@@ -2691,8 +2894,8 @@
       "combined_cycle_legend_enable_drag": true,
       "combined_cycle_legend_fontsize": 10.0,
       "combined_cycle_legend_loc": [
-        0.07699733821579718,
-        0.8200425198093736
+        0.13933625727122287,
+        0.8360350422024406
       ],
       "combined_cycle_legend_loc_choice": "upper right",
       "combined_cycle_legend_lock_position": false,
@@ -2712,16 +2915,20 @@
           0.7017694714550486
         ],
         "key:y1::Reactor Pressure 1 (PSI)": [
-          0.07699733821579718,
-          0.8200425198093736
+          0.13933625727122287,
+          0.8360350422024406
         ],
         "key:y1::Reactor Pressure 2 (PSI)": [
-          0.31410752588734436,
-          0.8184439540780716
+          0.3214739710768154,
+          0.8376336079337431
         ]
       },
       "combined_cycle_legend_ref_axis": "main",
       "combined_cycle_legend_ref_corner": "center",
+      "combined_cycle_legend_scales": {
+        "key:y1::Reactor Pressure 1 (PSI)": 0.7507222565727891,
+        "key:y1::Reactor Pressure 2 (PSI)": 0.7495228360671649
+      },
       "combined_deriv_axis_label": "First Derivative Moving Average (\u0394PSI/\u0394hour)",
       "combined_deriv_axis_offset": 1.0738336946738871,
       "combined_deriv_labelpad": 16.0,
@@ -3234,7 +3441,7 @@
       "enable_deriv_axis": true,
       "enable_temp_axis": true,
       "include_moles_in_core_plot_legend": false,
-      "max_time": 3.0,
+      "max_time": 3.06,
       "max_y": 1250.0,
       "min_cycle_drop": 10.0,
       "min_time": -0.03,
@@ -3484,7 +3691,7 @@
         "methanol_mass_g": "1500"
       }
     },
-    "selected_sheet": "Sheet1",
+    "selected_sheet": "Reaction Day 5.2",
     "selected_sheets": [
       "Reaction Day 1",
       "Reaction Day 1.1",
@@ -3492,9 +3699,10 @@
       "Reaction Day 2.1",
       "Reaction Day 2.2",
       "Reaction Day 2.3-5",
-      "Reaction Day 5.1"
+      "Reaction Day 5.1",
+      "Reaction Day 5.2"
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-17 10:58:35"
+  "updated_at": "2026-12-17 12:34:53"
 }

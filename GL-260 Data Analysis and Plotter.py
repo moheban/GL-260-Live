@@ -144025,21 +144025,29 @@ class UnifiedApp(tk.Tk):
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
 
-        format_order = ("png", "pdf", "svg")
+        format_order = ("png", "jpeg", "svg")
         format_specs = {
             "png": ("PNG files", "*.png"),
-            "pdf": ("PDF files", "*.pdf"),
+            "jpeg": ("JPEG files", "*.jpeg *.jpg"),
             "svg": ("SVG files", "*.svg"),
         }
 
         # Closure captures _add_plot_tab local context to keep helper logic scoped and invoked directly within _add_plot_tab.
         def _get_plot_export_formats_defaulted():
-            """Return plot export formats defaulted.
-            Used to retrieve plot export formats defaulted for downstream logic."""
+            """Return saved format selections for the generated plot controls.
+
+            Takes no arguments and returns a dict of format names to booleans.
+            Reads captured settings without mutating them; migrates an old PDF
+            selection to JPEG only when no explicit JPEG preference exists.
+            Invalid settings use SVG by default. No exceptions are expected.
+            """
             raw = settings.get("plot_export_formats")
             if not isinstance(raw, dict):
                 raw = {}
             normalized = {fmt: bool(raw.get(fmt, False)) for fmt in format_order}
+            # Preserve the replaced selection without overriding a newer JPEG choice.
+            if "jpeg" not in raw:
+                normalized["jpeg"] = bool(raw.get("pdf", False))
             if not any(normalized.values()):
                 normalized["svg"] = True
             return normalized
@@ -144101,7 +144109,8 @@ class UnifiedApp(tk.Tk):
             """Export the active plot tab in each selected file format.
 
             Purpose:
-                Save one or more output files for the current plot tab.
+                Save PNG, JPEG, or SVG files for the current plot tab, using
+                the configured export DPI for raster formats.
             Why:
                 Users can batch-save display plots while keeping export geometry
                 and profile margins consistent across formats.
@@ -144361,7 +144370,7 @@ class UnifiedApp(tk.Tk):
                             )
                         _sanitize_figure_text_artists(export_fig)
                         save_kwargs = {"format": fmt}
-                        if fmt.lower() in {"png", "pdf"}:
+                        if fmt.lower() in {"png", "jpeg"}:
                             save_kwargs["dpi"] = export_dpi
                         if fmt.lower() == "svg" and plot_key == "fig_combined":
                             export_fig, svg_dpi = self._prepare_combined_svg_export_figure(

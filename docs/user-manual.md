@@ -153,7 +153,7 @@ Provide a high-level map of tabs, menus, and workflow order.
   - Recovery: refresh profile load and re-run cycle/speciation workflows before compare.
 
 ### Related exports/artifacts
-- Plot exports (`PNG/PDF/SVG`)
+- Generated plot-window exports (`PNG/JPEG/SVG`)
 - Cycle timeline exports (`CSV/plot/table`)
 - Compare CSV export
 - Ledger CSV export
@@ -431,7 +431,7 @@ The existing y1/y3 and Z/Z2 companion groups still share their selected axis unl
   - Recovery: adjust export margins/label pads and validate with preview.
 
 ### Related exports/artifacts
-- Combined plot image/PDF/SVG exports.
+- Combined plot PNG/JPEG/SVG exports.
 - Final report combined plot pages.
 
 ![Combined triple-axis workflow](assets/screenshots/05-combined-triple-axis-workflow.png)
@@ -566,7 +566,7 @@ Export reproducible plot and cycle artifacts for validation, reporting, and exte
 - Relevant plot or cycle view already generated.
 
 ### Inputs
-- Plot export controls (`PNG/PDF/SVG`).
+- Plot export controls (`PNG/JPEG/SVG`).
 - Global export DPI setting.
 - Cycle export controls (summary PNG, results CSV, marker JSON/CSV).
 
@@ -593,7 +593,7 @@ Export reproducible plot and cycle artifacts for validation, reporting, and exte
   - Recovery: choose writable destination and avoid locked/open files.
 
 ### Related exports/artifacts
-- Plot file set (`PNG/PDF/SVG`)
+- Plot file set (`PNG/JPEG/SVG`)
 - Cycle summary and CSV exports
 
 ---
@@ -2060,7 +2060,7 @@ When the planning cycle timeline is opened in a new tab, choose **Plot Settings*
 
 ### Cycle Speciation Timeline new-tab layout and saving
 
-In the timeline tab, select **SVG** beside **Save As** to write an SVG; select additional formats to save PNG/PDF/SVG together under the same base filename. Timeline exports show progress while the figure is built and written, and report export preparation errors.
+In the timeline tab, select **SVG** beside **Save As** to write an SVG; select additional formats to save PNG/JPEG/SVG together under the same base filename. JPEG uses the configured export DPI and a `.jpeg` extension. Previously saved PDF selections in these controls become JPEG selections. Timeline exports show progress while the figure is built and written, and report export preparation errors.
 
 Move legends and Plot Elements in **Plot Preview**, then close the preview to transfer edits to the timeline display and its generated tab. Closing preserves manual legend placement after element-driven refreshes. Use **Layout Wizard** to check and correct excess whitespace; generated timeline tabs, their previews, and rebuilt exports allow measured local bottom and side margin corrections without rewriting saved margins. The combined triple axis workflow is unchanged.
 

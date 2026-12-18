@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="manual-source-sha256" content="bcd0dc09cc579de1bd458f0c190d460a57784eeeec31471a48c75bfc34149776">
+  <meta name="manual-source-sha256" content="1735e9834e579cad099adfbcff1cacda5f3c84439da6c66643f7fad0be593bf1">
   <title>GL-260 User Manual</title>
   <style>
     :root {
@@ -266,7 +266,7 @@
     <aside class="sidebar card" aria-label="Manual navigation">
       <div class="side-head">
         <h1>GL-260 User Manual</h1>
-        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>bcd0dc09cc579de1</code></div>
+        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>1735e9834e579cad</code></div>
       </div>
       <div class="side-tools">
         <label for="toc-filter">Filter sections</label>
@@ -704,7 +704,7 @@ preview reveals it immediately; failed builds also dismiss the overlay.</p>
 </ul>
 <h3 id="related-exportsartifacts_1">Related exports/artifacts<a class="headerlink" href="#related-exportsartifacts_1" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Plot exports (<code>PNG/PDF/SVG</code>)</li>
+<li>Generated plot-window exports (<code>PNG/JPEG/SVG</code>)</li>
 <li>Cycle timeline exports (<code>CSV/plot/table</code>)</li>
 <li>Compare CSV export</li>
 <li>Ledger CSV export</li>
@@ -990,7 +990,7 @@ dragging and unlock its position first; snapped legends retain their fixed layou
 </ul>
 <h3 id="related-exportsartifacts_6">Related exports/artifacts<a class="headerlink" href="#related-exportsartifacts_6" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Combined plot image/PDF/SVG exports.</li>
+<li>Combined plot PNG/JPEG/SVG exports.</li>
 <li>Final report combined plot pages.</li>
 </ul>
 <p><img alt="Combined triple-axis workflow" src="assets/screenshots/05-combined-triple-axis-workflow.png"><br>
@@ -1125,7 +1125,7 @@ legend callback registrations. The splash closes after final layout and paint.</
 </ul>
 <h3 id="inputs_9">Inputs<a class="headerlink" href="#inputs_9" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Plot export controls (<code>PNG/PDF/SVG</code>).</li>
+<li>Plot export controls (<code>PNG/JPEG/SVG</code>).</li>
 <li>Global export DPI setting.</li>
 <li>Cycle export controls (summary PNG, results CSV, marker JSON/CSV).</li>
 </ul>
@@ -1156,7 +1156,7 @@ legend callback registrations. The splash closes after final layout and paint.</
 </ul>
 <h3 id="related-exportsartifacts_9">Related exports/artifacts<a class="headerlink" href="#related-exportsartifacts_9" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Plot file set (<code>PNG/PDF/SVG</code>)</li>
+<li>Plot file set (<code>PNG/JPEG/SVG</code>)</li>
 <li>Cycle summary and CSV exports</li>
 </ul>
 <hr>
@@ -2586,7 +2586,7 @@ Planning pressure-entry limits remain unchanged.</p>
 <h3 id="cycle-speciation-timeline-axis-ranges">Cycle Speciation Timeline axis ranges<a class="headerlink" href="#cycle-speciation-timeline-axis-ranges" title="Permanent link">&para;</a></h3>
 <p>When the planning cycle timeline is opened in a new tab, choose <strong>Plot Settings</strong> and use <strong>Timeline Axis Ranges</strong> to set minimum and maximum values for the shared cycle x-axis, species percentage, Equilibrium / Corrected / Reference pH, and cycle CO2 uptake (g). Leave either field blank to retain its automatic/default bound. Choose Apply to save the ranges and refresh the plot; the same ranges are used in previews and exports. Entries must be finite numbers, and an entered minimum must be smaller than an entered maximum. If one bound crosses the default opposite bound, enter both bounds to define the desired range.</p>
 <h3 id="cycle-speciation-timeline-new-tab-layout-and-saving">Cycle Speciation Timeline new-tab layout and saving<a class="headerlink" href="#cycle-speciation-timeline-new-tab-layout-and-saving" title="Permanent link">&para;</a></h3>
-<p>In the timeline tab, select <strong>SVG</strong> beside <strong>Save As</strong> to write an SVG; select additional formats to save PNG/PDF/SVG together under the same base filename. Timeline exports show progress while the figure is built and written, and report export preparation errors.</p>
+<p>In the timeline tab, select <strong>SVG</strong> beside <strong>Save As</strong> to write an SVG; select additional formats to save PNG/JPEG/SVG together under the same base filename. JPEG uses the configured export DPI and a <code>.jpeg</code> extension. Previously saved PDF selections in these controls become JPEG selections. Timeline exports show progress while the figure is built and written, and report export preparation errors.</p>
 <p>Move legends and Plot Elements in <strong>Plot Preview</strong>, then close the preview to transfer edits to the timeline display and its generated tab. Closing preserves manual legend placement after element-driven refreshes. Use <strong>Layout Wizard</strong> to check and correct excess whitespace; generated timeline tabs, their previews, and rebuilt exports allow measured local bottom and side margin corrections without rewriting saved margins. The combined triple axis workflow is unchanged.</p>
 <p>With the current Cycle Timeline Plot Preview open, timeline PNG/PDF/SVG export uses that preview's axes, Plot Elements, and legend positions without rerunning margin compaction or automatic legend anchoring. Rebuilt exports still receive normal layout preparation when no matching current preview is available.</p>
 <h3 id="fresh-runs-and-live-charge-plan-progress">Fresh runs and live charge-plan progress<a class="headerlink" href="#fresh-runs-and-live-charge-plan-progress" title="Permanent link">&para;</a></h3>
