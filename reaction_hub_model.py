@@ -471,6 +471,119 @@ def methyl_formate_definition():
     }
 
 
+def nitrobenzene_13c6_hydrogenation_definition():
+    """Return the built-in 13C6 nitrobenzene/Pd-C hydrogenation payload.
+
+    No inputs, side effects or expected exceptions; returns a fresh JSON-safe
+    mapping for the shared Python/Rust stoichiometric solver. Six labeled carbon
+    atoms are retained in aniline. Pd/C is a supported catalyst with no defined
+    composite molar mass; its optional charge is recorded in grams only.
+    """
+    return {
+        "template_id": "nitrobenzene_13c6_to_aniline",
+        "name": "13C6 Aniline · Pd/C hydrogenation",
+        "version": "1.0",
+        "readonly": True,
+        "reaction_family": "H2 hydrogenation",
+        "description": "13C6 Nitrobenzene + 3 H2 → 13C6 Aniline + 2 H2O, "
+        "catalyzed by Pd/C. All six carbon labels are retained. "
+        "Pressure-derived product is a stoichiometric estimate, not an assay.",
+        "gas_species_id": "hydrogen",
+        "species": [
+            {
+                "species_id": "nitrobenzene_13c6",
+                "name": "13C6 Nitrobenzene",
+                "formula": "[13C]6H5NO2",
+                "phase": "liquid",
+                "role": "reactant",
+                # Average H/N/O masses with six 13C atoms, not natural carbon.
+                "molar_mass_g_mol": 129.13513,
+            },
+            {
+                "species_id": "hydrogen",
+                "name": "Hydrogen",
+                "formula": "H2",
+                "phase": "gas",
+                "role": "reactant_gas",
+                "molar_mass_g_mol": 2.016,
+            },
+            {
+                "species_id": "aniline_13c6",
+                "name": "13C6 Aniline",
+                "formula": "[13C]6H7N",
+                "phase": "liquid",
+                "role": "product",
+                "molar_mass_g_mol": 99.15313,
+            },
+            {
+                "species_id": "water",
+                "name": "Water",
+                "formula": "H2O",
+                "phase": "liquid",
+                "role": "byproduct",
+                "molar_mass_g_mol": 18.015,
+            },
+            {
+                "species_id": "pd_c",
+                "name": "Pd/C",
+                "formula": "Pd/C",
+                "phase": "solid",
+                "role": "catalyst",
+                # Zero denotes an unspecified composite MW, never Pd/C moles.
+                "molar_mass_g_mol": 0.0,
+            },
+        ],
+        "steps": [
+            {
+                "step_id": "hydrogenation",
+                "name": "Nitro group hydrogenation",
+                "stoichiometry": {
+                    "nitrobenzene_13c6": -1,
+                    "hydrogen": -3,
+                    "aniline_13c6": 1,
+                    "water": 2,
+                },
+            }
+        ],
+        "input_fields": [
+            {
+                "field_id": "nitrobenzene_mass_g",
+                "label": "13C6 Nitrobenzene charge",
+                "units": "g",
+                "required": True,
+                "target_species_id": "nitrobenzene_13c6",
+                "quantity": "mass_g",
+                "group": "charge",
+            },
+            {
+                "field_id": "catalyst_mass_g",
+                "label": "Pd/C catalyst charge",
+                "units": "g",
+                "quantity": "scalar",
+                "tooltip": "Total supported Pd/C mass; recorded only. "
+                "Catalyst loading and composite molar mass are unspecified.",
+                "group": "charge",
+            },
+            {
+                "field_id": "actual_product_mass_g",
+                "label": "Isolated 13C6 Aniline",
+                "units": "g",
+                "target_species_id": "aniline_13c6",
+                "quantity": "actual_mass_g",
+                "group": "results",
+            },
+        ],
+        "yield_basis": {
+            "product_species_id": "aniline_13c6",
+            "target_reactant_species_id": "nitrobenzene_13c6",
+            "actual_mass_field_id": "actual_product_mass_g",
+        },
+        "equation_display": [
+            "[13C]6H5NO2 + 3 H2 → [13C]6H7N + 2 H2O   (Pd/C catalyst)"
+        ],
+    }
+
+
 def template_payload(template):
     """Convert a dataclass template into editable JSON data without mutating it.
 

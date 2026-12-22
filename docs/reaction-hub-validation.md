@@ -1,5 +1,17 @@
 # Reaction Hub rebuild validation
 
+## 13C6 nitrobenzene hydrogenation addition — December 22, 2026
+
+Added the read-only `nitrobenzene_13c6_to_aniline` template to the existing catalog. The balanced step consumes one mole of 13C6 nitrobenzene and three moles of hydrogen, producing one mole of 13C6 aniline and two moles of water. Labeled molar masses are 129.13513 and 99.15313 g/mol. Pd/C is excluded from consumed species; its optional supported-catalyst mass is recorded as a scalar in grams because no composite molar mass or Pd loading was supplied. No existing profile, default selection, application version or solver algorithm was changed.
+
+The generic Rust core already accepts the new species and coefficient mapping; no native code expansion or rebuild was needed. `Get-Command cargo` resolved to `C:\Users\mmoheban\.cargo\bin\cargo.exe`, the user Cargo executable existed, and `cargo --version` returned `cargo 1.93.1 (083ac5135 2025-12-15)`. Standard Python had no installed extension; the project `.venv-314t` did. Direct calls to its installed `reaction_dashboard_core` passed zero, partial, complete and excess hydrogen cases, matching the Python test's completion, product mass, water and residual hydrogen balances.
+
+Focused behavioral validation passed: `python -X utf8 -m pytest -q tests/test_reaction_hub.py -k "labeled_nitrobenzene or methyl_formate_stoichiometry" --disable-warnings --maxfail=1 --tb=short` (2 passed). After adding isolated-yield assertions, `python -X utf8 -m pytest -q tests/test_reaction_hub.py -k labeled_nitrobenzene --disable-warnings --maxfail=1 --tb=short` passed (1 passed). Tests cover registry/parser round-trip, labeled masses, catalyst exclusion, product/water/hydrogen inventories, completion, expected mass and isolated yield through Python and routed fallback paths.
+
+Patched syntax and docstring inspection passed for the new definition, catalog function and focused test. Temporary `.tmp_hydrogenation_validation` extracts contained only the new definition, changed catalog registration block and new test. Commands run with `.\.venv-314t\Scripts\python.exe -m` were `ruff check --target-version py312 --ignore F821 .tmp_hydrogenation_validation`, `ruff format --target-version py312 --check .tmp_hydrogenation_validation`, and `ruff check --target-version py312 --select E9,F401,F811 .tmp_hydrogenation_validation`; all passed after formatting the new test. `ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"` also passed. An initial catalog-function extraction included two pre-existing long lines; validation was narrowed to the changed registration block without changing those lines. Temporary validation artifacts were removed before handoff. Full GUI/workbook acceptance and unrelated suites were not run for this catalog-only addition.
+
+Suggested commit message: **Added Pd/C hydrogenation of 13C6 nitrobenzene to Reaction Hub.**
+
 Validated December 15, 2026. Repository work-mode label: BUG FIX MODE (default). No version changes or git actions were performed.
 
 ## Implementation and operating scope

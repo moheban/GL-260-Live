@@ -23841,12 +23841,21 @@ def _builtin_reaction_templates() -> Dict[str, ReactionTemplate]:
     )
     # Keep historical definitions stable; catalytic methyl-formate production has
     # a separate endpoint and completion basis from the linked hydrolysis model.
-    from reaction_hub_model import methyl_formate_definition
+    from reaction_hub_model import (
+        methyl_formate_definition,
+        nitrobenzene_13c6_hydrogenation_definition,
+    )
 
     methyl_formate = _reaction_template_from_dict(methyl_formate_definition())
     templates = {sodium_formate.template_id: sodium_formate}
     if methyl_formate is not None:
         templates[methyl_formate.template_id] = methyl_formate
+    # The shared solver consumes this definition in both native and fallback modes.
+    hydrogenation = _reaction_template_from_dict(
+        nitrobenzene_13c6_hydrogenation_definition()
+    )
+    if hydrogenation is not None:
+        templates[hydrogenation.template_id] = hydrogenation
     return templates
 
 

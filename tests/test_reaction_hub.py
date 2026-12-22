@@ -291,6 +291,60 @@ def test_methyl_formate_stoichiometry_and_profile_state(app):
     assert normalized["source_mode"] == "reactor_traces"
 
 
+def test_labeled_nitrobenzene_hydrogenation(app):
+    """Verify registered labeled chemistry through Python and routed core paths.
+
+    Uses the isolated app fixture and local inventories; returns None. Checks
+    isotope-aware masses, hydrogen demand, water, catalyst exclusion, completion
+    and isolated yield. Assertion failures expose parser or solver regressions.
+    """
+    template = app._builtin_reaction_templates()["nitrobenzene_13c6_to_aniline"]
+    assert (
+        app._reaction_template_from_dict(app._reaction_template_to_dict(template))
+        == template
+    )
+    species = {item.species_id: item for item in template.species}
+    assert species["nitrobenzene_13c6"].molar_mass_g_mol == pytest.approx(129.13513)
+    assert species["aniline_13c6"].molar_mass_g_mol == pytest.approx(99.15313)
+    assert species["pd_c"].role == "catalyst"
+    catalyst_field = next(
+        item for item in template.input_fields if item.field_id == "catalyst_mass_g"
+    )
+    assert catalyst_field.quantity == "scalar"
+    assert catalyst_field.target_species_id is None
+    rows = [copy.deepcopy(item.__dict__) for item in template.species]
+    rows[0]["initial_moles"] = 2
+    steps = [item.__dict__ for item in template.steps]
+    assert "pd_c" not in steps[0]["stoichiometry"]
+    # Partial, complete and excess uptake must share the same substrate capacity.
+    for uptake, product in ((0, 0), (3, 1), (6, 2), (9, 2)):
+        for core in (
+            app._python_reaction_dashboard_core,
+            app._run_reaction_dashboard_core,
+        ):
+            result = core(
+                rows,
+                steps,
+                gas_uptake_mol=uptake,
+                gas_species_id="hydrogen",
+                yield_species_id="aniline_13c6",
+                target_reactant_species_id="nitrobenzene_13c6",
+                actual_yield_mass_g=99.15313,
+            )
+            inventory = result["final_inventory_mol"]
+            assert inventory["aniline_13c6"] == pytest.approx(product)
+            assert inventory["water"] == pytest.approx(2 * product)
+            assert inventory["nitrobenzene_13c6"] == pytest.approx(2 - product)
+            assert inventory["hydrogen"] == pytest.approx(uptake - 3 * product)
+            assert inventory["pd_c"] == 0
+            assert result["completion_pct"] == pytest.approx(50 * product)
+            assert result["theoretical_yield_g"] == pytest.approx(product * 99.15313)
+            if product:
+                assert result["actual_yield_pct"] == pytest.approx(100 / product)
+            else:
+                assert result["actual_yield_pct"] is None
+
+
 def test_forecast_withholds_stalled_progress(app):
     """Validate owning forecast path for recent stalls and normal time progression.
 
