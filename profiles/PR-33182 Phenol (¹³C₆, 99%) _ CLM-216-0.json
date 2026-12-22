@@ -16,6 +16,7 @@
             "payload": null,
             "results": null
           },
+          "sol_analysis_last_result_v2": null,
           "sol_analysis_ph_model_key": "debye_huckel_full",
           "sol_analysis_spec_model_key": "debye_huckel_full",
           "sol_analysis_tile_dashboard_enabled": true,
@@ -62,9 +63,9 @@
             "sol_temp_source_mode_analysis": "manual",
             "sol_temp_source_mode_planning": "manual",
             "sol_temp_source_mode_reprocessing": "manual",
-            "sol_temp_trace_key_analysis": "",
-            "sol_temp_trace_key_planning": "",
-            "sol_temp_trace_key_reprocessing": "",
+            "sol_temp_trace_key_analysis": "z2",
+            "sol_temp_trace_key_planning": "z2",
+            "sol_temp_trace_key_reprocessing": "z2",
             "solution_volume_l": "",
             "temperature_c": "",
             "water_mass_g": ""
@@ -73,11 +74,13 @@
           "verified_ph_reference_runs": []
         },
         "column_assignments": {
-          "y1": "Reactor Pressure 1 (PSI)",
-          "y2": "Reactor Pressure 1 (PSI) First Derivative Moving Average",
+          "dt": "Date & Time",
+          "x": "__GL260_ELAPSED_DAYS_STITCHED__",
+          "y1": "Reactor Pressure (PSI)",
+          "y2": "Reactor Pressure (PSI) First Derivative Moving Average",
           "y3": "Manifold Pressure (PSI)",
           "z": "None",
-          "z2": "External Reactor Temperature 1"
+          "z2": "External Reactor Temperature"
         },
         "column_trace_legend_labels": {
           "y1::External Reactor Temperature 1": "Batch #1 Temperature (\u00b0C)",
@@ -93,7 +96,7 @@
           "y2::Reactor Pressure 1 (PSI) First Derivative (\u0394PSI/\u0394hour)": "Cylinder 1 First Derivative",
           "y2::Reactor Pressure 1 (PSI) First Derivative Moving Average": "Cylinder 1 First Derivative",
           "y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)": "Cylinder 2 First Derivative",
-          "y3::Manifold Pressure (PSI)": "Manifold Pressure (PSIg)",
+          "y3::Manifold Pressure (PSI)": "Ballast Tank Pressure (PSIg)",
           "z2::External Reactor Temperature": "External Temp (\u00b0C)",
           "z2::External Reactor Temperature 1": "Cylinder 1 Temp (\u00b0C)",
           "z2::External Reactor Temperature 2": "Cylinder 2 Temp (\u00b0C)",
@@ -101,10 +104,49 @@
         },
         "cycle_markers": {
           "active_trace_key": "y1::Reactor Pressure 2 (PSI)",
-          "add_peaks": [],
-          "add_troughs": [],
+          "add_peaks": [
+            356,
+            2199,
+            3088,
+            3798,
+            4586,
+            5322,
+            6225,
+            6824,
+            7375,
+            8087,
+            8720,
+            9380,
+            10015,
+            10776,
+            11687,
+            12705,
+            13635,
+            14214
+          ],
+          "add_troughs": [
+            2153,
+            3076,
+            3788,
+            4575,
+            5312,
+            6211,
+            6813,
+            7366,
+            8078,
+            8709,
+            9369,
+            10005,
+            10765,
+            11676,
+            12694,
+            13624,
+            14206,
+            14897,
+            68507
+          ],
           "auto_detect_enabled": false,
-          "manual_revision": 0,
+          "manual_revision": 43,
           "rm_peaks": [],
           "rm_troughs": [],
           "schema_version": 1,
@@ -118,11 +160,61 @@
             "pk_smoothing_window": 9,
             "pk_width": 1
           },
-          "trace_marker_sets": {},
-          "updated_at": "2026-12-22T09:15:52",
+          "trace_marker_sets": {
+            "y1::Reactor Pressure 2 (PSI)": {
+              "add_peaks": [
+                356,
+                2199,
+                3088,
+                3798,
+                4586,
+                5322,
+                6225,
+                6824,
+                7375,
+                8087,
+                8720,
+                9380,
+                10015,
+                10776,
+                11687,
+                12705,
+                13635,
+                14214
+              ],
+              "add_troughs": [
+                2153,
+                3076,
+                3788,
+                4575,
+                5312,
+                6211,
+                6813,
+                7366,
+                8078,
+                8709,
+                9369,
+                10005,
+                10765,
+                11676,
+                12694,
+                13624,
+                14206,
+                14897,
+                68507
+              ],
+              "auto_peaks": [],
+              "auto_troughs": [],
+              "manual_revision": 43,
+              "rm_peaks": [],
+              "rm_troughs": []
+            }
+          },
+          "updated_at": "2026-12-22T16:02:40",
           "use_auto_markers_in_manual_mode": true
         },
-        "dataset_required": false,
+        "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%)/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%) Master Data.xlsx",
+        "dataset_required": true,
         "final_report_settings": {
           "combined_plot_title_override": "",
           "fit_mode": "Preserve Export Layout",
@@ -257,49 +349,6 @@
             },
             "mirror_detached_labelpad": false
           },
-          "fig_cycle_analysis": {
-            "display": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.079,
-                "left": 0.076,
-                "right": 0.97,
-                "top": 0.914
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "export": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.184,
-                "left": 0.076,
-                "right": 0.97,
-                "top": 0.914
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "mirror_detached_labelpad": false
-          },
           "fig_cycle_timeline": {
             "display": {
               "axis_labelpads": {},
@@ -342,97 +391,14 @@
               "xlabel_pad_pts": null
             },
             "mirror_detached_labelpad": false
-          },
-          "fig_pressure_derivative": {
-            "display": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.143,
-                "left": 0.071,
-                "right": 0.924,
-                "top": 0.91
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "export": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.184,
-                "left": 0.071,
-                "right": 0.924,
-                "top": 0.91
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "mirror_detached_labelpad": false
-          },
-          "fig_pressure_temp": {
-            "display": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.143,
-                "left": 0.071,
-                "right": 0.924,
-                "top": 0.91
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "export": {
-              "axis_labelpads": {},
-              "colorbar_detached_pad_pts": null,
-              "cycle_legend_anchor": null,
-              "cycle_legend_loc": null,
-              "detached_labelpad": null,
-              "detached_spine_offset": null,
-              "legend_anchor": null,
-              "legend_anchor_y": null,
-              "legend_loc": null,
-              "margins": {
-                "bottom": 0.184,
-                "left": 0.071,
-                "right": 0.924,
-                "top": 0.91
-              },
-              "suptitle_xy": null,
-              "title_xy": null,
-              "xlabel_pad_pts": null
-            },
-            "mirror_detached_labelpad": false
           }
         },
-        "multi_sheet_enabled": false,
+        "multi_sheet_enabled": true,
         "per_sheet_mapping": {},
-        "plot_elements": {},
+        "plot_elements": {
+          "fig_combined_triple_axis": [],
+          "fig_cycle_timeline": []
+        },
         "plot_settings": {
           "advanced_plot_wizard_state": {
             "active_layer": 0,
@@ -532,8 +498,8 @@
           "combined_calculated_trace_extensions_enabled": false,
           "combined_center_plot_legend": false,
           "combined_cycle_legend_anchor": [
-            0.13933625727122287,
-            0.8360350422024406
+            0.3144448041517403,
+            0.5878176799059628
           ],
           "combined_cycle_legend_anchor_mode": "loc_tuple",
           "combined_cycle_legend_anchor_space": "axes",
@@ -594,8 +560,8 @@
           "combined_cycle_legend_enable_drag": true,
           "combined_cycle_legend_fontsize": 10.0,
           "combined_cycle_legend_loc": [
-            0.13933625727122287,
-            0.8360350422024406
+            0.3144448041517403,
+            0.5878176799059628
           ],
           "combined_cycle_legend_loc_choice": "upper right",
           "combined_cycle_legend_lock_position": false,
@@ -603,8 +569,8 @@
           "combined_cycle_legend_persist_position": true,
           "combined_cycle_legend_positions": {
             "index:0": [
-              0.40440960272535437,
-              0.3252407806153278
+              0.3144448041517403,
+              0.5878176799059628
             ],
             "key:y1::External Reactor Temperature 1": [
               0.2719547435333066,
@@ -625,8 +591,6 @@
           },
           "combined_cycle_legend_ref_axis": "main",
           "combined_cycle_legend_ref_corner": "center",
-          "combined_cycle_legend_ref_dx_px": null,
-          "combined_cycle_legend_ref_dy_px": null,
           "combined_cycle_legend_scales": {
             "key:y1::Reactor Pressure 1 (PSI)": 0.7507222565727891,
             "key:y1::Reactor Pressure 2 (PSI)": 0.7495228360671649
@@ -1138,16 +1102,16 @@
           },
           "deriv_major_tick": 200.0,
           "deriv_minor_tick": 100.0,
-          "deriv_y_max": 2000.0,
-          "deriv_y_min": -6242.45,
+          "deriv_y_max": 500.0,
+          "deriv_y_min": -436.14,
           "enable_deriv_axis": true,
           "enable_temp_axis": true,
           "include_moles_in_core_plot_legend": false,
-          "max_time": 3.06,
-          "max_y": 1250.0,
+          "max_time": 0.19,
+          "max_y": 153.26,
           "min_cycle_drop": 10.0,
-          "min_time": -0.03,
-          "min_y": -28.59,
+          "min_time": -0.01,
+          "min_y": -5.65,
           "peak_distance": 15,
           "peak_prominence": 5.0,
           "peak_smoothing_window": 9,
@@ -1237,8 +1201,8 @@
           "temperature_source": "auto",
           "temperature_visualization": "background",
           "title_text": "Reaction Day 1-6 1/13-1/19",
-          "twin_y_max": 86.05,
-          "twin_y_min": 15.0,
+          "twin_y_max": 49.3,
+          "twin_y_min": 19.2,
           "vdw_a": 0.24186,
           "vdw_b": 0.02651,
           "vdw_gas": "Hydrogen (a=0.24186, b=0.02651)",
@@ -1279,7 +1243,7 @@
             {
               "active_run_id": "legacy-active",
               "archived": false,
-              "name": "Current reaction",
+              "name": "PR-33182 Phenol",
               "notes": "",
               "ph_enabled": false,
               "run_id": "c62504fb-cf25-4329-bf7e-30bb25d51e31",
@@ -1303,17 +1267,17 @@
                     "endpoint_target_ph": "8.0",
                     "manual_gas_mass_g": "",
                     "manual_gas_moles": "",
-                    "reaction_hub_state": "",
+                    "reaction_hub_state": "{\"reactors\": [{\"id\": \"8b95666e1c5d49318ec6ca841cdf84ff\", \"name\": \"Reactor 1\", \"volume_l\": \"7\", \"liquid_l\": \"4\", \"pressure\": \"Reactor Pressure (PSI)\", \"temperature\": \"External Reactor Temperature\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true, \"cycle_pressure\": \"Reactor Pressure (PSI)\"}], \"structures\": {}}",
                     "reactor_delta_p_psi": "",
                     "reactor_headspace_volume_l": "",
                     "reactor_temperature_c": ""
                   },
                   "source_mode": "reactor_traces",
-                  "template_id": "methanol_co_methyl_formate",
+                  "template_id": "nitrobenzene_13c6_to_aniline",
                   "template_inputs": {
                     "actual_product_mass_g": "",
-                    "catalyst_mass_g": "35.76",
-                    "methanol_mass_g": "1500"
+                    "catalyst_mass_g": "0.4",
+                    "nitrobenzene_mass_g": "1095"
                   },
                   "updated_at": ""
                 }
@@ -1331,19 +1295,19 @@
                 "endpoint_target_ph": "8.0",
                 "manual_gas_mass_g": "",
                 "manual_gas_moles": "",
-                "reaction_hub_state": "",
+                "reaction_hub_state": "{\"reactors\": [{\"id\": \"8b95666e1c5d49318ec6ca841cdf84ff\", \"name\": \"Reactor 1\", \"volume_l\": \"7\", \"liquid_l\": \"4\", \"pressure\": \"Reactor Pressure (PSI)\", \"temperature\": \"External Reactor Temperature\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true, \"cycle_pressure\": \"Reactor Pressure (PSI)\"}], \"structures\": {}}",
                 "reactor_delta_p_psi": "",
                 "reactor_headspace_volume_l": "",
                 "reactor_temperature_c": ""
               },
               "source_mode": "reactor_traces",
-              "template_id": "methanol_co_methyl_formate",
+              "template_id": "nitrobenzene_13c6_to_aniline",
               "template_inputs": {
                 "actual_product_mass_g": "",
-                "catalyst_mass_g": "35.76",
-                "methanol_mass_g": "1500"
+                "catalyst_mass_g": "0.4",
+                "nitrobenzene_mass_g": "1095"
               },
-              "updated_at": ""
+              "updated_at": "2026-12-22T15:48:15"
             }
           ],
           "source_inputs": {
@@ -1358,21 +1322,23 @@
             "endpoint_target_ph": "8.0",
             "manual_gas_mass_g": "",
             "manual_gas_moles": "",
-            "reaction_hub_state": "",
+            "reaction_hub_state": "{\"reactors\": [{\"id\": \"8b95666e1c5d49318ec6ca841cdf84ff\", \"name\": \"Reactor 1\", \"volume_l\": \"7\", \"liquid_l\": \"4\", \"pressure\": \"Reactor Pressure (PSI)\", \"temperature\": \"External Reactor Temperature\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true, \"cycle_pressure\": \"Reactor Pressure (PSI)\"}], \"structures\": {}}",
             "reactor_delta_p_psi": "",
             "reactor_headspace_volume_l": "",
             "reactor_temperature_c": ""
           },
           "source_mode": "reactor_traces",
-          "template_id": "methanol_co_methyl_formate",
+          "template_id": "nitrobenzene_13c6_to_aniline",
           "template_inputs": {
             "actual_product_mass_g": "",
-            "catalyst_mass_g": "35.76",
-            "methanol_mass_g": "1500"
+            "catalyst_mass_g": "0.4",
+            "nitrobenzene_mass_g": "1095"
           }
         },
-        "selected_sheet": "",
-        "selected_sheets": []
+        "selected_sheet": "Aniline Reaction Day 1",
+        "selected_sheets": [
+          "Aniline Reaction Day 1"
+        ]
       }
     }
   },
@@ -1391,6 +1357,7 @@
         "payload": null,
         "results": null
       },
+      "sol_analysis_last_result_v2": null,
       "sol_analysis_ph_model_key": "debye_huckel_full",
       "sol_analysis_spec_model_key": "debye_huckel_full",
       "sol_analysis_tile_dashboard_enabled": true,
@@ -1437,9 +1404,9 @@
         "sol_temp_source_mode_analysis": "manual",
         "sol_temp_source_mode_planning": "manual",
         "sol_temp_source_mode_reprocessing": "manual",
-        "sol_temp_trace_key_analysis": "",
-        "sol_temp_trace_key_planning": "",
-        "sol_temp_trace_key_reprocessing": "",
+        "sol_temp_trace_key_analysis": "z2",
+        "sol_temp_trace_key_planning": "z2",
+        "sol_temp_trace_key_reprocessing": "z2",
         "solution_volume_l": "",
         "temperature_c": "",
         "water_mass_g": ""
@@ -1448,11 +1415,13 @@
       "verified_ph_reference_runs": []
     },
     "column_assignments": {
-      "y1": "Reactor Pressure 1 (PSI)",
-      "y2": "Reactor Pressure 1 (PSI) First Derivative Moving Average",
+      "dt": "Date & Time",
+      "x": "__GL260_ELAPSED_DAYS_STITCHED__",
+      "y1": "Reactor Pressure (PSI)",
+      "y2": "Reactor Pressure (PSI) First Derivative Moving Average",
       "y3": "Manifold Pressure (PSI)",
       "z": "None",
-      "z2": "External Reactor Temperature 1"
+      "z2": "External Reactor Temperature"
     },
     "column_trace_legend_labels": {
       "y1::External Reactor Temperature 1": "Batch #1 Temperature (\u00b0C)",
@@ -1468,7 +1437,7 @@
       "y2::Reactor Pressure 1 (PSI) First Derivative (\u0394PSI/\u0394hour)": "Cylinder 1 First Derivative",
       "y2::Reactor Pressure 1 (PSI) First Derivative Moving Average": "Cylinder 1 First Derivative",
       "y2::Reactor Pressure 2 (PSI) First Derivative (\u0394PSI/\u0394hour)": "Cylinder 2 First Derivative",
-      "y3::Manifold Pressure (PSI)": "Manifold Pressure (PSIg)",
+      "y3::Manifold Pressure (PSI)": "Ballast Tank Pressure (PSIg)",
       "z2::External Reactor Temperature": "External Temp (\u00b0C)",
       "z2::External Reactor Temperature 1": "Cylinder 1 Temp (\u00b0C)",
       "z2::External Reactor Temperature 2": "Cylinder 2 Temp (\u00b0C)",
@@ -1476,10 +1445,49 @@
     },
     "cycle_markers": {
       "active_trace_key": "y1::Reactor Pressure 2 (PSI)",
-      "add_peaks": [],
-      "add_troughs": [],
+      "add_peaks": [
+        356,
+        2199,
+        3088,
+        3798,
+        4586,
+        5322,
+        6225,
+        6824,
+        7375,
+        8087,
+        8720,
+        9380,
+        10015,
+        10776,
+        11687,
+        12705,
+        13635,
+        14214
+      ],
+      "add_troughs": [
+        2153,
+        3076,
+        3788,
+        4575,
+        5312,
+        6211,
+        6813,
+        7366,
+        8078,
+        8709,
+        9369,
+        10005,
+        10765,
+        11676,
+        12694,
+        13624,
+        14206,
+        14897,
+        68507
+      ],
       "auto_detect_enabled": false,
-      "manual_revision": 0,
+      "manual_revision": 43,
       "rm_peaks": [],
       "rm_troughs": [],
       "schema_version": 1,
@@ -1493,11 +1501,61 @@
         "pk_smoothing_window": 9,
         "pk_width": 1
       },
-      "trace_marker_sets": {},
-      "updated_at": "2026-12-22T09:15:52",
+      "trace_marker_sets": {
+        "y1::Reactor Pressure 2 (PSI)": {
+          "add_peaks": [
+            356,
+            2199,
+            3088,
+            3798,
+            4586,
+            5322,
+            6225,
+            6824,
+            7375,
+            8087,
+            8720,
+            9380,
+            10015,
+            10776,
+            11687,
+            12705,
+            13635,
+            14214
+          ],
+          "add_troughs": [
+            2153,
+            3076,
+            3788,
+            4575,
+            5312,
+            6211,
+            6813,
+            7366,
+            8078,
+            8709,
+            9369,
+            10005,
+            10765,
+            11676,
+            12694,
+            13624,
+            14206,
+            14897,
+            68507
+          ],
+          "auto_peaks": [],
+          "auto_troughs": [],
+          "manual_revision": 43,
+          "rm_peaks": [],
+          "rm_troughs": []
+        }
+      },
+      "updated_at": "2026-12-22T16:02:40",
       "use_auto_markers_in_manual_mode": true
     },
-    "dataset_required": false,
+    "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%)/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%) Master Data.xlsx",
+    "dataset_required": true,
     "final_report_settings": {
       "combined_plot_title_override": "",
       "fit_mode": "Preserve Export Layout",
@@ -1632,49 +1690,6 @@
         },
         "mirror_detached_labelpad": false
       },
-      "fig_cycle_analysis": {
-        "display": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.079,
-            "left": 0.076,
-            "right": 0.97,
-            "top": 0.914
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "export": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.184,
-            "left": 0.076,
-            "right": 0.97,
-            "top": 0.914
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "mirror_detached_labelpad": false
-      },
       "fig_cycle_timeline": {
         "display": {
           "axis_labelpads": {},
@@ -1717,97 +1732,14 @@
           "xlabel_pad_pts": null
         },
         "mirror_detached_labelpad": false
-      },
-      "fig_pressure_derivative": {
-        "display": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.143,
-            "left": 0.071,
-            "right": 0.924,
-            "top": 0.91
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "export": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.184,
-            "left": 0.071,
-            "right": 0.924,
-            "top": 0.91
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "mirror_detached_labelpad": false
-      },
-      "fig_pressure_temp": {
-        "display": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.143,
-            "left": 0.071,
-            "right": 0.924,
-            "top": 0.91
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "export": {
-          "axis_labelpads": {},
-          "colorbar_detached_pad_pts": null,
-          "cycle_legend_anchor": null,
-          "cycle_legend_loc": null,
-          "detached_labelpad": null,
-          "detached_spine_offset": null,
-          "legend_anchor": null,
-          "legend_anchor_y": null,
-          "legend_loc": null,
-          "margins": {
-            "bottom": 0.184,
-            "left": 0.071,
-            "right": 0.924,
-            "top": 0.91
-          },
-          "suptitle_xy": null,
-          "title_xy": null,
-          "xlabel_pad_pts": null
-        },
-        "mirror_detached_labelpad": false
       }
     },
-    "multi_sheet_enabled": false,
+    "multi_sheet_enabled": true,
     "per_sheet_mapping": {},
-    "plot_elements": {},
+    "plot_elements": {
+      "fig_combined_triple_axis": [],
+      "fig_cycle_timeline": []
+    },
     "plot_settings": {
       "advanced_plot_wizard_state": {
         "active_layer": 0,
@@ -1907,8 +1839,8 @@
       "combined_calculated_trace_extensions_enabled": false,
       "combined_center_plot_legend": false,
       "combined_cycle_legend_anchor": [
-        0.13933625727122287,
-        0.8360350422024406
+        0.3144448041517403,
+        0.5878176799059628
       ],
       "combined_cycle_legend_anchor_mode": "loc_tuple",
       "combined_cycle_legend_anchor_space": "axes",
@@ -1969,8 +1901,8 @@
       "combined_cycle_legend_enable_drag": true,
       "combined_cycle_legend_fontsize": 10.0,
       "combined_cycle_legend_loc": [
-        0.13933625727122287,
-        0.8360350422024406
+        0.3144448041517403,
+        0.5878176799059628
       ],
       "combined_cycle_legend_loc_choice": "upper right",
       "combined_cycle_legend_lock_position": false,
@@ -1978,8 +1910,8 @@
       "combined_cycle_legend_persist_position": true,
       "combined_cycle_legend_positions": {
         "index:0": [
-          0.40440960272535437,
-          0.3252407806153278
+          0.3144448041517403,
+          0.5878176799059628
         ],
         "key:y1::External Reactor Temperature 1": [
           0.2719547435333066,
@@ -2000,8 +1932,6 @@
       },
       "combined_cycle_legend_ref_axis": "main",
       "combined_cycle_legend_ref_corner": "center",
-      "combined_cycle_legend_ref_dx_px": null,
-      "combined_cycle_legend_ref_dy_px": null,
       "combined_cycle_legend_scales": {
         "key:y1::Reactor Pressure 1 (PSI)": 0.7507222565727891,
         "key:y1::Reactor Pressure 2 (PSI)": 0.7495228360671649
@@ -2513,16 +2443,16 @@
       },
       "deriv_major_tick": 200.0,
       "deriv_minor_tick": 100.0,
-      "deriv_y_max": 2000.0,
-      "deriv_y_min": -6242.45,
+      "deriv_y_max": 500.0,
+      "deriv_y_min": -436.14,
       "enable_deriv_axis": true,
       "enable_temp_axis": true,
       "include_moles_in_core_plot_legend": false,
-      "max_time": 3.06,
-      "max_y": 1250.0,
+      "max_time": 0.19,
+      "max_y": 153.26,
       "min_cycle_drop": 10.0,
-      "min_time": -0.03,
-      "min_y": -28.59,
+      "min_time": -0.01,
+      "min_y": -5.65,
       "peak_distance": 15,
       "peak_prominence": 5.0,
       "peak_smoothing_window": 9,
@@ -2612,8 +2542,8 @@
       "temperature_source": "auto",
       "temperature_visualization": "background",
       "title_text": "Reaction Day 1-6 1/13-1/19",
-      "twin_y_max": 86.05,
-      "twin_y_min": 15.0,
+      "twin_y_max": 49.3,
+      "twin_y_min": 19.2,
       "vdw_a": 0.24186,
       "vdw_b": 0.02651,
       "vdw_gas": "Hydrogen (a=0.24186, b=0.02651)",
@@ -2654,7 +2584,7 @@
         {
           "active_run_id": "legacy-active",
           "archived": false,
-          "name": "Current reaction",
+          "name": "PR-33182 Phenol",
           "notes": "",
           "ph_enabled": false,
           "run_id": "c62504fb-cf25-4329-bf7e-30bb25d51e31",
@@ -2678,17 +2608,17 @@
                 "endpoint_target_ph": "8.0",
                 "manual_gas_mass_g": "",
                 "manual_gas_moles": "",
-                "reaction_hub_state": "",
+                "reaction_hub_state": "{\"reactors\": [{\"id\": \"8b95666e1c5d49318ec6ca841cdf84ff\", \"name\": \"Reactor 1\", \"volume_l\": \"7\", \"liquid_l\": \"4\", \"pressure\": \"Reactor Pressure (PSI)\", \"temperature\": \"External Reactor Temperature\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true, \"cycle_pressure\": \"Reactor Pressure (PSI)\"}], \"structures\": {}}",
                 "reactor_delta_p_psi": "",
                 "reactor_headspace_volume_l": "",
                 "reactor_temperature_c": ""
               },
               "source_mode": "reactor_traces",
-              "template_id": "methanol_co_methyl_formate",
+              "template_id": "nitrobenzene_13c6_to_aniline",
               "template_inputs": {
                 "actual_product_mass_g": "",
-                "catalyst_mass_g": "35.76",
-                "methanol_mass_g": "1500"
+                "catalyst_mass_g": "0.4",
+                "nitrobenzene_mass_g": "1095"
               },
               "updated_at": ""
             }
@@ -2706,19 +2636,19 @@
             "endpoint_target_ph": "8.0",
             "manual_gas_mass_g": "",
             "manual_gas_moles": "",
-            "reaction_hub_state": "",
+            "reaction_hub_state": "{\"reactors\": [{\"id\": \"8b95666e1c5d49318ec6ca841cdf84ff\", \"name\": \"Reactor 1\", \"volume_l\": \"7\", \"liquid_l\": \"4\", \"pressure\": \"Reactor Pressure (PSI)\", \"temperature\": \"External Reactor Temperature\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true, \"cycle_pressure\": \"Reactor Pressure (PSI)\"}], \"structures\": {}}",
             "reactor_delta_p_psi": "",
             "reactor_headspace_volume_l": "",
             "reactor_temperature_c": ""
           },
           "source_mode": "reactor_traces",
-          "template_id": "methanol_co_methyl_formate",
+          "template_id": "nitrobenzene_13c6_to_aniline",
           "template_inputs": {
             "actual_product_mass_g": "",
-            "catalyst_mass_g": "35.76",
-            "methanol_mass_g": "1500"
+            "catalyst_mass_g": "0.4",
+            "nitrobenzene_mass_g": "1095"
           },
-          "updated_at": ""
+          "updated_at": "2026-12-22T15:48:15"
         }
       ],
       "source_inputs": {
@@ -2733,22 +2663,24 @@
         "endpoint_target_ph": "8.0",
         "manual_gas_mass_g": "",
         "manual_gas_moles": "",
-        "reaction_hub_state": "",
+        "reaction_hub_state": "{\"reactors\": [{\"id\": \"8b95666e1c5d49318ec6ca841cdf84ff\", \"name\": \"Reactor 1\", \"volume_l\": \"7\", \"liquid_l\": \"4\", \"pressure\": \"Reactor Pressure (PSI)\", \"temperature\": \"External Reactor Temperature\", \"pressure_unit\": \"psig\", \"temperature_unit\": \"C\", \"atmosphere_atm\": \"1\", \"z\": \"1\", \"gas_fraction\": \"1\", \"cycles\": [], \"enabled\": true, \"cycle_pressure\": \"Reactor Pressure (PSI)\"}], \"structures\": {}}",
         "reactor_delta_p_psi": "",
         "reactor_headspace_volume_l": "",
         "reactor_temperature_c": ""
       },
       "source_mode": "reactor_traces",
-      "template_id": "methanol_co_methyl_formate",
+      "template_id": "nitrobenzene_13c6_to_aniline",
       "template_inputs": {
         "actual_product_mass_g": "",
-        "catalyst_mass_g": "35.76",
-        "methanol_mass_g": "1500"
+        "catalyst_mass_g": "0.4",
+        "nitrobenzene_mass_g": "1095"
       }
     },
-    "selected_sheet": "",
-    "selected_sheets": []
+    "selected_sheet": "Aniline Reaction Day 1",
+    "selected_sheets": [
+      "Aniline Reaction Day 1"
+    ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-22 09:15:52"
+  "updated_at": "2026-12-22 16:02:40"
 }

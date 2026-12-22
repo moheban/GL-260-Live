@@ -232455,6 +232455,8 @@ class UnifiedApp(tk.Tk):
         Why:
             Final Report output needs reactor-aware cycle sections while leaving
             chemistry/speciation sections profile-level and preserving live UI state.
+            Reaction Hub shares these contexts, so segmentation must retain the
+            Cycle Analysis minimum-drop policy used for manual marker edits.
         Inputs:
             None.
         Outputs:
@@ -232559,6 +232561,10 @@ class UnifiedApp(tk.Tk):
                 )
             )
             runtime_no_gil_value = bool(_is_runtime_gil_disabled())
+            # Manual marker edits can explicitly bypass the drop threshold. Match
+            # Cycle Analysis/Combined and include the policy in cache identity so
+            # an earlier empty lookup cannot hide newly accepted cycles.
+            ignore_min_drop = bool(getattr(self, "_cycle_last_ignore_min_drop", False))
             base_signature = {
                 "x": _python_array_signature_core(x_values),
                 "z": _python_array_signature_core(z_values)
@@ -232575,6 +232581,7 @@ class UnifiedApp(tk.Tk):
                 "smoothing_window": smoothing_window,
                 "auto_refine_radius": auto_refine_radius,
                 "min_cycle_drop": min_cycle_drop,
+                "ignore_min_drop": ignore_min_drop,
                 "workers": requested_workers_value,
                 "parallel": parallel_enabled_value,
                 "runtime_no_gil": runtime_no_gil_value,
@@ -232659,7 +232666,7 @@ class UnifiedApp(tk.Tk):
                     auto_refine_radius,
                     min_cycle_drop,
                     run_auto,
-                    False,
+                    ignore_min_drop,
                     peak_finder,
                     snapshot,
                     manual_only=manual_only,
@@ -232674,7 +232681,7 @@ class UnifiedApp(tk.Tk):
                     dist,
                     wid,
                     min_cycle_drop,
-                    False,
+                    ignore_min_drop,
                     data_ctx={
                         "selected_columns": {
                             "x": str(

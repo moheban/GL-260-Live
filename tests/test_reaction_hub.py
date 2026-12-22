@@ -167,6 +167,116 @@ def test_trace_scoped_cycles_keep_independent_endpoints():
         )
 
 
+@pytest.mark.parametrize("backend_mode", ["python", "native", "failed_native"])
+def test_cycle_handoff_preserves_manual_drop_policy(app, monkeypatch, backend_mode):
+    """Keep manually accepted cycles visible to the Hub across policy/cache changes.
+
+    app supplies real segmentation, metrics and report-cache methods; monkeypatch
+    isolates settings, aligned traces and optional native loading. backend_mode
+    selects Python, installed Rust or a failing native kernel. Returns None;
+    assertions expose lost cycles, stale cache hits or cross-pressure boundaries.
+    No Tk windows, workbook writes or persistent marker changes occur.
+    """
+    from contextlib import nullcontext
+    from types import MethodType
+
+    from reaction_hub import ReactionHub
+
+    native = None
+    if backend_mode == "native":
+        native = pytest.importorskip("gl260_rust_ext")
+        if not hasattr(native, "cycle_segmentation_core"):
+            pytest.skip("Installed extension has no segmentation kernel")
+    elif backend_mode == "failed_native":
+
+        def fail(*_args):
+            """Raise a simulated native failure for any arguments; no side effects."""
+            raise RuntimeError("unhealthy native segmentation")
+
+        native = SimpleNamespace(cycle_segmentation_core=fail)
+    monkeypatch.setattr(app, "_load_rust_backend", lambda: native)
+    monkeypatch.setattr(app, "settings", {"vessel_volume": 1.0})
+    monkeypatch.setattr(app, "x", np.arange(4, dtype=float), raising=False)
+    monkeypatch.setattr(
+        app, "selected_columns", {"x": "Time (hours)", "y1": "P1"}, raising=False
+    )
+    columns = {
+        "P1": np.array([4.0, 3.0, 4.0, 3.0]),
+        "P2": np.array([6.0, 6.0, 5.0, 3.0]),
+    }
+    owner = SimpleNamespace(
+        _perf_time=lambda *_args: nullcontext(),
+        _cycle_primary_y_trace_choices=lambda: [
+            {"key": f"y1::{name}", "column": name, "display": name} for name in columns
+        ],
+        _get_cycle_temp_series=lambda: np.full(4, 300.0),
+        _final_report_reactor_cycle_trace_series=columns.get,
+        _resolve_cycle_parallel_snapshot_settings=lambda: (1, False),
+        _safe_get_cycle_smoothing_window=lambda: 1,
+        _safe_get_cycle_auto_refine_radius=lambda: 1,
+        auto_detect_cycles=SimpleNamespace(get=lambda: False),
+        min_cycle_drop=SimpleNamespace(get=lambda: 10.0),
+        _cycle_active_primary_y_trace_key="y1::P1",
+        _cycle_trace_marker_store={
+            "y1::P1": {"add_peaks": [2], "add_troughs": [3]},
+            "y1::P2": {"add_peaks": [2], "add_troughs": [3]},
+        },
+        _add_peaks={0, 2},
+        _add_troughs={1, 3},
+        _cycle_last_ignore_min_drop=False,
+    )
+    for name in (
+        "_normalize_column_choice",
+        "_cycle_marker_state_from_live",
+        "_analysis_signature_fingerprint",
+        "_final_report_reactor_cycle_cache_get",
+        "_final_report_reactor_cycle_cache_set",
+        "_final_report_reactor_cycle_cache_limit",
+        "_final_report_reactor_cycle_contexts",
+        "_cycle_primary_y_column_from_key",
+        "_compute_cycle_segmentation",
+        "_compute_cycle_metrics_from_segmentation",
+        "_form_cycles",
+    ):
+        setattr(owner, name, MethodType(getattr(app.UnifiedApp, name), owner))
+    hub = SimpleNamespace(app=owner)
+    # Cache a legitimate empty result first, then accept manual edits exactly as
+    # Cycle Analysis does. Changing this policy must invalidate that empty entry.
+    assert ReactionHub.cycle_payload(hub)["trace_cycles"]["P1"] == []
+    owner._cycle_last_ignore_min_drop = True
+    segmented = owner._compute_cycle_segmentation(
+        app.x,
+        columns["P1"],
+        np.ones(4, dtype=bool),
+        1,
+        1,
+        1,
+        1,
+        1,
+        10.0,
+        False,
+        True,
+        None,
+        {"add_peaks": {0, 2}, "add_troughs": {1, 3}},
+        manual_only=True,
+    )
+    assert segmented["segmentation_backend"] == (
+        "rust" if backend_mode == "native" else "python"
+    )
+    contexts = owner._final_report_reactor_cycle_contexts()
+    assert all(c["payload"]["cycle_context"]["ignore_min_drop"] for c in contexts)
+    resolved = ReactionHub.cycle_payload(hub)["trace_cycles"]
+    assert [(r["peak_index"], r["trough_index"]) for r in resolved["P1"]] == [
+        (0, 1),
+        (2, 3),
+    ]
+    assert [(r["peak_index"], r["trough_index"]) for r in resolved["P2"]] == [(2, 3)]
+    assert owner._cycle_trace_marker_store["y1::P1"]["add_peaks"] == [2]
+    assert owner._add_peaks == {0, 2}
+    owner._cycle_last_ignore_min_drop = False
+    assert ReactionHub.cycle_payload(hub)["trace_cycles"]["P1"] == []
+
+
 def test_cycle_pairing_excludes_reused_troughs(app, monkeypatch):
     """Verify exclusive cycle formation and fallback from overlapping old kernels.
 

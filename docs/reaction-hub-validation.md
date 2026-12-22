@@ -1,5 +1,57 @@
 # Reaction Hub rebuild validation
 
+## Cycle Analysis handoff correction — December 22, 2026
+
+The Reaction Hub cycle picker and analysis share `_final_report_reactor_cycle_contexts`.
+That resolver previously hardcoded `ignore_min_drop=False` for both segmentation
+and metrics, while manual Cycle Analysis marker edits explicitly recompute with
+`ignore_min_drop=True`. A manually accepted pressure drop below the configured
+threshold could therefore appear in Cycle Analysis but disappear from the Hub,
+producing the misleading instruction to identify cycles again.
+
+The resolver now carries the current `_cycle_last_ignore_min_drop` policy into
+segmentation, metric metadata, and its bounded cache signature. Changing policy
+invalidates a cached empty result. Live active-trace markers and stored inactive
+trace markers retain their existing independent boundaries. This also makes Final
+Report cycle contexts consistent with the Cycle Analysis/Combined policy.
+The existing Rust segmentation kernel already accepts this flag; the correction
+is in Python orchestration and requires no Rust algorithm change or rebuild.
+
+Focused coverage: `test_cycle_handoff_preserves_manual_drop_policy` exercises
+Python-only execution, the installed native extension, and a failed native kernel.
+It checks below-threshold manual cycles, cache invalidation in both directions,
+live markers newer than persisted markers, independent pressure-trace endpoints,
+and preservation of source marker state. Backend assertions confirm that the
+native case actually uses Rust segmentation and that the other cases use Python.
+No version or Git changes were performed.
+
+Validation commands (repository root):
+
+```powershell
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 -m pytest -q tests/test_reaction_hub.py -k 'cycle_handoff_preserves_manual_drop_policy or trace_scoped_cycles_keep_independent_endpoints' --disable-warnings --maxfail=1 --tb=short
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 -m pytest -q tests/test_reaction_hub.py -k cycle_handoff_preserves_manual_drop_policy --disable-warnings --maxfail=1 --tb=short
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 -m pytest -q tests/test_reaction_hub.py::test_real_tk_workspace_and_sketch --disable-warnings --maxfail=1 --tb=short
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --ignore F821 .tmp_cycle_handoff_validation
+.\.venv-314t\Scripts\python.exe -m ruff format --target-version py312 --check .tmp_cycle_handoff_validation
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F401,F811 .tmp_cycle_handoff_validation
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select F821 'GL-260 Data Analysis and Plotter.py'
+```
+
+The combined focused run passed four cases. After adding explicit backend-use
+assertions, the affected three cases passed again. The existing real Tk workspace
+test passed separately. Patched syntax compilation and function/nested-function
+docstring inspection passed. Scoped Ruff lint, format and import hygiene checks
+passed on extracts of the changed resolver assignment, cache-key entry and call
+blocks, plus the new test. Full-main F821 passed. An initial extract included
+unmodified dictionary formatting whose wrapping changed after dedenting; the
+extract was narrowed to the changed cache-key entry and adjacent key. Temporary
+validation files were deleted. No Cargo commands were needed: the existing Rust
+kernel supports this parameter, and parity used the installed extension. The
+user's running workbook/session was not directly inspected; acceptance requires
+restarting the application and assigning its cycles again.
+
+Suggested commit message: **Fixed Reaction Dashboard cycle handoff after manual marker edits.**
+
 ## 13C6 nitrobenzene hydrogenation addition — December 22, 2026
 
 Added the read-only `nitrobenzene_13c6_to_aniline` template to the existing catalog. The balanced step consumes one mole of 13C6 nitrobenzene and three moles of hydrogen, producing one mole of 13C6 aniline and two moles of water. Labeled molar masses are 129.13513 and 99.15313 g/mol. Pd/C is excluded from consumed species; its optional supported-catalyst mass is recorded as a scalar in grams because no composite molar mass or Pd loading was supplied. No existing profile, default selection, application version or solver algorithm was changed.
