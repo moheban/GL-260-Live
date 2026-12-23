@@ -354,6 +354,19 @@ text, markers, and spacing scale together. Drag inside the box to move it. Each
 trace's legend size is retained on refresh and export. Enable cycle legend
 dragging and unlock its position first; snapped legends retain their fixed layout.
 
+Auto Title templates support whole-number offsets on `{day_start}` and `{day_end}`:
+write `[{day_end}+1]` to add one, or `[{day_start}-1]` to subtract one. Spaces
+inside the brackets are optional. Offsets apply to the day number produced by
+the selected day-count mode; they do not shift `{date_start}` or `{date_end}`.
+For example, when `{day_end}` is 1 for December 22–23,
+`{type} Day 1-[{day_end}+1] {date_start}-{date_end}` displays
+`Reaction Day 1-2 12/22-12/23`. Use **Validate** in the template editor to check
+the syntax, then **OK** to apply it. Preview and rendered/exported titles share
+the same formatter. Existing placeholders, format specifications and escaped
+braces keep their behavior; offsets may produce zero or negative day numbers.
+Only bracketed day-placeholder addition/subtraction by a nonnegative integer is
+supported; other bracketed text remains ordinary template text.
+
 ### Expected outputs
 - Plot visuals match configured ranges/style/legend policies.
 - Disabled traces in **Data Trace Settings** remain excluded from every generated plot, including all derivative traces.

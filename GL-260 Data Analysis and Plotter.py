@@ -177991,10 +177991,40 @@ class UnifiedApp(tk.Tk):
     def _safe_format_template(
         self, template: str, tokens: Dict[str, Any]
     ) -> Tuple[bool, str]:
-        """Format template.
-        Used by safe workflows to format template."""
+        """Expand title placeholders and optional bracketed integer day offsets.
+
+        template is editable title text; tokens maps placeholder names to values.
+        Expressions such as ``[{day_end}+1]`` and ``[{day_start}-2]`` adjust only
+        the displayed day number, keeping preview, validation and render/export
+        consistent. Returns (success, title or error); no state or date changes.
+        Formatting, missing-token and noninteger-day errors are returned rather
+        than raised, preserving the caller's existing manual-title fallback.
+        """
         try:
-            return True, template.format(**tokens)
+
+            def offset_day(match: re.Match[str]) -> str:
+                """Return one matched day token plus/minus its integer offset.
+
+                match contains the day-token name, operator and unsigned integer.
+                Reads tokens without mutation; returns decimal text, including
+                zero/negative results. Missing or noninteger day values raise
+                KeyError/ValueError for the outer formatter to report safely.
+                """
+                name, operator, amount = match.groups()
+                value = tokens[name]
+                if isinstance(value, bool) or not isinstance(value, int):
+                    raise ValueError(f"Day offset requires an integer {{{name}}} value.")
+                offset = int(amount)
+                return str(value + offset if operator == "+" else value - offset)
+
+            # Resolve only the explicit day-offset grammar before normal format
+            # substitution; other brackets and placeholder values stay literal.
+            adjusted = re.sub(
+                r"\[\s*\{(day_start|day_end)\}\s*([+-])\s*([0-9]+)\s*\]",
+                offset_day,
+                template,
+            )
+            return True, adjusted.format(**tokens)
         except Exception as exc:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             return False, str(exc)
@@ -178529,8 +178559,14 @@ class UnifiedApp(tk.Tk):
         self._update_auto_title_preview()
 
     def _open_auto_title_template_editor(self) -> None:
-        """Open auto title template editor.
-        Used by UI actions to open auto title template editor."""
+        """Open or focus the Auto Title editor with placeholder/offset guidance.
+
+        No inputs or return value. Creates a modal editor whose Validate and Apply
+        actions share the title formatter, including bracketed day offsets. Apply
+        updates the template variable and preview; invalid templates leave them
+        unchanged and display the existing validation warning. Tk creation errors
+        propagate; best-effort focus/notification failures are contained.
+        """
         existing = getattr(self, "_auto_title_template_window", None)
         if existing is not None and existing.winfo_exists():
             try:
@@ -178555,7 +178591,8 @@ class UnifiedApp(tk.Tk):
         ).grid(row=0, column=0, sticky="w", padx=12, pady=(12, 4))
         placeholders = (
             "{type}, {day_start}, {day_end}, {date_start}, {date_end}, "
-            "{start_dt_iso}, {end_dt_iso}, {start_year}, {end_year}"
+            "{start_dt_iso}, {end_dt_iso}, {start_year}, {end_year}\n"
+            "Day offsets: [{day_end}+1] or [{day_start}-1] (whole days)."
         )
         ttk.Label(window, text=placeholders, wraplength=520).grid(
             row=1, column=0, sticky="w", padx=12, pady=(0, 8)

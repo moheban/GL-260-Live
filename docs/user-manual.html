@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="manual-source-sha256" content="8c8a02c8a4cbc232ad77ec870cbd25afc9864c9b73564b567f13bbc9a33d854c">
+  <meta name="manual-source-sha256" content="d0cf247d0a7f2f3e9ab1073e9425c9a47b07b7c967e240cb8c5fabc51f28ec47">
   <title>GL-260 User Manual</title>
   <style>
     :root {
@@ -266,7 +266,7 @@
     <aside class="sidebar card" aria-label="Manual navigation">
       <div class="side-head">
         <h1>GL-260 User Manual</h1>
-        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>8c8a02c8a4cbc232</code></div>
+        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>d0cf247d0a7f2f3e</code></div>
       </div>
       <div class="side-tools">
         <label for="toc-filter">Filter sections</label>
@@ -908,6 +908,18 @@ shrink or enlarge the whole box proportionally. The opposite corner stays fixed;
 text, markers, and spacing scale together. Drag inside the box to move it. Each<br>
 trace's legend size is retained on refresh and export. Enable cycle legend<br>
 dragging and unlock its position first; snapped legends retain their fixed layout.</p>
+<p>Auto Title templates support whole-number offsets on <code>{day_start}</code> and <code>{day_end}</code>:<br>
+write <code>[{day_end}+1]</code> to add one, or <code>[{day_start}-1]</code> to subtract one. Spaces<br>
+inside the brackets are optional. Offsets apply to the day number produced by<br>
+the selected day-count mode; they do not shift <code>{date_start}</code> or <code>{date_end}</code>.<br>
+For example, when <code>{day_end}</code> is 1 for December 22–23,<br>
+<code>{type} Day 1-[{day_end}+1] {date_start}-{date_end}</code> displays<br>
+<code>Reaction Day 1-2 12/22-12/23</code>. Use <strong>Validate</strong> in the template editor to check<br>
+the syntax, then <strong>OK</strong> to apply it. Preview and rendered/exported titles share<br>
+the same formatter. Existing placeholders, format specifications and escaped<br>
+braces keep their behavior; offsets may produce zero or negative day numbers.<br>
+Only bracketed day-placeholder addition/subtraction by a nonnegative integer is<br>
+supported; other bracketed text remains ordinary template text.</p>
 <h3 id="expected-outputs_5">Expected outputs<a class="headerlink" href="#expected-outputs_5" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Plot visuals match configured ranges/style/legend policies.</li>

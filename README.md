@@ -14,6 +14,7 @@ Current application: `v5.0.0`. Documentation refreshed December 15, 2026.
 
 Latest workflow highlights:
 
+- Auto Title templates support day-number offsets such as `[{day_end}+1]` and `[{day_start}-1]` consistently in template validation, preview and rendered/exported titles. Date placeholders and existing day-count modes retain their behavior.
 - Reaction Hub offers **Auto (selected gas)** compressibility: the reaction gas's existing van der Waals preset calculates Z at each cycle's absolute pressure/temperature endpoints. New reactors default to Auto; saved reactors retain Manual Z until explicitly switched. Mixtures and unsupported gases use Manual Z. Endpoint Z and gas-model provenance are included in the audit, with Rust/Python consistency checks and compatibility fallback.
 - Reaction Hub includes **13C6 Aniline · Pd/C hydrogenation**: 13C6 nitrobenzene consumes three equivalents of H2 to form 13C6 aniline and two equivalents of water. Enter labeled nitrobenzene charge, optional supported Pd/C mass, and optional isolated aniline mass. Pd/C is a catalyst; its recorded mass does not set stoichiometric completion.
 - Combined Triple-Axis cycle legends support proportional corner resizing: drag a corner to shrink or enlarge the complete legend while keeping its opposite corner fixed. Sizes are saved per trace; interior dragging still moves the legend, and position locks and snapped layouts retain their existing restrictions.
