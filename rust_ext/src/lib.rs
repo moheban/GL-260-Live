@@ -3458,7 +3458,10 @@ fn reaction_solution_charge_core(
 /// reactant-gas mole fraction. This kernel avoids counting downward noise within
 /// cycles as uptake. It does not mutate inputs; malformed/nonphysical endpoints
 /// raise ValueError. The Python wrapper verifies parity and falls back safely.
+/// Optional endpoint_z supplies start/end Z pairs in interval order for selected-
+/// gas P/T correction. Missing pairs preserve the existing fixed-Z behavior.
 #[pyfunction]
+#[pyo3(signature = (pressure, temperature, intervals, volume_l, z, gas_fraction, endpoint_z=None))]
 fn reaction_trace_inventory_core(
     pressure: Vec<f64>,
     temperature: Vec<f64>,
@@ -3466,6 +3469,7 @@ fn reaction_trace_inventory_core(
     volume_l: f64,
     z: f64,
     gas_fraction: f64,
+    endpoint_z: Option<Vec<f64>>,
 ) -> PyResult<Vec<f64>> {
     if pressure.len() != temperature.len()
         || !volume_l.is_finite()
@@ -3481,8 +3485,19 @@ fn reaction_trace_inventory_core(
             "Aligned P/T, positive headspace/Z, gas fraction in (0,1] and cycles are required.",
         ));
     }
+    if let Some(values) = endpoint_z.as_ref() {
+        if values.len() != intervals.len() * 2
+            || values
+                .iter()
+                .any(|value| !value.is_finite() || *value <= 0.0)
+        {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "Endpoint Z must contain two positive finite values per cycle.",
+            ));
+        }
+    }
     let mut result = Vec::with_capacity(intervals.len());
-    for (start, end) in intervals {
+    for (index, (start, end)) in intervals.into_iter().enumerate() {
         if end <= start || end >= pressure.len() {
             return Err(pyo3::exceptions::PyValueError::new_err(
                 "Cycle endpoint indices are invalid for the loaded trace.",
@@ -3501,9 +3516,13 @@ fn reaction_trace_inventory_core(
         }
         // Preserve negative balances so callers can reject feeds or unsuitable
         // boundaries instead of silently converting inventory increases to zero.
+        let (z0, z1) = endpoint_z
+            .as_ref()
+            .map(|values| (values[index * 2], values[index * 2 + 1]))
+            .unwrap_or((z, z));
         result.push(
-            p0 * volume_l * gas_fraction / (CYCLE_GAS_CONSTANT * t0 * z)
-                - p1 * volume_l * gas_fraction / (CYCLE_GAS_CONSTANT * t1 * z),
+            p0 * volume_l * gas_fraction / (CYCLE_GAS_CONSTANT * t0 * z0)
+                - p1 * volume_l * gas_fraction / (CYCLE_GAS_CONSTANT * t1 * z1),
         );
     }
     Ok(result)

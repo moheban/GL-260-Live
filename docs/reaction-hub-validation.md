@@ -1,5 +1,83 @@
 # Reaction Hub rebuild validation
 
+## Gas-linked compressibility — December 23, 2026
+
+Reaction Hub's reactor inspector now offers **Auto (selected gas)** and **Manual**
+compressibility modes. New reactors use Auto. Previously saved reactors without a
+mode restore as Manual with their original fixed Z; their numerical behavior is
+preserved until the operator opts in. The manual override is retained when modes
+are switched and survives saved-run/profile round trips.
+
+Automatic mode matches the reaction definition's gas species formula (including
+Unicode subscripts) to the existing application gas presets. It does not borrow
+the unrelated Cycle Analysis gas selection. At each selected cycle endpoint it
+converts pressure to absolute atm and temperature to kelvin, then solves the VDW
+cubic in Z, selecting the largest real physical root (the low-density gas branch).
+Only selected endpoints are solved. Inventory is evaluated as PV/(ZRT) separately
+at the start and end. Audit rows retain the gas formula/model, a and b constants,
+and both endpoint Z values. Gas/model changes invalidate cached results/export.
+
+This is a pure-gas VDW estimate, not a mixture or phase-equilibrium calculation.
+Unsupported gases and reactant-gas fractions other than 1 require Manual mode;
+no automatic ideal-gas or wrong-gas substitution occurs. Known manual Z remains
+supported. The manual and generated HTML guides document these assumptions.
+
+The Rust inventory kernel accepts optional endpoint Z pairs and retains its
+six-argument fixed-Z API. Python validates native results and falls back for old,
+missing, failed or inconsistent kernels. Validation also uncovered and corrected
+an existing bridge bug: compact cycle bounds were lists, but PyO3's tuple-pair API
+requires tuples, so the former bridge silently used Python even with a healthy
+kernel. Actual native execution is now asserted for both Z modes.
+
+Toolchain preflight: `Get-Command cargo` resolved to
+`C:\Users\mmoheban\.cargo\bin\cargo.exe`; that executable existed in the user Cargo
+directory; `cargo --version` returned `cargo 1.93.1 (083ac5135 2025-12-15)`.
+The repository validator pinned `stable-x86_64-pc-windows-gnu` and its rustup Cargo
+executable, rebuilt/installed the extension into `.venv-314t`, and passed import
+smoke checks. No toolchain or dependency installation was required.
+
+Behavioral commands (repository root):
+
+```powershell
+.\.venv-314t\Scripts\python.exe -X gil=1 scripts/validate_rust_backend.py
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 -m pytest -q tests/test_reaction_hub.py -k 'selected_gas_z_model or endpoint_z_native or physical_balance_and_backend_failure or real_tk_workspace' --disable-warnings --maxfail=1 --tb=short
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 -m pytest -q tests/test_reaction_hub.py::test_real_tk_workspace_and_sketch --disable-warnings --maxfail=1 --tb=short
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 -m pytest -q tests/test_reaction_hub.py::test_endpoint_z_native_parity_and_compatibility --disable-warnings --maxfail=1 --tb=short
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 scripts/build_user_manual.py
+.\.venv-314t\Scripts\python.exe -X gil=1 -X utf8 scripts/build_user_manual.py --check
+```
+
+Five focused cases passed after the bridge correction: independently generated
+H2/CO inventories and EOS Z, gauge/C versus absolute/K conversion, legacy manual
+Z, unsupported model/mixture rejection, source immutability, native endpoint-Z
+parity, old/inconsistent/failed-kernel fallback, and the real Tk workflow. After
+adding actual template switching, the affected GUI test passed again: CO switches
+to H2 through the real template callback, invalidates the old analysis and yields
+a different Z. The affected native check also covers retained fixed-Z execution.
+Manual HTML generation/check passed. The live production workbook was not opened.
+
+Static commands used only extracted modified functions, new defaults/imports and
+the Rust inventory kernel (full-main F821 is the required exception):
+
+```powershell
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --ignore F821 .tmp_gas_z_validation
+.\.venv-314t\Scripts\python.exe -m ruff format --target-version py312 --check .tmp_gas_z_validation
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F401,F811 .tmp_gas_z_validation
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select F821 'GL-260 Data Analysis and Plotter.py'
+rustfmt --edition 2024 --check .tmp_gas_z_validation/rust_inventory.rs
+```
+
+Patched syntax compilation, function/nested-function docstrings, lint, formatting,
+import hygiene, main F821 and extracted Rust formatting were checked. Modified
+Python functions: gas model selection, Z solving, inventory balance and reactor
+analysis; reactor creation/inspector, analysis dispatch and cache signature; two
+new focused test functions and the existing Tk test. Initial import-only extracts
+reported unused imports without their usage; the corrected extracts include the
+actual patched usage context. Temporary snippets were removed before handoff.
+No version changes or Git actions were performed.
+
+Suggested commit message: **Linked Reaction Hub compressibility to the selected reactant gas.**
+
 ## Cycle Analysis handoff correction — December 22, 2026
 
 The Reaction Hub cycle picker and analysis share `_final_report_reactor_cycle_contexts`.

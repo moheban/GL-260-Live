@@ -7,6 +7,8 @@ import numpy as np
 
 R_L_ATM = 0.082057338
 PSI_PER_ATM = 14.6959
+Z_MODE_AUTO = "Auto (selected gas)"
+Z_MODE_MANUAL = "Manual"
 REACTOR_DEFAULTS = {
     "volume_l": "1",
     "liquid_l": "0",
@@ -16,6 +18,7 @@ REACTOR_DEFAULTS = {
     "temperature_unit": "C",
     "atmosphere_atm": "1",
     "z": "1",
+    "z_mode": Z_MODE_MANUAL,
     "gas_fraction": "1",
     "enabled": True,
 }
@@ -65,6 +68,76 @@ def time_hours_scale(x_label):
     return None
 
 
+def selected_gas_model(template, presets):
+    """Match a reaction's gas formula to the existing pure-gas VDW presets.
+    template is a reaction dataclass, presets maps labels to property dictionaries
+    (a in L² atm/mol², b in L/mol). Returns a private gas/property mapping or None
+    for an unsupported formula. Does not change selection or settings; malformed
+    property values raise ValueError rather than using another gas's constants.
+    """
+    gas = next(
+        (s for s in template.species if s.species_id == template.gas_species_id), None
+    )
+    if gas is None:
+        return None
+    subscripts = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+    formula = str(gas.formula).translate(subscripts).replace(" ", "")
+    for properties in presets.values():
+        if (
+            not properties
+            or str(properties.get("formula", "")).translate(subscripts).replace(" ", "")
+            != formula
+        ):
+            continue
+        return {
+            "name": gas.name,
+            "formula": gas.formula,
+            "a": finite_number(properties.get("a"), "Gas VDW a", minimum=0),
+            "b": finite_number(properties.get("b"), "Gas VDW b", positive=True),
+            "model": "van der Waals gas root",
+        }
+    return None
+
+
+def gas_compressibility_z(pressure_atm, temperature_k, gas_model):
+    """Return pure-gas VDW Z values at the supplied absolute P/T endpoints.
+    P (atm) and T (K) are aligned arrays; gas_model supplies a (L² atm/mol²) and
+    b (L/mol). Solves only the requested endpoints and chooses the largest real Z
+    root, the low-density gas branch. Returns a same-shaped float array; no state
+    mutation. Invalid P/T, constants or absence of a physical gas root raises
+    ValueError. This estimate does not model gas mixtures or phase equilibrium.
+    """
+    pressure = np.asarray(pressure_atm, dtype=float)
+    temperature = np.asarray(temperature_k, dtype=float)
+    if pressure.shape != temperature.shape or not (
+        np.all(np.isfinite(pressure) & (pressure > 0))
+        and np.all(np.isfinite(temperature) & (temperature > 0))
+    ):
+        raise ValueError(
+            "Automatic Z requires aligned positive absolute P/T endpoints."
+        )
+    a = finite_number(gas_model.get("a"), "Gas VDW a", minimum=0)
+    b = finite_number(gas_model.get("b"), "Gas VDW b", positive=True)
+    result = np.empty(pressure.size)
+    # The VDW cubic in Z avoids solving on the full workbook. Largest real root
+    # selects the vapor branch; Z > B enforces positive free molar volume.
+    for i, (p, t) in enumerate(zip(pressure.flat, temperature.flat, strict=True)):
+        reduced_a = a * p / (R_L_ATM * t) ** 2
+        reduced_b = b * p / (R_L_ATM * t)
+        roots = np.roots([1, -(1 + reduced_b), reduced_a, -reduced_a * reduced_b])
+        physical = [
+            float(root.real)
+            for root in roots
+            if abs(root.imag) <= 1e-9 and root.real > reduced_b
+        ]
+        if not physical:
+            raise ValueError(
+                "The selected gas has no physical VDW gas root at this P/T."
+            )
+        result[i] = max(physical)
+    return result.reshape(pressure.shape)
+
+
 def cycle_inventory_drop(
     pressure_atm,
     temperature_k,
@@ -73,9 +146,10 @@ def cycle_inventory_drop(
     z=1.0,
     gas_fraction=1.0,
     native=None,
+    *,
+    endpoint_z=None,
 ):
     """Return signed molar inventory changes for isolated peak/trough intervals.
-
     P is absolute atm, T is kelvin, intervals are integer sample-index pairs,
     volume_l is gas headspace L, z is a fixed compressibility factor and
     gas_fraction is the constant reactant-gas fraction. Negative changes remain
@@ -83,6 +157,8 @@ def cycle_inventory_drop(
     against vectorized Python, with Python used on any missing/unhealthy kernel.
     Returns (numpy array in mol, backend label); no data mutation. Invalid units,
     indices, or nonphysical endpoints raise ValueError rather than invent uptake.
+    Optional endpoint_z is an (interval count, 2) Z array for automatic gas/P/T
+    correction. Older native modules lacking this argument fall back to Python.
     """
     pressure = np.asarray(pressure_atm, dtype=float)
     temperature = np.asarray(temperature_k, dtype=float)
@@ -117,25 +193,31 @@ def cycle_inventory_drop(
         )
     # Compare inventory at the two endpoints; summing every downward fluctuation
     # would count noise as consumption and overestimate product formation.
-    inventory = endpoints_p * volume * fraction / (R_L_ATM * endpoints_t * z)
+    z_values = np.asarray(endpoint_z, dtype=float) if endpoint_z is not None else z
+    if endpoint_z is not None and (
+        z_values.shape != endpoints_p.shape
+        or not np.all(np.isfinite(z_values) & (z_values > 0))
+    ):
+        raise ValueError("Endpoint Z must contain two positive values per cycle.")
+    inventory = endpoints_p * volume * fraction / (R_L_ATM * endpoints_t * z_values)
     fallback = inventory[:, 0] - inventory[:, 1]
     if callable(native):
         try:
             # Marshal only selected endpoints, not millions of unused trace rows.
             # Compact indices keep the native contract identical while avoiding
             # full-workbook Python-list copies for every reactor calculation.
-            compact_bounds = [[i * 2, i * 2 + 1] for i in range(len(bounds))]
-            result = np.asarray(
-                native(
-                    endpoints_p.reshape(-1).tolist(),
-                    endpoints_t.reshape(-1).tolist(),
-                    compact_bounds,
-                    volume,
-                    z,
-                    fraction,
-                ),
-                dtype=float,
+            compact_bounds = [(i * 2, i * 2 + 1) for i in range(len(bounds))]
+            arguments = (
+                endpoints_p.reshape(-1).tolist(),
+                endpoints_t.reshape(-1).tolist(),
+                compact_bounds,
+                volume,
+                z,
+                fraction,
             )
+            if endpoint_z is not None:
+                arguments += (z_values.reshape(-1).tolist(),)
+            result = np.asarray(native(*arguments), dtype=float)
             if result.shape == fallback.shape and np.allclose(
                 result, fallback, rtol=1e-10, atol=1e-12
             ):
@@ -146,9 +228,10 @@ def cycle_inventory_drop(
     return fallback, "python"
 
 
-def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", native=None):
+def analyze_reactors(
+    reactors, columns, cycle_payload, *, x_label="Cycle", native=None, gas_model=None
+):
     """Build a private cycle payload from reactor-specific trace assignments.
-
     reactors contains geometry, unit choices and selected cycle IDs; columns maps
     Columns-tab names to row-aligned numeric arrays; cycle_payload supplies global
     peak/trough indices, optionally in trace_cycles keyed by pressure column.
@@ -157,6 +240,9 @@ def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", nativ
     Returns (cloned payload, per-reactor audit rows, warnings). Source data and
     imported cycle amounts are untouched. Invalid, overlapping, duplicated or
     missing assignments raise ValueError to prevent silent partial totals.
+    gas_model optionally supplies selected-reactant gas VDW properties for
+    reactors in automatic Z mode. Legacy reactors retain fixed manual Z; automatic
+    mode requires a supported pure gas. Audit rows retain endpoint Z and model.
     """
     raw_cycles = list((cycle_payload or {}).get("cycle_transfer") or [])
     trace_cycles = (cycle_payload or {}).get("trace_cycles")
@@ -244,17 +330,48 @@ def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", nativ
             # intervals under a second reactor name would duplicate consumption.
             claimed.setdefault(p_name, []).append(interval)
             intervals.append(interval)
+        z_mode = reactor.get("z_mode", Z_MODE_MANUAL)
+        if z_mode not in (Z_MODE_MANUAL, Z_MODE_AUTO):
+            raise ValueError(f"{name}: choose automatic or manual Z.")
+        endpoint_z = None
+        if z_mode == Z_MODE_AUTO:
+            if gas_model is None:
+                raise ValueError(
+                    f"{name}: no gas model for the selected reactant gas; use Manual Z."
+                )
+            if finite_number(reactor.get("gas_fraction", 1), "Gas fraction") != 1:
+                raise ValueError(
+                    f"{name}: automatic Z supports pure gas; "
+                    "use Manual Z for a mixture."
+                )
+            # Validate before indexing: stale cycle samples must be reported as
+            # assignment errors instead of escaping as NumPy indexing failures.
+            bounds = np.asarray(intervals, dtype=int)
+            if pressure.shape != temperature.shape or np.any(bounds >= len(pressure)):
+                raise ValueError("Cycle boundaries do not match the loaded P/T traces.")
+            endpoint_z = gas_compressibility_z(
+                pressure[bounds], temperature[bounds], gas_model
+            )
+            warnings.append(
+                f"{name}: automatic Z uses the pure-gas "
+                "van der Waals gas-root estimate "
+                f"for {gas_model['name']}; phase equilibrium is not modeled."
+            )
+        fixed_z = reactor.get("z", 1) if z_mode == Z_MODE_MANUAL else 1.0
         drops, backend = cycle_inventory_drop(
             pressure,
             temperature,
             intervals,
             total - liquid,
-            reactor.get("z", 1),
+            fixed_z,
             reactor.get("gas_fraction", 1),
             native,
+            endpoint_z=endpoint_z,
         )
         reactor_total, observations = 0.0, []
-        for row, drop, (start, end) in zip(rows, drops, intervals, strict=True):
+        for index, (row, drop, (start, end)) in enumerate(
+            zip(rows, drops, intervals, strict=True)
+        ):
             if drop < -1e-10:
                 raise ValueError(
                     f"{name}, cycle {row['cycle_id']}: gas inventory increases; "
@@ -316,6 +433,12 @@ def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", nativ
                     "end_pressure_atm": pressure[end],
                     "start_temperature_k": temperature[start],
                     "end_temperature_k": temperature[end],
+                    "start_z": float(endpoint_z[index, 0])
+                    if endpoint_z is not None
+                    else float(fixed_z),
+                    "end_z": float(endpoint_z[index, 1])
+                    if endpoint_z is not None
+                    else float(fixed_z),
                     "uptake_mol": amount,
                     "uptake_rate_mol_per_hour": amount / elapsed
                     if elapsed and elapsed > 0
@@ -328,6 +451,8 @@ def analyze_reactors(reactors, columns, cycle_payload, *, x_label="Cycle", nativ
                 "headspace_l": total - liquid,
                 "uptake_mol": reactor_total,
                 "backend": backend,
+                "z_mode": z_mode,
+                "gas_model": dict(gas_model) if endpoint_z is not None else None,
                 "cycle_count": len(rows),
                 "observations": observations,
             }

@@ -16,8 +16,11 @@ from matplotlib.figure import Figure
 from reaction_hub_model import (
     PRESSURE_FACTORS,
     REACTOR_DEFAULTS,
+    Z_MODE_AUTO,
+    Z_MODE_MANUAL,
     analyze_reactors,
     finite_number,
+    selected_gas_model,
     template_payload,
     time_hours_scale,
 )
@@ -959,9 +962,10 @@ class ReactionHub(tk.Frame):
 
     def add_reactor(self):
         """Add an unassigned vessel and open its inspector; no return.
-
         Geometry defaults are editable and never applied until trace/cycle mapping.
         No source or cycle assignments are guessed from the current screen.
+        New reactors use the selected gas's endpoint Z model; legacy saved reactors
+        retain their manual Z through REACTOR_DEFAULTS during restore.
         """
         reactor = {
             "id": self.api["uuid"].uuid4().hex,
@@ -974,6 +978,7 @@ class ReactionHub(tk.Frame):
             "temperature_unit": "C",
             "atmosphere_atm": "1",
             "z": "1",
+            "z_mode": Z_MODE_AUTO,
             "gas_fraction": "1",
             "cycles": [],
             "enabled": True,
@@ -1099,9 +1104,10 @@ class ReactionHub(tk.Frame):
 
     def show_reactor(self, reactor):
         """Show contextual geometry/trace editor for mutable reactor mapping.
-
         Applies edits explicitly to avoid halfway numerical inputs changing results.
         No return. Validation errors stay in inspector; source arrays remain intact.
+        Shows the selected gas model and disables fixed-Z editing in automatic
+        mode. Mode changes mark the setup dirty and are saved by Apply reactor.
         """
         if not self.commit_reactor_edits():
             return
@@ -1119,9 +1125,11 @@ class ReactionHub(tk.Frame):
             ("pressure_unit", "Pressure unit", list(PRESSURE_FACTORS)),
             ("temperature_unit", "Temperature unit", ["C", "K", "F"]),
             ("atmosphere_atm", "Atmosphere (atm)", None),
-            ("z", "Compressibility Z", None),
+            ("z_mode", "Compressibility Z", [Z_MODE_AUTO, Z_MODE_MANUAL]),
+            ("z", "Manual Z", None),
             ("gas_fraction", "Reactant-gas fraction", None),
         ]
+        widgets = {}
         for key, title, values in specs:
             row = tk.Frame(self.inspector, bg=WHITE)
             row.pack(fill="x", pady=2)
@@ -1135,6 +1143,7 @@ class ReactionHub(tk.Frame):
                     row, textvariable=var, values=values, state="readonly", width=18
                 )
             widget.pack(side="right", padx=(8, 0))
+            widgets[key] = widget
             if key in {"pressure", "temperature"}:
                 # Expose full names without forcing a wide inspector; the popup
                 # requests enough text width for the longest available trace.
@@ -1154,6 +1163,42 @@ class ReactionHub(tk.Frame):
                     justify="left",
                     wraplength=350,
                 ).pack(fill="x", pady=(0, 3))
+        gas_note = tk.StringVar(self)
+        label(
+            self.inspector,
+            textvariable=gas_note,
+            size=9,
+            color=MUTED,
+            wraplength=350,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 0))
+
+        def update_z_mode(*_args):
+            """Refresh gas-model guidance and manual-Z availability; returns None.
+            Ignores optional Tk trace arguments, changes only inspector widgets.
+            Unsupported gases direct operators to manual mode; invalid preset
+            properties are displayed instead of interrupting the Tk callback.
+            """
+            automatic = variables["z_mode"].get() == Z_MODE_AUTO
+            widgets["z"].configure(state="disabled" if automatic else "normal")
+            try:
+                model = selected_gas_model(
+                    self.app._reaction_active_template(), self.api.get("GAS_PRESETS", {})
+                )
+                message = (
+                    f"{model['name']}: Z is calculated at each cycle endpoint from "
+                    "absolute pressure and temperature using van der Waals (pure gas)."
+                    if model
+                    else "No model for the selected gas. Choose Manual and enter a known Z."
+                )
+            except ValueError as exc:
+                message = str(exc)
+            gas_note.set(
+                message if automatic else "Fixed Z applies to all cycle endpoints."
+            )
+
+        variables["z_mode"].trace_add("write", update_z_mode)
+        update_z_mode()
         enabled = tk.BooleanVar(self, reactor.get("enabled", True))
         ttk.Checkbutton(
             self.inspector, text="Include in reaction balance", variable=enabled
@@ -1200,7 +1245,6 @@ class ReactionHub(tk.Frame):
         for variable in [*variables.values(), enabled]:
             variable.trace_add("write", changed)
         self._reactor_apply = apply
-
         action(buttons, "Apply reactor", apply, primary=True).pack(side="left")
         action(buttons, "Assign cycles…", lambda: self.assign_cycles(reactor)).pack(
             side="left", padx=6
@@ -1330,10 +1374,11 @@ class ReactionHub(tk.Frame):
 
     def resolve_analysis(self):
         """Resolve reactor-derived cycle data through native/fallback trace balance.
-
         Returns (payload, reactor audit, warnings), stores a private run cache.
         Raises ValueError on missing mappings/indices. Source dataframe is read-only;
         dataframe conversion happens once per assigned column for this analysis.
+        Automatic Z resolves properties from the active reaction gas, independently
+        of the Cycle Analysis gas selection; manual/legacy Z remains unchanged.
         """
         if self._analysis is not None:
             return self._analysis
@@ -1383,7 +1428,20 @@ class ReactionHub(tk.Frame):
         payload = self.cycle_payload()
         x_label = str(self.api.get("selected_columns", {}).get("x") or "Cycle")
         self._analysis = analyze_reactors(
-            self.reactors, columns, payload, x_label=x_label, native=native
+            self.reactors,
+            columns,
+            payload,
+            x_label=x_label,
+            native=native,
+            gas_model=selected_gas_model(
+                self.app._reaction_active_template(), self.api.get("GAS_PRESETS", {})
+            )
+            if any(
+                r.get("z_mode") == Z_MODE_AUTO
+                for r in self.reactors
+                if r.get("enabled", True)
+            )
+            else None,
         )
         return self._analysis
 
@@ -1754,11 +1812,12 @@ class ReactionHub(tk.Frame):
 
     def input_signature(self):
         """Return a small identity/value signature to guard stale display and export.
-
         No inputs or mutations. Applied arrays are immutable app snapshots; their
         identities detect Columns refresh without hashing/copying whole workbooks.
         Cycle rows, per-trace markers, detection controls and typed inputs catch
         setup changes without rerunning segmentation during visibility callbacks.
+        Includes the reaction definition and gas properties so a gas edit cannot
+        leave automatic-Z estimates/export cached under the same template ID.
         """
         arrays = tuple(
             (entry.get("column"), id(entry.get("series")))
@@ -1814,6 +1873,12 @@ class ReactionHub(tk.Frame):
             arrays,
             json.dumps(payload or {}, sort_keys=True, default=str),
             json.dumps(cycle_state, sort_keys=True, default=str),
+            json.dumps(
+                template_payload(self.app._reaction_active_template()),
+                sort_keys=True,
+                default=str,
+            ),
+            json.dumps(self.api.get("GAS_PRESETS", {}), sort_keys=True, default=str),
         )
 
     def check_freshness(self, _event=None):

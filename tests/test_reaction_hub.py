@@ -12,9 +12,13 @@ from test_reaction_endpoint_calibration import app as application_fixture
 
 from reaction_hub_model import (
     R_L_ATM,
+    Z_MODE_AUTO,
+    Z_MODE_MANUAL,
     analyze_reactors,
     cycle_inventory_drop,
+    gas_compressibility_z,
     methyl_formate_definition,
+    selected_gas_model,
 )
 
 
@@ -77,6 +81,122 @@ def fixture_data():
         "gas_fraction": 1,
     }
     return cycles, columns, reactor
+
+
+@pytest.mark.parametrize("gas_id", ["hydrogen", "carbon_monoxide"])
+def test_selected_gas_z_model_and_endpoint_balance(app, gas_id):
+    """Verify formula matching and endpoint Z from an independently generated EOS.
+    app provides real reaction templates/presets; gas_id selects H2 or CO. Local
+    P/T arrays are generated from known densities, avoiding a self-referential
+    expected inventory. Checks model provenance, source immutability, unsupported
+    gases/mixtures and unchanged legacy manual Z. Returns None; assertions raise
+    on wrong gas, roots or balances. No settings writes or UI changes occur.
+    """
+    template = next(
+        t
+        for t in app._builtin_reaction_templates().values()
+        if t.gas_species_id == gas_id
+    )
+    model = selected_gas_model(template, app.GAS_PRESETS)
+    assert model and model["formula"] in {"H2", "H₂", "CO"}
+    density = np.array([2.0, 1.0, 1.5, 0.5])
+    temperature = np.array([310.0, 300.0, 320.0, 290.0])
+    pressure = R_L_ATM * temperature * density / (1 - model["b"] * density)
+    pressure -= model["a"] * density**2
+    z = gas_compressibility_z(pressure, temperature, model)
+    np.testing.assert_allclose(
+        z, pressure / (density * R_L_ATM * temperature), rtol=1e-10
+    )
+    cycles, _, reactor = fixture_data()
+    reactor.update(z_mode=Z_MODE_AUTO, pressure_unit="atm(a)", temperature_unit="K")
+    original = copy.deepcopy(reactor)
+    columns = {"P1": pressure, "T1": temperature}
+    result, audit, warnings = analyze_reactors(
+        [reactor], columns, cycles, gas_model=model
+    )
+    assert result["total_moles_ideal"] == pytest.approx(2.0)
+    assert audit[0]["gas_model"] == model and warnings
+    assert audit[0]["observations"][0]["start_z"] == pytest.approx(z[0])
+    assert audit[0]["observations"][1]["end_z"] == pytest.approx(z[3])
+    assert reactor == original
+    # Gauge/C conversion must produce the same Z and inventory as absolute/K.
+    gauge = {**reactor, "pressure_unit": "psig", "temperature_unit": "C"}
+    converted, _, _ = analyze_reactors(
+        [gauge],
+        {"P1": (pressure - 1) * 14.6959, "T1": temperature - 273.15},
+        cycles,
+        gas_model=model,
+    )
+    assert converted["total_moles_ideal"] == pytest.approx(2.0)
+    with pytest.raises(ValueError, match="no gas model"):
+        analyze_reactors([reactor], columns, cycles)
+    with pytest.raises(ValueError, match="mixture"):
+        analyze_reactors(
+            [{**reactor, "gas_fraction": 0.9}], columns, cycles, gas_model=model
+        )
+    assert selected_gas_model(template, {}) is None
+    manual = {k: v for k, v in reactor.items() if k != "z_mode"}
+    legacy, audit, _ = analyze_reactors([manual], columns, cycles, gas_model=model)
+    expected = (
+        sum(
+            pressure[[0, 2]] / temperature[[0, 2]]
+            - pressure[[1, 3]] / temperature[[1, 3]]
+        )
+        / R_L_ATM
+    )
+    assert legacy["total_moles_ideal"] == pytest.approx(expected)
+    assert audit[0]["z_mode"] == Z_MODE_MANUAL and audit[0]["gas_model"] is None
+
+
+def test_endpoint_z_native_parity_and_compatibility():
+    """Compare varying-Z inventory with native and incompatible/failed extensions.
+    Uses local endpoints and the installed native module, returns None. Asserts
+    actual Rust execution plus safe Python fallback for an old signature or an
+    unhealthy kernel. Direct native errors prove input validation; no state writes.
+    """
+    native = pytest.importorskip("gl260_rust_ext").reaction_trace_inventory_core
+    pressure, temperature, bounds = (
+        [20.0, 10.0, 15.0, 5.0],
+        [300.0] * 4,
+        [(0, 1), (2, 3)],
+    )
+    endpoint_z = np.array([[1.05, 1.02], [1.04, 1.01]])
+    expected, _ = cycle_inventory_drop(
+        pressure, temperature, bounds, 1, endpoint_z=endpoint_z
+    )
+    actual, backend = cycle_inventory_drop(
+        pressure, temperature, bounds, 1, native=native, endpoint_z=endpoint_z
+    )
+    assert backend == "rust"
+    np.testing.assert_allclose(actual, expected, rtol=1e-12)
+    manual, backend = cycle_inventory_drop(
+        pressure, temperature, bounds, 1, native=native
+    )
+    assert backend == "rust"
+    np.testing.assert_allclose(
+        manual, cycle_inventory_drop(pressure, temperature, bounds, 1)[0], rtol=1e-12
+    )
+
+    def old_kernel(_p, _t, _bounds, _v, _z, _fraction):
+        """Represent the old six-argument API; local inputs only, returns bad data."""
+        return [999, 999]
+
+    def failed_kernel(*_args):
+        """Raise a simulated native error for any inputs, without changing state."""
+        raise RuntimeError("unhealthy")
+
+    for kernel in (old_kernel, failed_kernel, lambda *_args: [999, 999]):
+        actual, backend = cycle_inventory_drop(
+            pressure, temperature, bounds, 1, native=kernel, endpoint_z=endpoint_z
+        )
+        assert backend == "python"
+        np.testing.assert_allclose(actual, expected)
+    with pytest.raises(ValueError, match="Endpoint Z"):
+        native(pressure, temperature, bounds, 1.0, 1.0, 1.0, [1.0])
+    with pytest.raises(ValueError, match="Endpoint Z"):
+        cycle_inventory_drop(
+            pressure, temperature, bounds, 1, endpoint_z=[[0, 1], [1, 1]]
+        )
 
 
 def test_physical_balance_and_backend_failure():
@@ -498,10 +618,11 @@ def test_native_inventory_if_installed():
 
 def test_real_tk_workspace_and_sketch(app, tmp_path):
     """Build production Tk workspace, analyze physical traces and restore saved setup.
-
     Uses real app reaction methods with minimal host initialization, local settings
     and one Tk interpreter. Exercises geometry, molar outputs, sketch persistence,
     profile variable restore, stale export protection and vector plot generation.
+    Also verifies automatic/manual Z widget routing, gas selection, model-backed
+    analysis and saved-mode round trips without changing legacy manual runs.
     Screenshot is written only to pytest temp storage. Tk errors fail the test.
     """
     import tkinter as tk
@@ -861,6 +982,55 @@ def test_real_tk_workspace_and_sketch(app, tmp_path):
         )
         popdown = root.tk.call("ttk::combobox::PopdownWindow", temperature_picker)
         assert int(root.tk.call(f"{popdown}.f.l", "cget", "-width")) >= len(long_name)
+        # A new reactor follows the selected gas; fixed Z becomes editable only
+        # in manual mode. Invoke real Tk variable traces and Apply callbacks.
+        hub.add_reactor()
+        new_reactor = hub.reactors[-1]
+        assert new_reactor["z_mode"] == Z_MODE_AUTO
+        fields = {
+            row.winfo_children()[0].cget("text"): row.winfo_children()[1]
+            for row in hub.inspector.winfo_children()
+            if isinstance(row, tk.Frame)
+            and len(row.winfo_children()) == 2
+            and isinstance(row.winfo_children()[0], tk.Label)
+        }
+        assert str(fields["Manual Z"].cget("state")) == "disabled"
+        fields["Compressibility Z"].set(Z_MODE_MANUAL)
+        assert str(fields["Manual Z"].cget("state")) == "normal"
+        fields["Manual Z"].delete(0, "end")
+        fields["Manual Z"].insert(0, "1.07")
+        assert hub.commit_reactor_edits()
+        assert new_reactor["z"] == "1.07" and new_reactor["z_mode"] == Z_MODE_MANUAL
+        fields["Compressibility Z"].set(Z_MODE_AUTO)
+        assert hub.commit_reactor_edits()
+        # Save/restore must preserve the requested mode and the manual override.
+        saved_z = hub.state_var.get()
+        hub.restore()
+        assert hub.reactors[-1]["z_mode"] == Z_MODE_AUTO
+        assert hub.reactors[-1]["z"] == "1.07"
+        assert json.loads(saved_z)["reactors"][-1]["z_mode"] == Z_MODE_AUTO
+        # Analyze an existing mapped reactor through the real Hub dispatcher.
+        hub.reactors = [{**reactor, "z_mode": Z_MODE_AUTO}]
+        hub._analysis = None
+        _, audit, _ = hub.resolve_analysis()
+        assert audit[0]["gas_model"]["formula"] == "CO"
+        assert audit[0]["observations"][0]["start_z"] > 0
+        previous_z = audit[0]["observations"][0]["start_z"]
+        hydrogen_id = next(
+            key
+            for key, item in root._reaction_templates.items()
+            if item.gas_species_id == "hydrogen"
+        )
+        hub.template_name.set(
+            next(
+                name for name, key in hub.template_lookup.items() if key == hydrogen_id
+            )
+        )
+        hub.choose_template()
+        assert hub._analysis is None
+        _, audit, _ = hub.resolve_analysis()
+        assert audit[0]["gas_model"]["formula"] in {"H2", "H₂"}
+        assert audit[0]["observations"][0]["start_z"] != pytest.approx(previous_z)
         from PIL import ImageGrab
 
         hwnd = root.winfo_id()
