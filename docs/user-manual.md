@@ -690,6 +690,11 @@ Compute template-driven reaction gas uptake, linked-step completion, intermediat
 7. Enable pH/equilibrium mode only when the active template has equilibrium rows and the run needs pH output.
 8. Click **Run Reaction Dashboard**.
 9. Review **4. Results** for KPI tiles, charge-basis diagnostics, backend status, warnings, step extents, limiting species, final inventory, theoretical yield, actual yield, and completion.
+
+In **Plot Settings > Final Product Settings**, use **Limiting reagent (Reaction Hub / cycle report)** to designate the limiting reactant for the active Reaction Hub template. The list contains its consumed species and **Auto (calculated)**. A manual designation is saved, shared with the advanced Reaction Hub selector, and reported as manual; the calculated material-balance limiter remains visible for reference. Selecting a designation clears previous results; run **Analyze** again before reviewing or exporting the report. This designation does not change measured uptake, calculated reaction extents, or yield.
+
+The **Cycle Analysis > Cycle temperature column** selection is retained through refreshes and worksheet reloads. If a worksheet temporarily lacks the selected column, the preference remains visible and calculations use the existing default-temperature fallback until the column is available. Select **Default** explicitly to return to the default temperature.
+
 10. Click **Export Cycle Report PDF** beside the Cycle focus controls to create a publication-quality Cycle report.
 11. Select the calculated Cycle columns and dashboard KPI fields to include. **Cycle** remains mandatory; at least one additional Cycle field is required.
 12. Choose whether to include the completion gauge, a compact **Combined Triple Axis** plot snapshot, and/or the full Combined Triple Axis export as the final PDF page. The snapshot requires an already-generated Combined Triple Axis plot and does not rerun plot or reaction calculations; the full page uses the established 11 x 8.5-inch Combined Triple Axis export renderer.

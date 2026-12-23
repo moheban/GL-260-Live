@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="manual-source-sha256" content="d0cf247d0a7f2f3e9ab1073e9425c9a47b07b7c967e240cb8c5fabc51f28ec47">
+  <meta name="manual-source-sha256" content="99b57ebcf63a637dc4d21ed57185d2333ebfc63d4e80a7645dd630e12b8b6d6d">
   <title>GL-260 User Manual</title>
   <style>
     :root {
@@ -266,7 +266,7 @@
     <aside class="sidebar card" aria-label="Manual navigation">
       <div class="side-head">
         <h1>GL-260 User Manual</h1>
-        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>d0cf247d0a7f2f3e</code></div>
+        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>99b57ebcf63a637d</code></div>
       </div>
       <div class="side-tools">
         <label for="toc-filter">Filter sections</label>
@@ -1244,6 +1244,10 @@ legend callback registrations. The splash closes after final layout and paint.</
 <li>Enable pH/equilibrium mode only when the active template has equilibrium rows and the run needs pH output.</li>
 <li>Click <strong>Run Reaction Dashboard</strong>.</li>
 <li>Review <strong>4. Results</strong> for KPI tiles, charge-basis diagnostics, backend status, warnings, step extents, limiting species, final inventory, theoretical yield, actual yield, and completion.</li>
+</ol>
+<p>In <strong>Plot Settings &gt; Final Product Settings</strong>, use <strong>Limiting reagent (Reaction Hub / cycle report)</strong> to designate the limiting reactant for the active Reaction Hub template. The list contains its consumed species and <strong>Auto (calculated)</strong>. A manual designation is saved, shared with the advanced Reaction Hub selector, and reported as manual; the calculated material-balance limiter remains visible for reference. Selecting a designation clears previous results; run <strong>Analyze</strong> again before reviewing or exporting the report. This designation does not change measured uptake, calculated reaction extents, or yield.</p>
+<p>The <strong>Cycle Analysis &gt; Cycle temperature column</strong> selection is retained through refreshes and worksheet reloads. If a worksheet temporarily lacks the selected column, the preference remains visible and calculations use the existing default-temperature fallback until the column is available. Select <strong>Default</strong> explicitly to return to the default temperature.</p>
+<ol start="10">
 <li>Click <strong>Export Cycle Report PDF</strong> beside the Cycle focus controls to create a publication-quality Cycle report.</li>
 <li>Select the calculated Cycle columns and dashboard KPI fields to include. <strong>Cycle</strong> remains mandatory; at least one additional Cycle field is required.</li>
 <li>Choose whether to include the completion gauge, a compact <strong>Combined Triple Axis</strong> plot snapshot, and/or the full Combined Triple Axis export as the final PDF page. The snapshot requires an already-generated Combined Triple Axis plot and does not rerun plot or reaction calculations; the full page uses the established 11 x 8.5-inch Combined Triple Axis export renderer.</li>

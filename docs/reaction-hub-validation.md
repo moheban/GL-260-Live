@@ -1,5 +1,74 @@
 # Reaction Hub rebuild validation
 
+## Cycle temperature persistence and limiting-reagent selection (2026-12-23)
+
+BUG FIX MODE. The shared CTk combobox helper generated its selection event on the
+outer frame, whereas CTk binds callbacks on its internal entry. Route that event
+to the entry so selection callbacks persist state. Temperature-choice refresh now
+honors the live variable and retains unavailable column preferences instead of
+writing Default through the widget. Existing missing-series fallback is preserved.
+
+Final Product Settings now exposes the active Reaction Hub template's consumed
+species plus Auto (calculated), sharing the advanced selector's variable and
+choices. Manual selection persists a startup preference and invalidates report
+caches. Saved runs continue to retain their own existing designation field.
+Reaction Hub interpretation honors the manual designation and separately labels
+the calculated material-balance limiter. Freshness signatures include the actual
+shared variable, covering profile/run restores as well as dropdown callbacks.
+These are UI/state/report-label changes: Rust and Python calculations, uptake,
+reaction extents, and yield are unchanged. No Rust rebuild, version or git action.
+
+Validation used standard Python 3.14 because a free-threaded full-module import
+and AST extraction were slow and were stopped. An initial environment experiment
+using the free-threaded site-packages with standard Python failed on an unrelated
+Playwright/greenlet plugin; the completed runs use standard Python's own packages.
+A repeated-Tk initialization transient reported a missing menu.tcl before the ttk
+case executed (the file was verified present, 40,215 bytes). The focused widget
+tests now share one module-owned interpreter and release individual widgets.
+
+Completed behavioral commands:
+
+```powershell
+& 'C:\Users\mmoheban\AppData\Local\Programs\Python\Python314\python.exe' -m pytest -q tests/test_cycle_product_settings.py
+& 'C:\Users\mmoheban\AppData\Local\Programs\Python\Python314\python.exe' -m pytest -q tests/test_cycle_product_settings.py tests/test_reaction_hub.py::test_real_tk_workspace_and_sketch
+```
+
+The final focused run passed **3 tests in 65.05 seconds**: actual CTk selection
+callback routing; native ttk fallback; unload/missing-column/reload persistence;
+explicit Default and programmatic restoration; production Final Product Settings
+construction; shared reactant choices; persistence/invalidation; manual and Auto
+summary metadata; manual interpretation with calculated limiter retained; invalid
+species reset. The existing real-Tk workspace/sketch integration passed in the
+combined run (that run had three passes and the pre-test Tcl initialization failure
+above). It exercised analysis, exports, template changes and saved setup behavior.
+No broader suite was needed for these UI/state changes.
+
+Scoped static commands (all passed):
+
+```powershell
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --ignore F821 .tmp_patch_validation tests/test_cycle_product_settings.py
+.\.venv-314t\Scripts\python.exe -m ruff format --target-version py312 --check .tmp_patch_validation tests/test_cycle_product_settings.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F401,F811 .tmp_patch_validation tests/test_cycle_product_settings.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"
+& 'C:\Users\mmoheban\AppData\Local\Programs\Python\Python314\python.exe' scripts/build_user_manual.py
+& 'C:\Users\mmoheban\AppData\Local\Programs\Python\Python314\python.exe' scripts/build_user_manual.py --check
+```
+
+Nine extracted production regions were checked: `_ui_combobox` (including its
+callback), `_refresh_cycle_temp_choices`, `_on_cycle_temp_selected`,
+`_refresh_reaction_limiting_reagent_selector`,
+`_on_reaction_limiting_reagent_selected`, startup preference initialization,
+the added product-card controls, `ReactionHub.change_scope`, and
+`ReactionHub.input_signature`. Syntax was checked with `compile(..., 'exec')`
+on these extracted regions and the new test file; `ast.get_docstring` verified
+modified/new functions. Statement-only extractions retained source indentation
+inside synthetic class/method wrappers. Inline comments explain indirect event
+routing and pending-column retention. Temporary extraction files were removed
+before handoff. The Markdown manual and generated HTML were updated together.
+
+Commit message: Fixed cycle temperature persistence and added limiting reagent selection.
+
+
 ## Gas-linked compressibility — December 23, 2026
 
 Reaction Hub's reactor inspector now offers **Auto (selected gas)** and **Manual**

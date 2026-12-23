@@ -1594,6 +1594,8 @@ class ReactionHub(tk.Frame):
         Optional Tk event is ignored; returns None. Changes metrics/tables/chart
         and scope explanation, without changing setup, balances or saved runs.
         Vessel views switch unsupported chemistry metrics to cumulative uptake.
+        The interpretation honors manual limiting designations while retaining
+        the calculated material-balance limiter as a separate audit label.
         Tk lifecycle errors propagate.
         """
         result = self.view_result()
@@ -1636,10 +1638,16 @@ class ReactionHub(tk.Frame):
         if cycles is not None:
             note = f"Estimated cycles remaining: {cycles:.2g}. " + note
         warnings = list(result.get("warnings") or [])
-        limiting = summary.get("calculated_limiting") or summary.get("limiting")
+        limiting = summary.get("limiting")
         assessment = str(summary.get("next_action") or "")
         if limiting:
-            assessment = f"Calculated limiting species: {limiting}. " + assessment
+            source = summary.get("limiting_source", "calculated")
+            assessment = f"Limiting reagent ({source}): {limiting}. " + assessment
+            if source == "manual":
+                assessment += (
+                    f" Calculated material-balance limiter: "
+                    f"{summary.get('calculated_limiting') or '--'}."
+                )
         self.interpretation.set(assessment + "\n" + note + "\n" + " ".join(warnings))
         self.status.set(
             f"{result.get('template_name', 'Reaction')} · analysis current · "
@@ -1818,6 +1826,8 @@ class ReactionHub(tk.Frame):
         setup changes without rerunning segmentation during visibility callbacks.
         Includes the reaction definition and gas properties so a gas edit cannot
         leave automatic-Z estimates/export cached under the same template ID.
+        The limiting designation also invalidates views when run/profile restores
+        update the shared variable without firing a dropdown callback.
         """
         arrays = tuple(
             (entry.get("column"), id(entry.get("series")))
@@ -1868,6 +1878,7 @@ class ReactionHub(tk.Frame):
             self.app._reaction_template_var.get(),
             tuple((key, var.get()) for key, var in self.app._reaction_input_vars.items()),
             self.app._reaction_source_mode_var.get(),
+            self.app._reaction_limiting_reagent_override_var.get(),
             tuple((key, var.get()) for key, var in self.app._reaction_source_vars.items()),
             id(getattr(self.app, "df", None)),
             arrays,

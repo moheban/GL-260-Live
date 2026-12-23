@@ -2347,14 +2347,21 @@ def _ui_combobox(parent, *args, **kwargs):
     widget = ctk.CTkComboBox(parent, *args, **ctk_kwargs)
 
     def _dispatch(selection_value: Any) -> None:
-        """Dispatch CTk combobox selection to command and virtual event hooks."""
+        """Deliver a selected string to the command and bound Tk callbacks.
+
+        selection_value is CTk's selected text; returns None. Invokes the optional
+        command and generates the selection event on CTk's entry, where bind()
+        installs callbacks. This keeps shared selector state in sync. Event errors
+        are tolerated; command TypeError retries the legacy no-argument signature.
+        """
         if callable(user_command):
             try:
                 user_command(selection_value)
             except TypeError:
                 user_command()
         try:
-            widget.event_generate("<<ComboboxSelected>>")
+            # CTk.bind delegates to its entry; events on the outer frame miss it.
+            widget._entry.event_generate("<<ComboboxSelected>>")
         except Exception:
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
@@ -2365,7 +2372,6 @@ def _ui_combobox(parent, *args, **kwargs):
         # Best-effort guard; ignore failures to avoid interrupting the workflow.
         pass
     return widget
-
 
 def _insert_celsius_into_focused_widget(event: tk.Event) -> str | None:
     """Insert ``°C`` into the currently focused editable Tk widget.
@@ -115742,7 +115748,11 @@ class UnifiedApp(tk.Tk):
             )
         )
         self._reaction_ph_enabled_var = tk.BooleanVar(value=False)
-        self._reaction_limiting_reagent_override_var = tk.StringVar(value="")
+        self._reaction_limiting_reagent_override_var = tk.StringVar(
+            value=str(
+                settings.get("reaction_limiting_reagent_override_species_id") or ""
+            )
+        )
         self._reaction_limiting_reagent_display_var = tk.StringVar(
             value="Auto (calculated)"
         )
@@ -166010,6 +166020,29 @@ class UnifiedApp(tk.Tk):
         ent_product_stoich.grid(row=9, column=1, sticky="ew", padx=6, pady=4)
         ent_product_stoich.bind("<FocusOut>", self._apply_product_settings)
         ent_product_stoich.bind("<Return>", self._apply_product_settings)
+        ttk.Label(
+            lf_reagent, text="Limiting reagent (Reaction Hub / cycle report)"
+        ).grid(row=10, column=0, sticky="w", padx=6, pady=4)
+        limiting_combo = ttk.Combobox(
+            lf_reagent,
+            textvariable=self._reaction_limiting_reagent_display_var,
+            state="readonly",
+            width=40,
+        )
+        limiting_combo.grid(row=10, column=1, columnspan=3, sticky="ew", padx=6, pady=4)
+        limiting_combo.bind(
+            "<<ComboboxSelected>>", self._on_reaction_limiting_reagent_selected
+        )
+        self._plot_limiting_reagent_selector = limiting_combo
+        self._attach_tooltip(
+            limiting_combo,
+            "Designates the limiting reactant for the active Reaction Hub template. "
+            "Auto uses the calculated material-balance limiter. Manual choices "
+            "are reported explicitly and do not change calculated uptake or yield.",
+        )
+        self._refresh_reaction_limiting_reagent_selector(
+            self._reaction_active_template()
+        )
         self._refresh_reaction_preset_choices()
 
     def _build_tab_plot(self):
@@ -179000,36 +179033,27 @@ class UnifiedApp(tk.Tk):
         return choices
 
     def _refresh_cycle_temp_choices(self):
-        """Refresh cycle temp choices.
-        Used to sync cycle temp choices with current settings."""
+        """Refresh available columns without erasing the requested temperature.
 
+        No arguments; returns None. Keeps the selected column visible while data
+        is unloaded or a worksheet lacks it, so refresh/apply/save cannot turn a
+        temporary absence into a persisted Default choice. Missing series still
+        use the existing calculation fallback. Updates Tk choices and cached
+        preference; widget/Tk errors propagate to the calling UI lifecycle.
+        """
         combo = getattr(self, "_cycle_temp_combo", None)
-
         choices = self._cycle_temp_choices()
-
-        desired = (
-            self._requested_cycle_temp_column
-            or self.cycle_temp_column.get()
-            or CYCLE_TEMP_DEFAULT_LABEL
+        desired = self.cycle_temp_column.get() or (
+            self._requested_cycle_temp_column or CYCLE_TEMP_DEFAULT_LABEL
         )
-
+        # A pending column remains a preference even before its data is loaded.
+        if desired not in choices:
+            choices.append(desired)
+        self.cycle_temp_column.set(desired)
+        self._requested_cycle_temp_column = desired
         if combo is not None and combo.winfo_exists():
-
             combo.configure(values=choices)
-
-        if desired in choices:
-            self.cycle_temp_column.set(desired)
-
-            self._requested_cycle_temp_column = desired
-
-            if combo is not None and combo.winfo_exists():
-                combo.set(desired)
-
-        else:
-            self._requested_cycle_temp_column = desired
-
-            if combo is not None and combo.winfo_exists():
-                combo.set(CYCLE_TEMP_DEFAULT_LABEL)
+            combo.set(desired)
 
     def _refresh_cycle_auto_manual_mode_visibility(self) -> None:
         """Show/hide the hybrid marker checkbox based on auto-detect state.
@@ -179134,8 +179158,13 @@ class UnifiedApp(tk.Tk):
             print(f"Cycle analysis refresh failed after auto-detect toggle: {exc}")
 
     def _on_cycle_temp_selected(self, _event=None):
-        """Handle cycle temp selected.
-        Used as an event callback for cycle temp selected."""
+        """Persist an explicit temperature choice and refresh dependent series.
+
+        _event is an optional Tk selection event; returns None. Updates settings,
+        the pending column and cycle results so later refreshes retain the choice.
+        Invalid selections use Default; disk and recompute errors are handled
+        without interrupting the UI. Data preparation errors propagate.
+        """
 
         selection = self.cycle_temp_column.get() or CYCLE_TEMP_DEFAULT_LABEL
 
@@ -179149,24 +179178,19 @@ class UnifiedApp(tk.Tk):
         settings["cycle_temp_column"] = selection
 
         try:
-
             _save_settings_to_disk()
 
         except Exception:
-
             # Best-effort guard; ignore failures to avoid interrupting the workflow.
             pass
 
         self._prepare_series_globals()
 
         if self._cycle_ready():
-
             try:
-
                 self._recompute_cycle_analysis(auto_detect=False, preserve_view=True)
 
             except Exception as exc:
-
                 print(f"Cycle analysis refresh failed after temp selection: {exc}")
 
     def _cycle_summary_missing_conversion_fields(self) -> List[str]:
@@ -193126,12 +193150,17 @@ class UnifiedApp(tk.Tk):
                 display_var.set(display)
             except Exception:
                 pass
-        selector = getattr(self, "_reaction_limiting_reagent_selector", None)
-        if selector is not None:
-            try:
-                selector.configure(values=list(display_to_id))
-            except Exception:
-                pass
+        # Both settings surfaces share one designation and template reactant list.
+        for attribute in (
+            "_reaction_limiting_reagent_selector",
+            "_plot_limiting_reagent_selector",
+        ):
+            selector = getattr(self, attribute, None)
+            if selector is not None:
+                try:
+                    selector.configure(values=list(display_to_id))
+                except Exception:
+                    pass
 
     def _on_reaction_limiting_reagent_selected(self, _event: Any = None) -> None:
         """Store the operator's selected limiting-reagent designation.
@@ -193146,7 +193175,8 @@ class UnifiedApp(tk.Tk):
         Returns:
             None.
         Side Effects:
-            Updates the manual override Tk variable only; no calculation runs.
+            Updates the shared override and disk preference; invalidates cached
+            reports so the next calculation uses the selected designation.
         Exceptions:
             Unknown display text is safely treated as automatic calculation.
         """
@@ -193159,6 +193189,12 @@ class UnifiedApp(tk.Tk):
             self._reaction_limiting_reagent_override_var.set(selected_id)
         except Exception:
             pass
+        settings["reaction_limiting_reagent_override_species_id"] = selected_id
+        _save_settings_to_disk()
+        hub = getattr(self, "_reaction_hub", None)
+        if hub is not None:
+            hub.invalidate()
+        self._reaction_dashboard_last_result = None
 
     def _reaction_dashboard_current_run_fields(self) -> Dict[str, Any]:
         """Collect JSON-safe editable setup fields for the active reaction run.
