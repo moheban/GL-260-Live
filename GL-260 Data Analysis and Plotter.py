@@ -89551,6 +89551,8 @@ TEMPERATURE_COLORMAPS = (
     "cividis_r",
     "turbo_r",
     "coolwarm_r",
+    "RdYlBu_r",
+    "RdBu_r",
 )
 
 

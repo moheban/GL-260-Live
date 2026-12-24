@@ -283,7 +283,7 @@
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-12-24T10:54:45",
+          "updated_at": "2026-12-24T11:24:53",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%)/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%) Master Data.xlsx",
@@ -773,9 +773,9 @@
               "axes_target": "primary",
               "coord_space": "data",
               "geometry": {
-                "x0": 0.3826075541673587,
+                "x0": 0.3794087181263652,
                 "x1": 0.4044631037275873,
-                "y0": 80.82492749887965,
+                "y0": 82.80667956250363,
                 "y1": 53.662697001407764
               },
               "id": "34a3509c-b13b-4ecc-a854-9c8407f79609",
@@ -935,8 +935,8 @@
           "combined_calculated_trace_extensions_enabled": false,
           "combined_center_plot_legend": false,
           "combined_cycle_legend_anchor": [
-            0.15779503204038986,
-            0.7352313920807804
+            0.15779503204038992,
+            0.7352313920807801
           ],
           "combined_cycle_legend_anchor_mode": "loc_tuple",
           "combined_cycle_legend_anchor_space": "axes",
@@ -997,8 +997,8 @@
           "combined_cycle_legend_enable_drag": true,
           "combined_cycle_legend_fontsize": 10.0,
           "combined_cycle_legend_loc": [
-            0.15779503204038986,
-            0.7352313920807804
+            0.15779503204038992,
+            0.7352313920807801
           ],
           "combined_cycle_legend_loc_choice": "upper right",
           "combined_cycle_legend_lock_position": false,
@@ -1006,8 +1006,8 @@
           "combined_cycle_legend_persist_position": true,
           "combined_cycle_legend_positions": {
             "index:0": [
-              0.15779503204038986,
-              0.7352313920807804
+              0.15779503204038992,
+              0.7352313920807801
             ],
             "key:y1::External Reactor Temperature 1": [
               0.2719547435333066,
@@ -1597,6 +1597,7 @@
               "enabled": true,
               "linewidth": 0.5,
               "marker": ".",
+              "size": 1.0,
               "zorder": 5.0
             },
             "y1_2": {
@@ -1610,13 +1611,15 @@
             "y2": {
               "color": "#808080",
               "enabled": true,
-              "marker": "."
+              "marker": ".",
+              "size": 1.0
             },
             "y3": {
               "color": "#0080FF",
               "enabled": true,
               "linewidth": 0.5,
               "marker": ".",
+              "size": 1.0,
               "zorder": 3.0
             },
             "z": {
@@ -1644,7 +1647,7 @@
             "colorbar_location": "right",
             "colorbar_pad": 0.015,
             "colorbar_width": 0.018,
-            "colormap": "turbo",
+            "colormap": "plasma",
             "enabled": true,
             "interpolation": "bilinear",
             "label": "External Temperature (\u00b0C)",
@@ -1656,7 +1659,7 @@
             "colorbar_location": "right",
             "colorbar_pad": 0.015,
             "colorbar_width": 0.018,
-            "colormap": "turbo",
+            "colormap": "plasma",
             "enabled": false,
             "label": "External Temperature (\u00b0C)",
             "linewidth": 2.5,
@@ -2117,7 +2120,7 @@
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-12-24T10:54:45",
+      "updated_at": "2026-12-24T11:24:53",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%)/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%) Master Data.xlsx",
@@ -2607,9 +2610,9 @@
           "axes_target": "primary",
           "coord_space": "data",
           "geometry": {
-            "x0": 0.3826075541673587,
+            "x0": 0.3794087181263652,
             "x1": 0.4044631037275873,
-            "y0": 80.82492749887965,
+            "y0": 82.80667956250363,
             "y1": 53.662697001407764
           },
           "id": "34a3509c-b13b-4ecc-a854-9c8407f79609",
@@ -2769,8 +2772,8 @@
       "combined_calculated_trace_extensions_enabled": false,
       "combined_center_plot_legend": false,
       "combined_cycle_legend_anchor": [
-        0.15779503204038986,
-        0.7352313920807804
+        0.15779503204038992,
+        0.7352313920807801
       ],
       "combined_cycle_legend_anchor_mode": "loc_tuple",
       "combined_cycle_legend_anchor_space": "axes",
@@ -2831,8 +2834,8 @@
       "combined_cycle_legend_enable_drag": true,
       "combined_cycle_legend_fontsize": 10.0,
       "combined_cycle_legend_loc": [
-        0.15779503204038986,
-        0.7352313920807804
+        0.15779503204038992,
+        0.7352313920807801
       ],
       "combined_cycle_legend_loc_choice": "upper right",
       "combined_cycle_legend_lock_position": false,
@@ -2840,8 +2843,8 @@
       "combined_cycle_legend_persist_position": true,
       "combined_cycle_legend_positions": {
         "index:0": [
-          0.15779503204038986,
-          0.7352313920807804
+          0.15779503204038992,
+          0.7352313920807801
         ],
         "key:y1::External Reactor Temperature 1": [
           0.2719547435333066,
@@ -3431,6 +3434,7 @@
           "enabled": true,
           "linewidth": 0.5,
           "marker": ".",
+          "size": 1.0,
           "zorder": 5.0
         },
         "y1_2": {
@@ -3444,13 +3448,15 @@
         "y2": {
           "color": "#808080",
           "enabled": true,
-          "marker": "."
+          "marker": ".",
+          "size": 1.0
         },
         "y3": {
           "color": "#0080FF",
           "enabled": true,
           "linewidth": 0.5,
           "marker": ".",
+          "size": 1.0,
           "zorder": 3.0
         },
         "z": {
@@ -3478,7 +3484,7 @@
         "colorbar_location": "right",
         "colorbar_pad": 0.015,
         "colorbar_width": 0.018,
-        "colormap": "turbo",
+        "colormap": "plasma",
         "enabled": true,
         "interpolation": "bilinear",
         "label": "External Temperature (\u00b0C)",
@@ -3490,7 +3496,7 @@
         "colorbar_location": "right",
         "colorbar_pad": 0.015,
         "colorbar_width": 0.018,
-        "colormap": "turbo",
+        "colormap": "plasma",
         "enabled": false,
         "label": "External Temperature (\u00b0C)",
         "linewidth": 2.5,
@@ -3668,5 +3674,5 @@
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-24 10:54:45"
+  "updated_at": "2026-12-24 11:24:53"
 }
