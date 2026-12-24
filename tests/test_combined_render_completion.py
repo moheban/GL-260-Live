@@ -180,3 +180,250 @@ def test_combined_finalizer_uses_one_layout_authority(app, monkeypatch):
         assert not fig.stale
     finally:
         app.plt.close(fig)
+
+
+def test_combined_geometry_timeout_reaches_fallback_render(app, monkeypatch):
+    """Finalize an unmapped canvas after one timeout, then accept live geometry.
+
+    Takes isolated app/monkeypatch fixtures; returns None. Uses real Agg drawing
+    with a deterministic Tk callback queue. Checks waiter cleanup, configured
+    inches, successful readiness, and failed idle scheduling without touching
+    user settings. Assertion failures propagate; transient figures are closed.
+    """
+    fig = app.Figure(figsize=(10, 6), dpi=100)
+    canvas = app.FigureCanvasAgg(fig)
+    fig.add_subplot().plot([0, 1], [0, 1])
+    size = [1, 1]
+    bindings, timers, idle, logs, renders = {}, {}, [], [], []
+
+    def bind(sequence, callback, **kwargs):
+        """Register a fake Configure callback and return its unique binding ID."""
+        key = str(len(bindings))
+        bindings[key] = (sequence, callback)
+        return key
+
+    def after(delay, callback):
+        """Capture a timeout without sleeping; return its cancellation token."""
+        timers["timeout"] = callback
+        return "timeout"
+
+    def render(callback, **kwargs):
+        """Execute the production render and record its resulting figure size."""
+        callback()
+        renders.append(tuple(fig.get_size_inches()))
+
+    widget = SimpleNamespace(
+        winfo_width=lambda: size[0],
+        winfo_height=lambda: size[1],
+        bind=bind,
+        unbind=lambda sequence, key: bindings.pop(key, None),
+    )
+    canvas.get_tk_widget = lambda: widget
+    frame = SimpleNamespace(
+        _plot_initial_render_complete=True,
+        _plot_auto_refresh_state="done",
+        bind=bind,
+        unbind=widget.unbind,
+    )
+    harness = SimpleNamespace(
+        after=after,
+        after_idle=idle.append,
+        after_cancel=lambda key: timers.pop(key, None),
+        _log_plot_tab_debug=logs.append,
+        _compute_target_figsize_inches=lambda: (11.0, 8.5),
+        _apply_combined_saved_legend_anchors=lambda figure: None,
+        _register_combined_legend_tracking=lambda *args, **kwargs: None,
+        _update_plot_loading_overlay_progress=lambda *args, **kwargs: None,
+        _with_loading_cursor=render,
+    )
+    harness._finalize_combined_plot_display = (
+        app.UnifiedApp._finalize_combined_plot_display.__get__(harness)
+    )
+    monkeypatch.setattr(app, "_sync_combined_display_dpi", lambda *args: None)
+    monkeypatch.setattr(app, "_verify_combined_final_canvas_layout", lambda *args: None)
+    try:
+        harness._finalize_combined_plot_display(frame, canvas)
+        assert len(timers) == 1 and not renders
+        stale_signal = next(
+            callback
+            for sequence, callback in bindings.values()
+            if sequence == "<Configure>"
+        )
+        timers["timeout"]()
+        while idle:
+            idle.pop(0)()
+        assert renders == [(11.0, 8.5)]
+        assert len(logs) == 1
+        assert not timers and not bindings
+        assert frame._combined_finalize_geometry_wait is None
+        assert not frame._combined_display_finalizing
+        stale_signal()
+        assert not idle and len(renders) == 1
+
+        # A later display transaction still waits and uses actual widget pixels.
+        harness._finalize_combined_plot_display(frame, canvas)
+        size[:] = [800, 600]
+        next(
+            callback
+            for sequence, callback in bindings.values()
+            if sequence == "<Configure>"
+        )()
+        while idle:
+            idle.pop(0)()
+        assert renders[-1] == (8.0, 6.0)
+        assert len(renders) == 2 and len(logs) == 1
+        assert not timers and not bindings
+
+        def fail_idle(callback):
+            """Simulate Tk scheduling failure so the direct resume path is tested."""
+            raise RuntimeError("idle scheduling unavailable")
+
+        size[:] = [1, 1]
+        harness.after_idle = fail_idle
+        harness._finalize_combined_plot_display(frame, canvas)
+        timers["timeout"]()
+        assert renders[-1] == (11.0, 8.5)
+        assert len(renders) == 3 and len(logs) == 2
+        assert not timers and not bindings
+
+        # A close cancels the owned timeout and invalidates callbacks already queued.
+        harness.after_idle = idle.append
+        harness._finalize_combined_plot_display(frame, canvas)
+        queued_timeout = timers["timeout"]
+        destroy = next(
+            callback
+            for sequence, callback in bindings.values()
+            if sequence == "<Destroy>"
+        )
+        destroy(SimpleNamespace(widget=widget))
+        widget.winfo_exists = lambda: False
+        queued_timeout()
+        while idle:
+            idle.pop(0)()
+        harness._finalize_combined_plot_display(frame, canvas)
+        assert len(renders) == 3 and len(logs) == 2
+        assert not timers and not bindings
+        assert frame._combined_finalize_geometry_wait is None
+    finally:
+        app.plt.close(fig)
+
+
+def test_combined_left_padding_survives_final_layout_and_export(app, tmp_path):
+    """Measure exterior label clearance in display and printed PNG geometry.
+
+    Takes the isolated app and temporary output directory; returns None. Runs
+    production layout verification with authoritative margins at two DPIs,
+    multiline y labels and scientific offset text. Changes padding and reruns
+    verification to test cache invalidation. Saves isolated PNG files and closes
+    figures; geometry or output failures raise assertion errors.
+    """
+    from PIL import Image
+
+    for mode, dpi in (("display", 100), ("export", 200)):
+        fig = app.Figure(figsize=(8, 6), dpi=dpi)
+        app.FigureCanvasAgg(fig)
+        axis = fig.add_subplot()
+        axis._gl260_axis_role = "primary"
+        axis.plot([0, 1], [1e8, 1e8 + 1])
+        axis.set_ylabel("Reactor pressure\nMeasured pressure (PSIg)", fontsize=18)
+        right = axis.twinx()
+        right._gl260_axis_role = "right"
+        right.set_ylabel("Temperature")
+        third = axis.twinx()
+        third._gl260_axis_role = "third"
+        third.spines["right"].set_position(("axes", 1.12))
+        third.set_ylabel("Derivative")
+        fig._gl260_plot_id = "fig_combined_triple_axis"
+        fig._gl260_layout_mode = mode
+        manager = app.PlotLayoutManager(
+            fig,
+            mode=mode,
+            left_pad_pct=3.0,
+            export_pad_pts=9.0,
+            margins_authoritative=True,
+            baseline_margins={"left": 0.02, "right": 0.78},
+        )
+        manager.register_axes(axis, right, third)
+        fig._gl260_layout_manager = manager
+        try:
+            for percent in (3.0, 6.0):
+                manager.left_pad_pct = percent
+                before = app._combined_final_layout_geometry_signature(fig, axis)
+                result = app._verify_combined_final_canvas_layout(fig)
+                assert not any("failed" in issue for issue in result.get("issues", []))
+                fig.canvas.draw()
+                renderer = fig.canvas.get_renderer()
+                expected = percent / 100.0
+                if mode == "export":
+                    expected += 9.0 / (8 * 72)
+                left = min(
+                    item.get_tightbbox(renderer).x0 / fig.bbox.width
+                    for item in (axis, right, third)
+                )
+                assert left >= expected - 1 / fig.bbox.width, (mode, percent, left)
+                assert axis.yaxis.label.get_window_extent(renderer).x0 > 0
+                after = app._combined_final_layout_geometry_signature(fig, axis)
+                assert before != after
+                assert fig._gl260_combined_final_layout_signature == after
+                if percent == 6.0:
+                    output = tmp_path / f"combined-{mode}.png"
+                    fig.savefig(output, dpi=dpi)
+                    with Image.open(output) as image:
+                        assert image.size == (8 * dpi, 6 * dpi)
+                baseline = float(fig.subplotpars.left)
+                final_result = app._verify_combined_final_canvas_layout(fig, force=True)
+                assert "combined_left_whitespace_high" not in final_result.get(
+                    "issues", []
+                )
+                assert abs(float(fig.subplotpars.left) - baseline) < 1 / fig.bbox.width
+        finally:
+            app.plt.close(fig)
+
+
+def test_combined_geometry_wait_cancels_on_real_tk_close(app):
+    """Destroy a real waiting TkAgg canvas and prove no timeout can resume it.
+
+    Takes the isolated app fixture; returns None. Creates a withdrawn private Tk
+    window and captures its scheduled timeout. Destroys the actual plot frame,
+    dispatches idle callbacks, then invokes the stale timeout to reproduce the
+    close race. Asserts cancellation and no log/render; closes all local widgets
+    and figures even on failure. User windows and settings are untouched.
+    """
+    root = app.tk.Tk()
+    root.withdraw()
+    frame = app.ttk.Frame(root)
+    frame.pack()
+    fig = app.Figure()
+    canvas = app.FigureCanvasTkAgg(fig, master=frame)
+    canvas.get_tk_widget().pack()
+    timers, logs, renders = {}, [], []
+
+    def after(delay, callback):
+        """Capture a callback under a stable token; return the token without waiting."""
+        timers["timeout"] = callback
+        return "timeout"
+
+    harness = SimpleNamespace(
+        after=after,
+        after_idle=root.after_idle,
+        after_cancel=lambda key: timers.pop(key, None),
+        _log_plot_tab_debug=logs.append,
+        _with_loading_cursor=lambda *args, **kwargs: renders.append(args),
+    )
+    harness._finalize_combined_plot_display = (
+        app.UnifiedApp._finalize_combined_plot_display.__get__(harness)
+    )
+    try:
+        harness._finalize_combined_plot_display(frame, canvas)
+        assert frame._combined_finalize_geometry_wait["active"]
+        queued_timeout = timers["timeout"]
+        frame.destroy()
+        root.update()
+        queued_timeout()
+        assert frame._combined_finalize_geometry_wait is None
+        assert not timers and not logs and not renders
+        harness._finalize_combined_plot_display(frame, canvas)
+        assert not timers and not logs and not renders
+    finally:
+        root.destroy()
+        app.plt.close(fig)

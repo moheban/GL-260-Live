@@ -134,3 +134,118 @@ Broad regression suites and Rust builds were not needed for these UI-only paths.
 
 Suggested commit message: Fixed Combined plot callback cleanup, element placement,
 loading progress, and redundant layout rendering.
+
+
+## Geometry timeout resume loop ? 2026-12-24
+
+Opening a combined triple-axis preview with an unmapped Tk canvas could emit
+`Combined finalize geometry wait timed out; proceeding with fallback sizing.`
+indefinitely. The timeout cleared its active waiter and called the finalizer
+again without recording that the bounded wait had expired. A widget reporting
+1px consequently installed another 350ms wait instead of reaching rendering.
+
+The finalizer now passes an internal timeout result through both the idle and
+direct resume paths. That invocation bypasses the geometry wait and completes
+rendering. Subsequent independent finalizations still wait for normal geometry.
+Rendering also rejects unusable widget dimensions as a pair and uses the existing
+configured figure-size fallback rather than reducing an unmapped plot to 1 inch.
+Configure readiness, timeout cancellation and waiter cleanup remain active.
+This is a UI lifecycle fix; no Rust, backend, version or Git changes were needed.
+
+Focused validation uses real Agg rendering with deterministic Tk scheduling to
+check a single timeout, configured fallback size, stale callback suppression,
+later Configure readiness and the direct resume path after idle scheduling fails.
+The existing real-Tk install-to-reveal check exercises normal presentation.
+Validation commands (repository interpreter):
+
+```text
+.\.venv-314t\Scripts\python.exe -X gil=1 -m pytest -q tests/test_combined_render_completion.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --ignore F821 .tmp_combined_geometry_patch.py .tmp_combined_geometry_test_patch.py
+.\.venv-314t\Scripts\python.exe -m ruff format --target-version py312 --check .tmp_combined_geometry_patch.py .tmp_combined_geometry_test_patch.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F401,F811 .tmp_combined_geometry_patch.py .tmp_combined_geometry_test_patch.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"
+```
+
+Extracted snippets cover only the modified finalizer and new focused test, with
+necessary import context. AST compilation and function-docstring checks cover
+both snippets. Temporary snippets are removed after validation. Live production
+workbook acceptance requires restarting the application and reopening the preview.
+
+
+### Close lifecycle and exterior left padding follow-up
+
+Geometry waiters now own a Destroy binding on their canvas widget. Destruction
+cancels the timeout, detaches temporary bindings and invalidates queued timeout
+callbacks. Finalizer entry and the deferred render also reject a destroyed
+widget, covering close events between readiness and execution. Cleanup clears
+only its own frame-state marker, preserving any replacement transaction.
+
+Left padding previously constrained the subplot coordinate rather than the
+rendered label edge, and layout-health whitespace recovery used only fixed
+clearance. Final Combined verification now measures the tight axes envelope
+(including y labels, ticks and scientific offsets) and adds enough left margin
+to preserve the requested percentage outside it. Export padding points are
+converted at the final physical figure width and added in export mode. The
+whitespace helper preserves that requested space during reclamation. The final
+verification signature includes the active padding to invalidate cached geometry
+when its setting changes. Existing settings/profile values are not rewritten;
+only runtime layout-manager baselines track the corrected figure margins.
+
+Focused validation adds close-before-timeout callback checks, plus real display
+and export geometry at 100/200 DPI, multiline labels, scientific offsets, 3%/6%
+padding, authoritative margins, repeat final verification and PNG dimensions.
+Pytest plugin autoload is disabled for the focused run. No broad suite or Rust
+build is needed for these UI layout and lifecycle changes.
+
+
+Padding correction also reflows managed temperature colorbars and snapped legend
+columns after a left-margin change, before final title and bottom-band packing.
+Layout Health uses the same left padding when detecting clipping and excess
+whitespace; configured print clearance is not reported as waste. Scoped checks
+also include `.tmp_combined_health_patch.py`, containing only the three changed
+conditional/assignment blocks in `layout_health_autofix`.
+
+Final focused command (PowerShell, repository interpreter):
+
+```text
+$env:PYTEST_DISABLE_PLUGIN_AUTOLOAD='1'
+.\.venv-314t\Scripts\python.exe -X gil=1 -m pytest -q tests/test_combined_render_completion.py tests/test_combined_colorbar_layout.py::test_combined_background_final_geometry
+```
+
+For the final checks, all three snippet paths were passed to the Ruff check,
+format check, and E9/F401/F811 commands above; full-main F821 was also rerun.
+AST compilation and docstring checks were run using
+`.\.venv-314t\Scripts\python.exe -X gil=1 -` on those extracted blocks.
+
+
+The final focused set additionally destroys a real TkAgg canvas while it owns
+a geometry wait, flushes idle events and invokes the captured stale timeout.
+Expected outcome: the timeout is canceled, frame state is cleared, and neither
+logging nor rendering resumes after close.
+
+Exact final static commands:
+
+```text
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --ignore F821 .tmp_combined_geometry_patch.py .tmp_combined_geometry_test_patch.py .tmp_combined_health_patch.py
+.\.venv-314t\Scripts\python.exe -m ruff format --target-version py312 --check .tmp_combined_geometry_patch.py .tmp_combined_geometry_test_patch.py .tmp_combined_health_patch.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select E9,F401,F811 .tmp_combined_geometry_patch.py .tmp_combined_geometry_test_patch.py .tmp_combined_health_patch.py
+.\.venv-314t\Scripts\python.exe -m ruff check --target-version py312 --select F821 "GL-260 Data Analysis and Plotter.py"
+.\.venv-314t\Scripts\python.exe scripts/build_user_manual.py
+.\.venv-314t\Scripts\python.exe scripts/build_user_manual.py --check
+```
+
+Scope: the finalizer (including its nested callbacks), two new padding helpers,
+Combined horizontal-whitespace measurement, final rendered-layout verification,
+geometry-signature function, three changed health condition/assignment blocks,
+and three new focused test functions. Whole-file F821 is the mandated exception;
+other lint and format checks cover only extracted patched regions.
+
+
+Final result: **8 passed in 118.04 seconds**. Patched syntax/docstrings, all
+three scoped Ruff checks and main-file F821 passed. Checked snippets were
+confirmed to match the final application blocks. Manual HTML build/check passed.
+All three temporary patch-validation snippets were deleted and their absence
+verified. Full-workbook printing and physical printer output remain manual
+acceptance checks after restarting the application.
+
+Suggested commit message: Fixed combined preview lifecycle and exterior print padding.

@@ -453,6 +453,15 @@ The existing y1/y3 and Z/Z2 companion groups still share their selected axis unl
 ---
 
 <a id="plot-elements-and-annotation-workflow"></a>
+**Left padding (%)** reserves a percentage of the complete figure width outside
+the outermost left-axis label, tick text, and scientific-notation offset. It
+applies to preview/display and exported or printed figures. Export padding in
+points is added for export output. Increase Left padding to leave clearance for
+your printer's nonprintable edge; layout-health whitespace recovery preserves
+this requested space. Very large padding remains limited by the minimum usable
+plot width.
+
+
 ## Plot Elements and Annotation Workflow
 
 ### Purpose

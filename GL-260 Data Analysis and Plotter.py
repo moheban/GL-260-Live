@@ -103585,14 +103585,97 @@ def _layout_health_combined_right_axis_metrics(
     }
 
 
+def _combined_left_exterior_padding_fraction(fig: Figure) -> float:
+    """Resolve the Combined left padding outside its rendered label envelope.
+
+    Takes a display/export Figure and returns a finite nonnegative fraction of
+    its width. Uses its layout manager's active profile settings, falling back
+    to the persisted combined setting. Export mode adds the configured points
+    converted to figure width. Reads state only; invalid values fall back to
+    zero so unavailable geometry cannot interrupt plotting.
+    """
+    manager = getattr(fig, "_gl260_layout_manager", None)
+    try:
+        percent = float(
+            getattr(
+                manager,
+                "left_pad_pct",
+                settings.get("combined_left_pad_pct", DEFAULT_COMBINED_LEFT_PAD_PCT),
+            )
+        )
+        padding = max(0.0, percent / 100.0) if math.isfinite(percent) else 0.0
+    except (TypeError, ValueError):
+        padding = 0.0
+    mode = getattr(fig, "_gl260_layout_mode", getattr(manager, "mode", "display"))
+    if mode == "export":
+        try:
+            points = float(getattr(manager, "export_pad_pts", 0.0))
+            width_points = float(fig.get_size_inches()[0]) * 72.0
+            if math.isfinite(points) and width_points > 0.0:
+                padding += max(0.0, points) / width_points
+        except (TypeError, ValueError, IndexError):
+            pass
+    return padding
+
+
+
+def _ensure_combined_left_exterior_padding(fig: Figure) -> bool:
+    """Reserve configured space outside all rendered left-axis decorations.
+
+    Accepts the fully sized Combined figure and returns whether it moved axes.
+    Measures tight axes bounds, including labels, tick text and scientific
+    offsets, and moves
+    the shared subplot left edge inward when needed. Keeps active profile
+    baselines consistent without writing settings. Bounded redraws account for
+    geometry changes; unavailable renderers propagate to the caller's existing
+    final-layout error handling. Excessive padding preserves a usable axes width.
+    """
+    target = _combined_left_exterior_padding_fraction(fig)
+    manager = getattr(fig, "_gl260_layout_manager", None)
+    canvas = fig.canvas
+    changed = False
+    if canvas is None:
+        return changed
+    # Text sizes change with the export DPI and final canvas size; measure the
+    # completed artists instead of treating the requested padding as axes.left.
+    for _ in range(3):
+        renderer = canvas.get_renderer()
+        left_edges = []
+        for axis in fig.axes:
+            if not axis.get_visible():
+                continue
+            bounds = axis.get_tightbbox(renderer)
+            if bounds is not None:
+                left_edges.append(bounds.transformed(fig.transFigure.inverted()).x0)
+        if not left_edges:
+            return changed
+        missing = target - min(left_edges)
+        if missing <= 0.5 / max(float(fig.bbox.width), 1.0):
+            return changed
+        current = float(fig.subplotpars.left)
+        adjusted = min(float(fig.subplotpars.right) - 0.12, current + missing)
+        if adjusted <= current:
+            return changed
+        fig.subplots_adjust(left=adjusted)
+        changed = True
+        if manager is not None:
+            manager._baseline_left = adjusted
+        # Detached colorbars and snapped legend columns follow the resized axes.
+        reflow_temperature_colorbar(fig)
+        _apply_combined_snapped_legend_layout(fig, allow_draw=False)
+        canvas.draw()
+    return changed
+
+
+
 def _layout_health_combined_horizontal_whitespace(
     fig: Figure,
     renderer: Any,
     axis_metrics: Mapping[str, Mapping[str, Any]],
     *,
     edge_clearance_pts: float,
-    colorbar_axis: Optional[Axes] = None,
-) -> Dict[str, Optional[float]]:
+    colorbar_axis: Axes | None = None,
+) -> dict[str, float | None]:
     """Measure reclaimable Combined left and right exterior whitespace.
 
     Purpose:
@@ -103607,6 +103690,7 @@ def _layout_health_combined_horizontal_whitespace(
         renderer: Active Matplotlib renderer used for artist extents.
         axis_metrics: Role-keyed label/tick/spine measurements.
         edge_clearance_pts: Minimum window-frame clearance to preserve.
+            Combined left clearance also preserves configured exterior padding.
         colorbar_axis: Optional managed temperature colorbar axes.
     Outputs:
         Mapping with measured whitespace and proposed subplot `left`/`right`
@@ -103617,7 +103701,7 @@ def _layout_health_combined_horizontal_whitespace(
         Invalid artists and coordinates are skipped so layout health remains
         best-effort.
     """
-    result: Dict[str, Optional[float]] = {
+    result: dict[str, float | None] = {
         "left_whitespace_pts": None,
         "right_whitespace_pts": None,
         "proposed_left": None,
@@ -103631,8 +103715,8 @@ def _layout_health_combined_horizontal_whitespace(
         current_right = float(fig.subplotpars.right)
     except Exception:
         return result
-    left_edges: List[float] = []
-    right_edges: List[float] = []
+    left_edges: list[float] = []
+    right_edges: list[float] = []
     for metrics in axis_metrics.values():
         for key in ("label_bbox", "ticks_bbox"):
             bbox = metrics.get(key)
@@ -103673,10 +103757,16 @@ def _layout_health_combined_horizontal_whitespace(
         except Exception:
             pass
     clearance_frac = max(0.0, float(edge_clearance_pts)) / fig_w_pts
+    left_clearance_frac = clearance_frac
+    if getattr(fig, "_gl260_plot_id", None) == "fig_combined_triple_axis":
+        # Whitespace recovery must not reclaim the user's print safety margin.
+        left_clearance_frac = max(
+            clearance_frac, _combined_left_exterior_padding_fraction(fig)
+        )
     if left_edges:
         left_edge = min(left_edges)
         result["left_whitespace_pts"] = max(0.0, left_edge * fig_w_pts)
-        proposed_left = current_left - max(0.0, left_edge - clearance_frac)
+        proposed_left = current_left - max(0.0, left_edge - left_clearance_frac)
         result["proposed_left"] = max(0.02, min(current_right - 0.12, proposed_left))
     if right_edges:
         right_edge = max(right_edges)
@@ -103691,6 +103781,7 @@ def _layout_health_combined_horizontal_whitespace(
             max(current_left + 0.12, proposed_right),
         )
     return result
+
 
 
 def _center_combined_title_to_visual_envelope(fig: Figure) -> None:
@@ -104763,6 +104854,8 @@ def layout_health_autofix(
         lower label-band overlap, and detached/secondary right-axis spacing, are
         stored as figure-local suggestions, not persisted settings. Generated
         timeline figures also reclaim measured horizontal whitespace locally.
+        Combined left clearance includes the configured exterior padding, so
+        intentional print margins are not diagnosed as reclaimable whitespace.
         Axis-local timeline legends retain their configured location and drag
         state; only x-labels and ticks determine their lower whitespace band.
         Advanced figures use native subplot measurement at the current size
@@ -105346,14 +105439,17 @@ def layout_health_autofix(
             third_ticks_bbox = combined_third_metrics.get("ticks_bbox")
             third_spine_x_fig = combined_third_metrics.get("spine_x_fig")
             if primary_label_bbox is not None:
-                combined_primary_label_edge_gap_pts = float(
-                    primary_label_bbox.x0 * fig_w_pts
-                )
+                combined_primary_label_edge_gap_pts = float(primary_label_bbox.x0 * fig_w_pts)
                 if (
                     combined_primary_label_edge_gap_pts
-                    < float(combined_edge_clearance_pts) - 0.25
+                    < max(
+                        float(combined_edge_clearance_pts),
+                        _combined_left_exterior_padding_fraction(fig) * fig_w_pts,
+                    )
+                    - 0.25
                 ):
                     issues.append("combined_primary_axis_label_off_canvas_left")
+
             if right_label_bbox is not None and right_ticks_bbox is not None:
                 combined_right_label_tick_gap_pts = float(
                     (right_label_bbox.x0 - right_ticks_bbox.x1) * fig_w_pts
@@ -105495,9 +105591,14 @@ def layout_health_autofix(
             if (
                 combined_left_whitespace_pts is not None
                 and combined_left_whitespace_pts
-                > float(combined_edge_clearance_pts) + 0.25
+                > max(
+                    float(combined_edge_clearance_pts),
+                    _combined_left_exterior_padding_fraction(fig) * fig_w_pts,
+                )
+                + 0.25
             ):
                 issues.append("combined_left_whitespace_high")
+
             if (
                 combined_right_whitespace_pts is not None
                 and combined_right_whitespace_pts
@@ -106289,7 +106390,11 @@ def layout_health_autofix(
                 primary_label_bbox is not None
                 and "combined_primary_axis_label_off_canvas_left" in issues
             ):
-                left_clearance_frac = float(combined_edge_clearance_pts) / fig_w_pts
+                left_clearance_frac = max(
+                    float(combined_edge_clearance_pts) / fig_w_pts,
+                    _combined_left_exterior_padding_fraction(fig),
+                )
+
                 needed_left_margin_shift = max(
                     0.0,
                     left_clearance_frac - float(primary_label_bbox.x0),
@@ -108947,7 +109052,7 @@ def _suspend_plot_draw_events(canvas):
             registry.process = previous
 
 
-def _finalize_combined_rendered_layout(fig: Figure, axis: Axes) -> Dict[str, Any]:
+def _finalize_combined_rendered_layout(fig: Figure, axis: Axes) -> dict[str, Any]:
     """Run one bounded geometry-aware safety pass on a rendered Combined figure.
 
     Purpose:
@@ -108965,12 +109070,13 @@ def _finalize_combined_rendered_layout(fig: Figure, axis: Axes) -> Dict[str, Any
         Draws the figure, hides only colliding x tick labels, applies general
         health corrections, then packs the axes annotations, x label, and main
         legend into one compact ordered bottom band. Records non-destructive
-        layout suggestions on the figure. Intermediate draw events are blocked
+        layout suggestions on the figure and reserves configured left exterior
+        padding after whitespace recovery. Intermediate draw events are blocked
         so presentation callbacks cannot reveal unfinished layout.
     Exceptions:
         Failures return a diagnostic result and leave the existing figure usable.
     """
-    result: Dict[str, Any] = {
+    result: dict[str, Any] = {
         "applied": False,
         "passes": 0,
         "issues": ["combined_final_layout_check_failed"],
@@ -109005,6 +109111,8 @@ def _finalize_combined_rendered_layout(fig: Figure, axis: Axes) -> Dict[str, Any
                 str(getattr(fig, "_gl260_layout_mode", "display") or "display"),
                 policy,
             )
+            if _ensure_combined_left_exterior_padding(fig):
+                result["applied"] = True
             _pack_combined_title_band(fig, axis)
             packing_result = _pack_combined_bottom_band(fig, axis)
             result["bottom_band"] = packing_result
@@ -109021,6 +109129,7 @@ def _finalize_combined_rendered_layout(fig: Figure, axis: Axes) -> Dict[str, Any
         except Exception:
             pass
     return result
+
 
 
 def _pack_combined_bottom_band(
@@ -109270,7 +109379,7 @@ def _pack_combined_bottom_band(
 def _combined_final_layout_geometry_signature(
     fig: Figure,
     axis: Axes,
-) -> Tuple[Any, ...]:
+) -> tuple[Any, ...]:
     """Return the final Combined geometry state controlling bottom-band safety.
 
     Purpose:
@@ -109285,7 +109394,8 @@ def _combined_final_layout_geometry_signature(
         axis: Primary Combined axis.
     Outputs:
         Hashable tuple covering canvas size, subplot bounds, x-label placement,
-        main-legend anchor, visible tick text, and exclusion-label positions.
+        main-legend anchor, visible tick text, exclusion-label positions, and
+        configured exterior left padding so setting edits invalidate the cache.
     Side Effects:
         None; reads existing tick artists without regenerating ticks or marking
         the completed figure stale.
@@ -109366,7 +109476,7 @@ def _combined_final_layout_geometry_signature(
         )
     except Exception:
         tick_locations = ()
-    break_signature: List[Tuple[str, Tuple[float, float]]] = []
+    break_signature: list[tuple[str, tuple[float, float]]] = []
     for artist in list(
         getattr(fig, "_gl260_combined_exclusion_break_label_artists", []) or []
     ):
@@ -109380,6 +109490,7 @@ def _combined_final_layout_geometry_signature(
         except Exception:
             continue
     return (
+        _combined_left_exterior_padding_fraction(fig),
         int(width_px),
         int(height_px),
         subplot_signature,
@@ -109389,6 +109500,7 @@ def _combined_final_layout_geometry_signature(
         tick_locations,
         tuple(break_signature),
     )
+
 
 
 def _verify_combined_final_canvas_layout(
@@ -132986,6 +133098,7 @@ class UnifiedApp(tk.Tk):
         canvas,
         *,
         placement_state: dict[str, Any] | None = None,
+        _geometry_wait_expired: bool = False,
     ) -> None:
         """Finalize the combined plot display with a deferred single-pass draw.
 
@@ -133002,6 +133115,8 @@ class UnifiedApp(tk.Tk):
             frame: Plot tab frame hosting the combined plot.
             canvas: FigureCanvasTkAgg bound to the combined figure.
             placement_state: Optional plot element placement state to restore.
+            _geometry_wait_expired: Internal timeout resume flag; bypasses another
+                wait so an unmapped preview can finalize with fallback sizing.
         Outputs:
             None.
         Side Effects:
@@ -133035,12 +133150,19 @@ class UnifiedApp(tk.Tk):
             widget = None
         if widget is not None:
             try:
+                if not widget.winfo_exists():
+                    return
+            except AttributeError:
+                pass
+            except Exception:
+                return
+            try:
                 width_px = int(widget.winfo_width())
                 height_px = int(widget.winfo_height())
             except Exception:
                 width_px = 0
                 height_px = 0
-            if width_px <= 2 or height_px <= 2:
+            if (width_px <= 2 or height_px <= 2) and not _geometry_wait_expired:
                 # Defer finalization until geometry readiness is signaled by Tk.
                 wait_state = (
                     getattr(frame, "_combined_finalize_geometry_wait", None)
@@ -133050,10 +133172,11 @@ class UnifiedApp(tk.Tk):
                 if isinstance(wait_state, dict) and bool(wait_state.get("active")):
                     return
 
-                next_wait_state: Dict[str, Any] = {
+                next_wait_state: dict[str, Any] = {
                     "active": True,
                     "frame_bind_id": None,
                     "widget_bind_id": None,
+                    "destroy_bind_id": None,
                     "timeout_after_id": None,
                 }
                 try:
@@ -133069,7 +133192,8 @@ class UnifiedApp(tk.Tk):
                     Purpose:
                         Remove one-shot callbacks used while waiting for geometry.
                     Why:
-                        Cleanup avoids duplicate resume attempts and stale binds.
+                        Cleanup avoids duplicate resume attempts and stale binds,
+                        including timeouts that would outlive a closed canvas.
                     Inputs:
                         None.
                     Outputs:
@@ -133082,6 +133206,7 @@ class UnifiedApp(tk.Tk):
                     """
                     frame_bind_id = next_wait_state.get("frame_bind_id")
                     widget_bind_id = next_wait_state.get("widget_bind_id")
+                    destroy_bind_id = next_wait_state.get("destroy_bind_id")
                     timeout_after_id = next_wait_state.get("timeout_after_id")
                     if frame_bind_id and frame is not None:
                         try:
@@ -133095,6 +133220,11 @@ class UnifiedApp(tk.Tk):
                         except Exception:
                             # Best-effort guard; ignore failures.
                             pass
+                    if destroy_bind_id:
+                        try:
+                            widget.unbind("<Destroy>", destroy_bind_id)
+                        except Exception:
+                            pass
                     if timeout_after_id is not None:
                         try:
                             self.after_cancel(timeout_after_id)
@@ -133102,7 +133232,11 @@ class UnifiedApp(tk.Tk):
                             # Best-effort guard; ignore failures.
                             pass
                     next_wait_state["active"] = False
-                    if frame is not None:
+                    if (
+                        frame is not None
+                        and getattr(frame, "_combined_finalize_geometry_wait", None)
+                        is next_wait_state
+                    ):
                         try:
                             frame._combined_finalize_geometry_wait = None
                         except Exception:
@@ -133122,8 +133256,8 @@ class UnifiedApp(tk.Tk):
                     Outputs:
                         None.
                     Side Effects:
-                        Clears wait state and re-enters
-                        `_finalize_combined_plot_display`.
+                        Clears wait state and re-enters finalization, bypassing
+                        another geometry wait on timeout.
                     Exceptions:
                         Errors fall back to direct finalize invocation.
                     """
@@ -133141,6 +133275,7 @@ class UnifiedApp(tk.Tk):
                                 frame,
                                 canvas,
                                 placement_state=placement_state,
+                                _geometry_wait_expired=reason == "timeout",
                             )
                         )
                     except Exception:
@@ -133148,6 +133283,7 @@ class UnifiedApp(tk.Tk):
                             frame,
                             canvas,
                             placement_state=placement_state,
+                            _geometry_wait_expired=reason == "timeout",
                         )
 
                 def _on_geometry_signal(_event: Any = None) -> None:
@@ -133175,6 +133311,23 @@ class UnifiedApp(tk.Tk):
                     if ready_width > 2 and ready_height > 2:
                         _resume_finalize("ready")
 
+                def _on_widget_destroy(event: Any) -> None:
+                    """Cancel this wait when its canvas is destroyed.
+
+                    Accepts a Tk Destroy event and returns None. Releases bindings
+                    and the timeout only for the owned widget, preventing closed
+                    previews from logging or resuming stale finalization. Cleanup
+                    errors are suppressed by the shared waiter cleanup routine.
+                    """
+                    if getattr(event, "widget", None) is widget:
+                        _cleanup_waiters()
+
+                try:
+                    next_wait_state["destroy_bind_id"] = widget.bind(
+                        "<Destroy>", _on_widget_destroy, add="+"
+                    )
+                except Exception:
+                    pass
                 try:
                     if frame is not None:
                         next_wait_state["frame_bind_id"] = frame.bind(
@@ -133232,8 +133385,13 @@ class UnifiedApp(tk.Tk):
             target_height = None
             if widget is not None:
                 try:
-                    target_width = max(int(widget.winfo_width()), 1)
-                    target_height = max(int(widget.winfo_height()), 1)
+                    widget_width = int(widget.winfo_width())
+                    widget_height = int(widget.winfo_height())
+                    # Unmapped Tk widgets report 1px; retain configured sizing
+                    # until both dimensions describe a usable drawing surface.
+                    if widget_width > 2 and widget_height > 2:
+                        target_width = widget_width
+                        target_height = widget_height
                 except Exception:
                     target_width = None
                     target_height = None
@@ -133285,7 +133443,9 @@ class UnifiedApp(tk.Tk):
                     pass
                 if plot_id and placement_state:
                     try:
-                        self._restore_plot_element_placement_state(plot_id, placement_state)
+                        self._restore_plot_element_placement_state(
+                            plot_id, placement_state
+                        )
                     except Exception:
                         # Best-effort guard; ignore failures.
                         pass
@@ -133306,7 +133466,9 @@ class UnifiedApp(tk.Tk):
                 detail="Painting the completed plot.",
                 stage_key="finalizing",
             )
-            initial_render_complete = getattr(frame, "_plot_initial_render_complete", False)
+            initial_render_complete = getattr(
+                frame, "_plot_initial_render_complete", False
+            )
             was_initial_render = not initial_render_complete
             draw_succeeded = False
             try:
@@ -133392,14 +133554,19 @@ class UnifiedApp(tk.Tk):
 
             No inputs or return value. Runs the captured render and releases the
             frame's finalization barrier in finally; render errors propagate to
-            the existing loading-cursor wrapper.
+            the existing loading-cursor wrapper. A destroyed widget skips rendering.
             """
             try:
+                # Closing a tab can race the loading wrapper's deferred render.
+                if widget is not None and hasattr(widget, "winfo_exists"):
+                    if not widget.winfo_exists():
+                        return
                 _render()
             finally:
                 frame._combined_display_finalizing = False
 
         self._with_loading_cursor(_render_and_finish, widget=widget)
+
 
 
     def _finalize_plot_refresh(self, canvas, fig) -> None:
