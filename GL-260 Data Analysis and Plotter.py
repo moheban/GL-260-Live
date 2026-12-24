@@ -89533,6 +89533,24 @@ TEMPERATURE_COLORMAPS = (
     "cividis",
     "turbo",
     "coolwarm",
+    # Sequential, diverging, and reversed maps share the existing render path.
+    "hot",
+    "afmhot",
+    "copper",
+    "Blues",
+    "YlOrRd",
+    "YlGnBu",
+    "Greys",
+    "RdBu",
+    "RdYlBu",
+    "Spectral",
+    "viridis_r",
+    "plasma_r",
+    "inferno_r",
+    "magma_r",
+    "cividis_r",
+    "turbo_r",
+    "coolwarm_r",
 )
 
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="manual-source-sha256" content="567897df47782bf9b9b334725aaebea4528a19f6a31da03f3f30f48b08c7cc91">
+  <meta name="manual-source-sha256" content="448ff90fca456487429fd8127a2e1aad6632e2a3b98f1c8a98569d941b3e489c">
   <title>GL-260 User Manual</title>
   <style>
     :root {
@@ -266,7 +266,7 @@
     <aside class="sidebar card" aria-label="Manual navigation">
       <div class="side-head">
         <h1>GL-260 User Manual</h1>
-        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>567897df47782bf9</code></div>
+        <div class="meta">Canonical HTML built from <code>docs/user-manual.md</code><br>Source SHA-256: <code>448ff90fca456487</code></div>
       </div>
       <div class="side-tools">
         <label for="toc-filter">Filter sections</label>
@@ -1493,7 +1493,7 @@ legend callback registrations. The splash closes after final layout and paint.</
 <li><strong>Enable Temperature Axis</strong> also controls temperature background shading, line colors, and their colorbar. Uncheck it to omit optional temperature visuals. An explicitly selected temperature dataset on the left axis remains the primary plotted quantity. In multi-sheet plots, temperature traces begin where measurements exist and retain gaps for sheets without temperature; background shading does not extrapolate into those gaps. External temperature can use the grouped temperature axis even when internal temperature is unselected.</li>
 <li><strong>Background</strong> mode draws a subtle temperature color field behind the pressure trace; use it when temperature context matters more than an additional scale. <strong>Line Color</strong> mode colors the calculation pressure trace by temperature; use it when pressure/temperature correlation is the primary question.</li>
 <li>Configure <code>temperature_source</code> as <code>auto</code>, <code>z</code>, or <code>z2</code>; <code>auto</code> prefers external <code>z2</code> when available. Invalid or missing temperature data safely falls back to the legacy axis.</li>
-<li><code>temperature_background</code> and <code>temperature_line</code> support colormap, opacity/linewidth, colorbar visibility, location, width, padding, and label. Use <code>viridis</code>, <code>cividis</code>, or <code>plasma</code>; avoid rainbow maps for quantitative interpretation.</li>
+<li><code>temperature_background</code> and <code>temperature_line</code> support colormap, opacity/linewidth, colorbar visibility, location, width, padding, and label. The Color scheme selectors offer <code>viridis</code>, <code>plasma</code>, <code>inferno</code>, <code>magma</code>, <code>cividis</code>, <code>turbo</code>, <code>coolwarm</code>, <code>hot</code>, <code>afmhot</code>, <code>copper</code>, <code>Blues</code>, <code>YlOrRd</code>, <code>YlGnBu</code>, <code>Greys</code>, <code>RdBu</code>, <code>RdYlBu</code>, and <code>Spectral</code>. Reversed variants (<code>_r</code>) are also available for the original seven schemes. The selection applies to both background shading and temperature-colored pressure traces. Use <code>viridis</code>, <code>cividis</code>, or <code>plasma</code> for quantitative interpretation; use diverging schemes such as <code>RdBu</code> when emphasizing a midpoint. The default remains <code>viridis</code>.</li>
 <li>Colorbars use managed figure axes. The Layout Health Wizard discovers their bounds along with temperature images and LineCollections. Colorbar placement measures the plot scales and spines independently of titles and legends, so repeated layout checks and Apply to Settings rebuilds do not progressively compress the plot. Combined title centering uses the same independent scale geometry. For large datasets, Background mode uses a two-row vectorized image and Line Color mode uses one vectorized collection, avoiding one artist per sample.</li>
 </ul>
 <p>Example configuration:</p>
