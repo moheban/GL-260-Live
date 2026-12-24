@@ -89525,6 +89525,9 @@ DEFAULT_TEMPERATURE_LINE = {
 }
 TEMPERATURE_VISUALIZATION_MODES = ("axis", "background", "linecolor")
 TEMPERATURE_COLORBAR_LOCATIONS = ("right", "left", "top", "bottom")
+from temperature_palettes import create_palette_selector, register_palettes
+
+
 TEMPERATURE_COLORMAPS = (
     "viridis",
     "plasma",
@@ -89575,6 +89578,7 @@ def _normalize_temperature_visualization_settings(source: Any) -> Dict[str, Any]
         Invalid values are replaced with safe defaults.
     """
     raw = source if isinstance(source, Mapping) else {}
+    custom_palettes = register_palettes(globals().get("settings", {}))
     mode = str(raw.get("temperature_visualization", "axis") or "axis").strip().lower()
     if mode not in TEMPERATURE_VISUALIZATION_MODES:
         mode = "axis"
@@ -89598,6 +89602,12 @@ def _normalize_temperature_visualization_settings(source: Any) -> Dict[str, Any]
             merged.update(candidate)
         merged["enabled"] = bool(merged.get("enabled", defaults["enabled"]))
         merged["colormap"] = str(merged.get("colormap") or defaults["colormap"])
+        # A missing or damaged custom library must not suppress temperature rendering.
+        if (
+            merged["colormap"].startswith("Custom: ")
+            and merged["colormap"] not in custom_palettes
+        ):
+            merged["colormap"] = defaults["colormap"]
         try:
             merged["alpha"] = max(0.0, min(1.0, float(merged.get("alpha"))))
         except Exception:
@@ -163383,12 +163393,11 @@ class UnifiedApp(tk.Tk):
         ttk.Label(lf_axes, text="Temperature color scheme").grid(
             row=2, column=4, sticky="e", padx=6, pady=4
         )
-        ttk.Combobox(
+        create_palette_selector(
             lf_axes,
-            textvariable=self.temperature_colormap,
-            values=TEMPERATURE_COLORMAPS,
-            state="readonly",
-            width=10,
+            self.temperature_colormap,
+            settings,
+            TEMPERATURE_COLORMAPS,
         ).grid(row=2, column=5, sticky="w", padx=6, pady=4)
 
         fr_axis_offset = ttk.Frame(lf_axes)
@@ -164828,12 +164837,11 @@ class UnifiedApp(tk.Tk):
         ttk.Label(temperature_visual_frame, text="Color scheme").grid(
             row=2, column=0, sticky="w", padx=6, pady=3
         )
-        ttk.Combobox(
+        create_palette_selector(
             temperature_visual_frame,
-            textvariable=self.temperature_colormap,
-            values=TEMPERATURE_COLORMAPS,
-            state="readonly",
-            width=12,
+            self.temperature_colormap,
+            settings,
+            TEMPERATURE_COLORMAPS,
         ).grid(row=2, column=1, sticky="w", padx=6, pady=3)
 
         auto_range_frame = ttk.Labelframe(lf_axes, text="Auto-Range Targets")
@@ -263839,7 +263847,7 @@ class UnifiedApp(tk.Tk):
             self.temperature_line_enabled.get()
         )
         selected_colormap = self.temperature_colormap.get().strip()
-        if selected_colormap in TEMPERATURE_COLORMAPS:
+        if selected_colormap in (*TEMPERATURE_COLORMAPS, *register_palettes(settings)):
             temperature_visual_settings["temperature_background"]["colormap"] = (
                 selected_colormap
             )
@@ -270492,7 +270500,7 @@ class UnifiedApp(tk.Tk):
             self.temperature_line_enabled.get()
         )
         selected_colormap = self.temperature_colormap.get().strip()
-        if selected_colormap in TEMPERATURE_COLORMAPS:
+        if selected_colormap in (*TEMPERATURE_COLORMAPS, *register_palettes(settings)):
             temperature_visual_settings["temperature_background"]["colormap"] = (
                 selected_colormap
             )

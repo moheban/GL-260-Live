@@ -283,7 +283,7 @@
               "rm_troughs": []
             }
           },
-          "updated_at": "2026-12-24T11:24:53",
+          "updated_at": "2026-12-24T11:36:16",
           "use_auto_markers_in_manual_mode": true
         },
         "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%)/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%) Master Data.xlsx",
@@ -936,7 +936,7 @@
           "combined_center_plot_legend": false,
           "combined_cycle_legend_anchor": [
             0.15779503204038992,
-            0.7352313920807801
+            0.7227437228131217
           ],
           "combined_cycle_legend_anchor_mode": "loc_tuple",
           "combined_cycle_legend_anchor_space": "axes",
@@ -998,7 +998,7 @@
           "combined_cycle_legend_fontsize": 10.0,
           "combined_cycle_legend_loc": [
             0.15779503204038992,
-            0.7352313920807801
+            0.7227437228131217
           ],
           "combined_cycle_legend_loc_choice": "upper right",
           "combined_cycle_legend_lock_position": false,
@@ -1007,7 +1007,7 @@
           "combined_cycle_legend_positions": {
             "index:0": [
               0.15779503204038992,
-              0.7352313920807801
+              0.7227437228131217
             ],
             "key:y1::External Reactor Temperature 1": [
               0.2719547435333066,
@@ -1029,7 +1029,7 @@
           "combined_cycle_legend_ref_axis": "main",
           "combined_cycle_legend_ref_corner": "center",
           "combined_cycle_legend_scales": {
-            "index:0": 0.8301176018806605,
+            "index:0": 0.9215096166170299,
             "key:y1::Reactor Pressure 1 (PSI)": 0.7507222565727891,
             "key:y1::Reactor Pressure 2 (PSI)": 0.7495228360671649
           },
@@ -1647,7 +1647,7 @@
             "colorbar_location": "right",
             "colorbar_pad": 0.015,
             "colorbar_width": 0.018,
-            "colormap": "plasma",
+            "colormap": "RdYlBu_r",
             "enabled": true,
             "interpolation": "bilinear",
             "label": "External Temperature (\u00b0C)",
@@ -1659,7 +1659,7 @@
             "colorbar_location": "right",
             "colorbar_pad": 0.015,
             "colorbar_width": 0.018,
-            "colormap": "plasma",
+            "colormap": "RdYlBu_r",
             "enabled": false,
             "label": "External Temperature (\u00b0C)",
             "linewidth": 2.5,
@@ -2120,7 +2120,7 @@
           "rm_troughs": []
         }
       },
-      "updated_at": "2026-12-24T11:24:53",
+      "updated_at": "2026-12-24T11:36:16",
       "use_auto_markers_in_manual_mode": true
     },
     "dataset_path": "C:/Users/mmoheban/Local Documents/Python/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%)/PR-33182 Phenol (\u00b9\u00b3C\u2086 99%) Master Data.xlsx",
@@ -2773,7 +2773,7 @@
       "combined_center_plot_legend": false,
       "combined_cycle_legend_anchor": [
         0.15779503204038992,
-        0.7352313920807801
+        0.7227437228131217
       ],
       "combined_cycle_legend_anchor_mode": "loc_tuple",
       "combined_cycle_legend_anchor_space": "axes",
@@ -2835,7 +2835,7 @@
       "combined_cycle_legend_fontsize": 10.0,
       "combined_cycle_legend_loc": [
         0.15779503204038992,
-        0.7352313920807801
+        0.7227437228131217
       ],
       "combined_cycle_legend_loc_choice": "upper right",
       "combined_cycle_legend_lock_position": false,
@@ -2844,7 +2844,7 @@
       "combined_cycle_legend_positions": {
         "index:0": [
           0.15779503204038992,
-          0.7352313920807801
+          0.7227437228131217
         ],
         "key:y1::External Reactor Temperature 1": [
           0.2719547435333066,
@@ -2866,7 +2866,7 @@
       "combined_cycle_legend_ref_axis": "main",
       "combined_cycle_legend_ref_corner": "center",
       "combined_cycle_legend_scales": {
-        "index:0": 0.8301176018806605,
+        "index:0": 0.9215096166170299,
         "key:y1::Reactor Pressure 1 (PSI)": 0.7507222565727891,
         "key:y1::Reactor Pressure 2 (PSI)": 0.7495228360671649
       },
@@ -3484,7 +3484,7 @@
         "colorbar_location": "right",
         "colorbar_pad": 0.015,
         "colorbar_width": 0.018,
-        "colormap": "plasma",
+        "colormap": "RdYlBu_r",
         "enabled": true,
         "interpolation": "bilinear",
         "label": "External Temperature (\u00b0C)",
@@ -3496,7 +3496,7 @@
         "colorbar_location": "right",
         "colorbar_pad": 0.015,
         "colorbar_width": 0.018,
-        "colormap": "plasma",
+        "colormap": "RdYlBu_r",
         "enabled": false,
         "label": "External Temperature (\u00b0C)",
         "linewidth": 2.5,
@@ -3674,5 +3674,5 @@
     ]
   },
   "profile_version": 1,
-  "updated_at": "2026-12-24 11:24:53"
+  "updated_at": "2026-12-24 11:36:16"
 }
