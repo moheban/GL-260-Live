@@ -9165,22 +9165,20 @@ def _apply_layout_profile_to_figure(
     if isinstance(axis_labelpads, dict):
         if primary_axis is not None and "x" in axis_labelpads:
             try:
-                primary_axis.xaxis.set_labelpad(axis_labelpads["x"])
+                primary_axis.xaxis.labelpad = axis_labelpads["x"]
             except Exception:
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
         if primary_axis is not None and "primary" in axis_labelpads:
             try:
-                primary_axis.yaxis.set_labelpad(axis_labelpads["primary"])
+                primary_axis.yaxis.labelpad = axis_labelpads["primary"]
             except Exception:
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
         if right_axis is not None:
             right_semantic = _combined_axis_semantic_from_axis(right_axis)
             pad_value = (
-                axis_labelpads.get(right_semantic)
-                if right_semantic is not None
-                else None
+                axis_labelpads.get(right_semantic) if right_semantic is not None else None
             )
             if pad_value is None:
                 pad_value = axis_labelpads.get("right")
@@ -9190,7 +9188,7 @@ def _apply_layout_profile_to_figure(
                 pad_value = axis_labelpads.get("derivative")
             if pad_value is not None:
                 try:
-                    right_axis.yaxis.set_labelpad(pad_value)
+                    right_axis.yaxis.labelpad = pad_value
                 except Exception:
                     # Best-effort guard; ignore failures to avoid interrupting the workflow.
                     pass
@@ -9198,9 +9196,11 @@ def _apply_layout_profile_to_figure(
         detached_pad_value = None
         if mirror_detached_labelpad:
             if isinstance(axis_labelpads, dict):
-                detached_pad_value = axis_labelpads.get("right")
+                # Mirror the attached axis's semantic pad even when axes swap.
+                right_semantic = _combined_axis_semantic_from_axis(right_axis)
+                detached_pad_value = axis_labelpads.get(right_semantic)
                 if detached_pad_value is None:
-                    detached_pad_value = axis_labelpads.get("temperature")
+                    detached_pad_value = axis_labelpads.get("right")
             if detached_pad_value is None and right_axis is not None:
                 try:
                     detached_pad_value = float(right_axis.yaxis.labelpad)
@@ -9211,9 +9211,7 @@ def _apply_layout_profile_to_figure(
         elif isinstance(axis_labelpads, dict):
             third_semantic = _combined_axis_semantic_from_axis(third_axis)
             detached_pad_value = (
-                axis_labelpads.get(third_semantic)
-                if third_semantic is not None
-                else None
+                axis_labelpads.get(third_semantic) if third_semantic is not None else None
             )
             if detached_pad_value is None:
                 detached_pad_value = axis_labelpads.get("third")
@@ -9223,7 +9221,7 @@ def _apply_layout_profile_to_figure(
                 detached_pad_value = axis_labelpads.get("temperature")
         if detached_pad_value is not None:
             try:
-                third_axis.yaxis.set_labelpad(detached_pad_value)
+                third_axis.yaxis.labelpad = detached_pad_value
             except Exception:
                 # Best-effort guard; ignore failures to avoid interrupting the workflow.
                 pass
@@ -62449,8 +62447,14 @@ def _regression_test_combined_layout_suggestion_apply_updates_profile_only() -> 
         )
 
         def __init__(self) -> None:
-            """Initialize no-op refresh tracking for the harness."""
+            """Initialize UI-variable stubs to exercise real suggestion apply.
+
+            Takes no inputs and returns None. Stores offset/padding variables
+            and refresh tracking on this test-only instance; errors propagate.
+            """
             self.combined_deriv_axis_offset = _OffsetVar()
+            self.combined_temp_labelpad = _OffsetVar()
+            self.combined_deriv_labelpad = _OffsetVar()
             self.refreshed = False
             self.refresh_kwargs: Dict[str, Any] = {}
 
@@ -99755,18 +99759,16 @@ def analyze_pressure_cycles(
             ax.xaxis.set_minor_locator(MultipleLocator(xmin_tick))
 
         if auto_y_ticks:
-
             ax.yaxis.set_major_locator(AutoLocator())
 
             ax.yaxis.set_minor_locator(AutoMinorLocator())
 
         else:
-
             ax.yaxis.set_major_locator(MultipleLocator(ymaj_tick))
 
             ax.yaxis.set_minor_locator(MultipleLocator(ymin_tick))
 
-        ax.minorticks_on()
+        # Explicit minor locators above preserve the requested tick spacing.
 
         ax.tick_params(axis="both", which="major", labelsize=tick_labelsize)
 
@@ -101146,18 +101148,16 @@ def main_plotting_function(
             ax.xaxis.set_minor_locator(MultipleLocator(xmin_tick))
     
         if auto_y_ticks:
-    
             ax.yaxis.set_major_locator(AutoLocator())
-    
+
             ax.yaxis.set_minor_locator(AutoMinorLocator())
-    
+
         else:
-    
             ax.yaxis.set_major_locator(MultipleLocator(ymaj_tick))
-    
+
             ax.yaxis.set_minor_locator(MultipleLocator(ymin_tick))
-    
-        ax.minorticks_on()
+
+        # Explicit minor locators above preserve the requested tick spacing.
     
         ax.tick_params(
             axis="both", which="major", labelcolor="black", labelsize=fig1_tick_fontsize
@@ -101412,18 +101412,16 @@ def main_plotting_function(
             ax_two.xaxis.set_minor_locator(MultipleLocator(xmin_tick))
     
         if auto_y_ticks:
-    
             ax_two.yaxis.set_major_locator(AutoLocator())
-    
+
             ax_two.yaxis.set_minor_locator(AutoMinorLocator())
-    
+
         else:
-    
             ax_two.yaxis.set_major_locator(MultipleLocator(ymaj_tick))
-    
+
             ax_two.yaxis.set_minor_locator(MultipleLocator(ymin_tick))
-    
-        ax_two.minorticks_on()
+
+        # Explicit minor locators above preserve the requested tick spacing.
     
         ax_two.tick_params(
             axis="both", which="major", labelcolor="black", labelsize=fig2_tick_fontsize
@@ -109966,15 +109964,19 @@ def build_combined_triple_axis_figure(
         xlabel_pad_value = 0.0
 
     def _apply_axis_ticks(axis, auto_flag, major_tick, minor_tick):
-        """Apply axis ticks.
-        Used to apply axis ticks changes to live state."""
+        """Set Y locators without replacing manual minor spacing.
+
+        Takes a Matplotlib axis, automatic-mode flag and major/minor intervals
+        in data units. Returns None; mutates locators and tick appearance so
+        initial rendering honors Plot Settings. Invalid intervals propagate.
+        """
         if auto_flag:
             axis.yaxis.set_major_locator(AutoLocator())
             axis.yaxis.set_minor_locator(AutoMinorLocator())
         else:
             axis.yaxis.set_major_locator(MultipleLocator(major_tick))
             axis.yaxis.set_minor_locator(MultipleLocator(minor_tick))
-        axis.minorticks_on()
+        # Explicit minor locators above preserve the requested tick spacing.
         axis.tick_params(
             axis="y", which="major", labelcolor="black", labelsize=tick_fontsize
         )
@@ -148973,18 +148975,16 @@ class UnifiedApp(tk.Tk):
             ax.xaxis.set_minor_locator(MultipleLocator(self.xmin_tick.get()))
 
         if self.auto_y_ticks.get():
-
             ax.yaxis.set_major_locator(AutoLocator())
 
             ax.yaxis.set_minor_locator(AutoMinorLocator())
 
         else:
-
             ax.yaxis.set_major_locator(MultipleLocator(self.ymaj_tick.get()))
 
             ax.yaxis.set_minor_locator(MultipleLocator(self.ymin_tick.get()))
 
-        ax.minorticks_on()
+        # Explicit minor locators above preserve the requested tick spacing.
 
         ax.tick_params(axis="both", which="major", labelsize=tick_labelsize)
         font_family = (settings.get("font_family") or "").strip()
@@ -172736,18 +172736,16 @@ class UnifiedApp(tk.Tk):
             ax.xaxis.set_minor_locator(MultipleLocator(self.xmin_tick.get()))
 
         if self.auto_y_ticks.get():
-
             ax.yaxis.set_major_locator(AutoLocator())
 
             ax.yaxis.set_minor_locator(AutoMinorLocator())
 
         else:
-
             ax.yaxis.set_major_locator(MultipleLocator(self.ymaj_tick.get()))
 
             ax.yaxis.set_minor_locator(MultipleLocator(self.ymin_tick.get()))
 
-        ax.minorticks_on()
+        # Explicit minor locators above preserve the requested tick spacing.
 
         ax.tick_params(axis="both", which="major", labelsize=tick_labelsize)
         font_family = (settings.get("font_family") or "").strip()
@@ -267504,8 +267502,14 @@ class UnifiedApp(tk.Tk):
         legend_text_sig: Optional[Tuple[Tuple[str, ...], Tuple[str, ...]]] = None,
         plot_elements_sig: Optional[Tuple[Any, ...]] = None,
     ) -> Tuple[Any, ...]:
-        """Compute the combined-plot layout signature.
-        Used to detect spacing changes that require a layout re-solve."""
+        """Return geometry dependencies used to invalidate combined layout reuse.
+
+        Inputs are the resolved render config, legacy render args, optional figure
+        size in inches, and legend/annotation signatures. Returns a comparison
+        tuple without side effects; unreadable figure sizes become None. Axis
+        bounds and manual tick intervals belong here because they change rendered
+        tick-label extents even when fonts and automatic-tick flags are unchanged.
+        """
         # Layout signature isolates inputs that affect bbox/legend spacing so
         # preview-only updates do not unnecessarily rebuild the combined figure.
         base_args = config.get("base_args") or ()
@@ -267529,6 +267533,10 @@ class UnifiedApp(tk.Tk):
         label_overrides = config.get("axis_label_overrides") or {}
         return (
             fig_size_value,
+            # Tick text and detached-spine geometry must invalidate spacing reuse.
+            tuple(base_args[:8]),
+            tuple(base_args[14:22]),
+            config.get("deriv_offset"),
             config.get("font_family_value"),
             config.get("suptitle_font_value"),
             config.get("title_font_value"),
@@ -268137,8 +268145,12 @@ class UnifiedApp(tk.Tk):
         from matplotlib.ticker import AutoLocator, AutoMinorLocator, MultipleLocator
 
         def _apply_axis_ticks(axis, auto_flag, major_tick, minor_tick):
-            """Apply axis ticks.
-            Used to apply axis ticks changes to live state."""
+            """Update Y locators while preserving requested minor spacing.
+
+            Inputs are an optional axis, automatic-mode flag and tick intervals
+            in data units. Returns None; missing axes are ignored. Mutates live
+            locators/style for cached refreshes; invalid intervals propagate.
+            """
             if axis is None:
                 return
             if auto_flag:
@@ -268147,7 +268159,7 @@ class UnifiedApp(tk.Tk):
             else:
                 axis.yaxis.set_major_locator(MultipleLocator(major_tick))
                 axis.yaxis.set_minor_locator(MultipleLocator(minor_tick))
-            axis.minorticks_on()
+            # Explicit minor locators above preserve the requested tick spacing.
             axis.tick_params(
                 axis="y",
                 which="major",
